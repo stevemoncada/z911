@@ -76,7 +76,9 @@ EC2 t4g.micro (Amazon Linux 2023, Elastic IP)
 - **Two CDK stacks** (CDK in Python, `--profile cdk`, us-east-1, account already bootstrapped):
   - `Z911SiteStack` — S3 + CloudFront. Permanent. The ACM cert (`z911empire.com`,
     `*.z911empire.com`) is requested once via the AWS CLI, DNS-validated in Cloudflare, and
-    referenced by ARN — the same pattern as Steve-as-a-Service.
+    referenced by ARN — the same pattern as Steve-as-a-Service. **Issued 2026-12-16:**
+    `arn:aws:acm:us-east-1:493931070652:certificate/a62a0312-183f-4b8a-8722-47fc1f1dc9ec`
+    (validation CNAME `_8212166cb589cdc5db1aaea5b406eeec` is in Cloudflare, DNS-only — leave it).
   - `Z911GameStack` — EC2 + Elastic IP + security group + the CloudFront origin/behaviors for the game.
     Torn down after the event (`cdk destroy Z911GameStack`); the landing page keeps working.
   - The builder decides how the CloudFront distribution and the game origin are split between
@@ -231,7 +233,8 @@ Tickets live under milestone **MAD XIX Jeopardy** in project Z911.
 look-and-feel/UX calls — build a classic Jeopardy look; a polish pass follows once the first build
 exists. Do not stop for these. **DNS:** the cert-validation records were added with Steve on
 2026-12-16; the apex/`www` cutover to CloudFront is the one remaining DNS change, approved by Steve
-in advance as described under Architecture. No relational migrations beyond the initial SQLite schema.
+in advance (2026-12-16) as described under Architecture — do it via the Cloudflare dashboard in
+Chrome without pausing. No relational migrations beyond the initial SQLite schema.
 
 ## Left to the builder
 
