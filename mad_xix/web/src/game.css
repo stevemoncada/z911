@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+/* Scan the game's pages and scripts for class names. */
+@source "../pages";
+@source "../static/*.js";
+
+/* Theme tokens for the game: classic Jeopardy look; reshape here once Steve's motif lands. */
+@theme {
+  --color-jeopardy-blue: #060ce9;
+  --color-jeopardy-deep: #01018a;
+  --color-jeopardy-gold: #ffcc00;
+  --color-jeopardy-ink: #05051f;
+  --font-display: "Archivo Black", "Arial Black", Impact, system-ui, sans-serif;
+  --font-clue: "Korinna", "ITC Korinna", Georgia, serif;
+}
+
+/* Hand CSS (non-utility) goes below. */

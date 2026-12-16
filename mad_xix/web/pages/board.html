@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MAD XIX — Board</title>
+    <link rel="stylesheet" href="/mad-xix/static/game.css" />
+  </head>
+  <body class="min-h-dvh bg-jeopardy-deep text-white">
+    <!-- Shell: the real Board view lands in its own ticket. -->
+    <p id="status" class="p-2 text-sm text-white/60">connecting…</p>
+    <pre id="state" class="whitespace-pre-wrap p-2 text-xs"></pre>
+    <script src="/mad-xix/static/client.js"></script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      MadXix.connect(() => ({ type: "hello", role: "board" }), {
+        onStatus: (up) => ($("status").textContent = up ? "connected" : "reconnecting…"),
+        onState: (s) => ($("state").textContent = JSON.stringify(s, null, 2)),
+      });
+    </script>
+  </body>
+</html>

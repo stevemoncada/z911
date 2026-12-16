@@ -13,9 +13,12 @@ cdk.context.json.bak
 # Build output / tools
 bin/
 site/public/styles.css
+mad_xix/web/static/game.css
 
 # Misc
 .DS_Store
 .env
 *.db
 *.sqlite
+*.db-wal
+*.db-shm

@@ -9,7 +9,7 @@ Spec: `docs/superpowers/specs/2026-12-16-z911empire-and-mad-xix-jeopardy-design.
 - `site/public/` — static landing page (uploaded to S3 as-is). `styles.css` is built, gitignored.
 - `site/src/styles.css` — Tailwind v4 input (theme tokens + hand CSS). Built with the standalone CLI (`bin/`, gitignored, auto-downloaded).
 - `infra/` — CDK app (Python). `app.py` entry, `z911_infra/site_stack.py` = `Z911SiteStack`. The game-infra ticket adds `Z911GameStack` here.
-- `mad_xix/` — the game package (pure Python engine today; the HTTP/WebSocket server and MCP editor land here too). Tests in `tests/` (pytest).
+- `mad_xix/` — the game package: engine, `server.py` (Starlette app), `hub.py` (WebSocket protocol), `web/` (page shells in `pages/`, `static/` served at `/mad-xix/static`, Tailwind input `src/game.css` → built `static/game.css`, gitignored). The MCP editor lands here too. Tests in `tests/` (pytest).
 - Python 3.12, managed with `uv` from the root `pyproject.toml` (dependency groups: `dev`, `infra`). Game runtime deps go in `[project].dependencies`.
 
 ## Commands
@@ -22,6 +22,9 @@ make test          # pytest (tests/)
 make check         # lint + typecheck + test
 make format        # auto-fix
 make css           # build site/public/styles.css
+make game-css      # build mad_xix/web/static/game.css
+make serve         # game server on http://127.0.0.1:8911 (PIN 1234, DB ./mad_xix.db)
+make dev           # same, with auto-reload
 make diff-site     # cdk diff Z911SiteStack
 make deploy-site   # build CSS + cdk deploy Z911SiteStack (uploads site/public, invalidates CloudFront)
 make site-url      # print stack outputs (distribution id/domain, bucket)
@@ -59,6 +62,15 @@ Keep the game stack's deploy targets (`deploy-game`, `destroy-game`) chaining `d
 - Daily Doubles are resolved per round at that round's first pick (authored flags, topped up randomly) and stored in live state, so DD edits after that don't move them.
 - Undo of a judgment: still on that clue (or in Final) → restores the exact pre-judgment state; already back on the board → reverses only the score (and control if unchanged since). Manual adjustments made after the judgment are carried forward either way.
 - Final: while wagers are open/locked, eligibility and wager caps track live scores (adjust/undo can add or drop a team; wagers are clamped).
+
+## Game server (`mad_xix/server.py`, `mad_xix/hub.py`)
+
+- Starlette on uvicorn, one process. `create_app(Config)` builds it; the lifespan hook opens the store and calls `open_active_engine` and exposes `app.state.store` / `.active` / `.hub`. Mount the MCP endpoint (`/mcp`, `/.well-known/oauth-*`) in `create_app`; after content edits call `active.reload_content()` (the hub broadcasts automatically via `engine.subscribe`).
+- Routes: `/mad-xix` (chooser), `/mad-xix/board`, `/mad-xix/host`, `/mad-xix/play`, `/mad-xix/static/*`, `/mad-xix/healthz`, `/ws`.
+- Env: `MAD_XIX_HOST_PIN` (required; server refuses to start without it), `MAD_XIX_DB` (default `mad_xix.db`), `MAD_XIX_BIND` (default `127.0.0.1`), `MAD_XIX_PORT` (default `8911`). Run with `python -m mad_xix`. Local: `make serve` / `make dev` (override e.g. `make serve MAD_XIX_PORT=9000`).
+- **WS protocol** (JSON text frames; full doc in `hub.py`). Client → server: `{"type":"hello","role":"board"}`, `{"type":"hello","role":"host","pin":"…"}`, `{"type":"hello","role":"player","team":"left|center|right","device":"<id ≤64>"}` (first; may be re-sent to switch team; the device id is fixed per connection), `{"type":"auth","pin":"…"}`, `{"type":"leave"}` (back to un-greeted, uncounted), `{"type":"ping"}`, and engine commands `{"type":<HOST_COMMANDS|PLAYER_COMMANDS>, …args, "id"?}`. Players' `team`/`device` always come from their hello. Server → client: `welcome {role, team, authed}`, `state {state: <projection>}` (on hello and every transition; coalesced, newest wins; `server_time`/`timer.remaining` stamped at send time), `devices {teams:{left,center,right}, boards, hosts}` (authed hosts only; distinct device ids per team), `buzz_result {result, locked_until, id?}` (buzzing phone only), `error {message, id?}` (sender only), `pong`.
+- Projections: board + un-PINned host → `public`; player → `public` with `team` (own Final wager/response); PIN-verified host → `host`. The PIN is checked per connection (`hmac.compare_digest`); 5 wrong on one socket closes it, 10 wrong across all sockets in 60 s blocks all PIN attempts for 30 s (doubling, max 15 min); no IP-based limits, and uvicorn proxy headers are off; pages keep it in localStorage (`madxix.hostPin`; also `madxix.team`, `madxix.device`). `web/static/client.js` (`MadXix.connect(helloFn, handlers)`) handles reconnect + re-hello.
+- Bad input (non-JSON, non-object, >8 KB, unknown types, bad args, wrong role) → `error` to that socket only; unexpected exceptions → `"server error"` and are logged. uvicorn `ws_max_size` is 64 KB.
 
 ## Conventions
 

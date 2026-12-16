@@ -8,5 +8,8 @@ Layout:
 - ``projections`` — host / public / player views of the live state.
 - ``store``       — SQLite persistence for content and live-state snapshots.
 
-The web layer (HTTP + WebSocket) and the MCP clue editor are separate modules that drive these.
+- ``server``      — the Starlette app (pages, static, ``/ws``); ``python -m mad_xix`` runs it.
+- ``hub``         — WebSocket connections: roles, host PIN, per-role state broadcast.
+
+The MCP clue editor will be a separate module mounted into ``server.create_app``.
 """

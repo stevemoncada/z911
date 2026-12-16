@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MAD XIX — Play</title>
+    <link rel="stylesheet" href="/mad-xix/static/game.css" />
+  </head>
+  <body class="min-h-dvh bg-jeopardy-ink text-white">
+    <!-- Shell: the real player view lands in its own ticket. -->
+    <div id="pick" class="hidden flex-col gap-3 p-4">
+      <button data-team="left" class="rounded-xl bg-jeopardy-blue py-4 text-xl">Left</button>
+      <button data-team="center" class="rounded-xl bg-jeopardy-blue py-4 text-xl">Center</button>
+      <button data-team="right" class="rounded-xl bg-jeopardy-blue py-4 text-xl">Right</button>
+    </div>
+    <div id="play" class="hidden flex-col gap-3 p-4">
+      <p>Team <b id="team"></b> · <a id="switch" href="#" class="underline">switch team</a></p>
+      <button id="buzz" class="rounded-full bg-red-600 py-10 text-3xl font-bold">BUZZ</button>
+      <p id="result" class="text-sm"></p>
+    </div>
+    <p id="status" class="p-2 text-sm text-white/60">connecting…</p>
+    <pre id="state" class="whitespace-pre-wrap p-2 text-xs"></pre>
+    <script src="/mad-xix/static/client.js"></script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const KEY = "madxix.team";
+      const team = () => localStorage.getItem(KEY);
+      function show() {
+        const t = team();
+        $("pick").classList.toggle("hidden", !!t);
+        $("pick").classList.toggle("flex", !t);
+        $("play").classList.toggle("hidden", !t);
+        $("play").classList.toggle("flex", !!t);
+        $("team").textContent = t || "";
+      }
+      const game = MadXix.connect(
+        () => (team() ? { type: "hello", role: "player", team: team(), device: MadXix.deviceId() } : null),
+        {
+          onStatus: (up) => ($("status").textContent = up ? "connected" : "reconnecting…"),
+          onState: (s) => ($("state").textContent = JSON.stringify(s, null, 2)),
+          onBuzz: (m) => ($("result").textContent = m.result),
+          onError: (m) => ($("result").textContent = m.message),
+        },
+      );
+      document.querySelectorAll("[data-team]").forEach((b) =>
+        b.addEventListener("click", () => {
+          localStorage.setItem(KEY, b.dataset.team);
+          show();
+          game.rehello();
+        }),
+      );
+      $("switch").addEventListener("click", (ev) => {
+        ev.preventDefault();
+        localStorage.removeItem(KEY);
+        show();
+        game.send({ type: "leave" });
+      });
+      $("buzz").addEventListener("click", () => game.send({ type: "buzz" }));
+      show();
+    </script>
+  </body>
+</html>
