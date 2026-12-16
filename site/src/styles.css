@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+/* Scan the HTML in site/public for class names. */
+@source "../public";
+
+/* Theme tokens: reshape the look here once Steve's art/motif lands. */
+@theme {
+  --color-empire-ink: #07070c;
+  --color-empire-gold: #f5c542;
+  --color-empire-blue: #1b2fd1;
+  --font-display: "Archivo Black", "Arial Black", Impact, system-ui, sans-serif;
+}
+
+/* Hand CSS (non-utility) goes below. */
+.wordmark {
+  letter-spacing: -0.02em;
+  text-shadow: 0 0.06em 0 var(--color-empire-blue);
+}

@@ -1,0 +1,37 @@
+[project]
+name = "z911"
+version = "0.1.0"
+description = "z911empire.com landing page and MAD XIX Jeopardy"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+infra = [
+    "aws-cdk-lib>=2.170.0,<3",
+    "constructs>=10.0.0,<11",
+]
+
+[tool.uv]
+default-groups = ["dev", "infra"]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["z911_infra"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["infra"]
+mypy_path = "infra"
+exclude = ["infra/cdk\\.out/"]

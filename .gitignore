@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# CDK
+infra/cdk.out/
+cdk.context.json.bak
+
+# Build output / tools
+bin/
+site/public/styles.css
+
+# Misc
+.DS_Store
+.env
+*.db
+*.sqlite
