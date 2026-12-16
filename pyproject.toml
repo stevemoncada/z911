@@ -9,6 +9,7 @@ dependencies = []
 dev = [
     "ruff>=0.8",
     "mypy>=1.13",
+    "pytest>=9.2.0",
 ]
 infra = [
     "aws-cdk-lib>=2.170.0,<3",
@@ -27,11 +28,21 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["z911_infra"]
+known-first-party = ["z911_infra", "mad_xix"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["infra"]
+files = ["infra", "mad_xix", "tests"]
 mypy_path = "infra"
 exclude = ["infra/cdk\\.out/"]
+
+[[tool.mypy.overrides]]
+# Tests assert on state after calls that mutate it; mypy's literal narrowing can't see that.
+module = "tests.*"
+disable_error_code = ["comparison-overlap"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

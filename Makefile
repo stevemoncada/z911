@@ -19,7 +19,7 @@ GAME_ORIGIN ?= $(shell aws cloudformation describe-stacks --stack-name Z911GameS
 	--query "Stacks[0].Outputs[?OutputKey=='GameOriginDomain'].OutputValue" \
 	--output text 2>/dev/null | grep -v '^None$$')
 
-.PHONY: help install lint format typecheck check css css-watch synth diff-site deploy-site site-url
+.PHONY: help install lint format typecheck test check css css-watch synth diff-site deploy-site site-url
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -44,7 +44,10 @@ format: ## Auto-fix lint and format
 typecheck: ## mypy (strict)
 	uv run mypy
 
-check: lint typecheck ## Lint + typecheck
+test: ## Run the pytest suite (game engine)
+	uv run pytest
+
+check: lint typecheck test ## Lint + typecheck + tests
 
 css: $(TAILWIND) ## Build site CSS (minified) into site/public/styles.css
 	$(TAILWIND) -i site/src/styles.css -o site/public/styles.css --minify

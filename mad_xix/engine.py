@@ -1,0 +1,969 @@
+"""The authoritative Jeopardy rules state machine.
+
+One ``GameEngine`` owns the live state of the active game. Everything that changes the game is a
+method call (host actions, buzzes, wagers, Final responses) or a timer callback scheduled through
+the injected ``Scheduler``. After every transition the engine bumps ``state.seq`` and calls its
+listeners (the server broadcasts; ``store.ActiveGame`` writes the SQLite snapshot).
+Illegal actions raise ``GameError`` and change nothing.
+
+Server-facing API
+-----------------
+Call methods directly, or route a JSON message through ``apply({"type": ..., ...})``.
+``HOST_COMMANDS`` / ``PLAYER_COMMANDS`` say which role may send which type; the server enforces
+that (players must never reach host commands). ``buzz`` returns a ``BuzzResult`` so the server can
+answer the buzzing phone directly (e.g. flash "too early").
+
+Phases (``Phase``)::
+
+    board -> pick_clue -> reading --open_buzzers--> open --buzz--> answering --judge--> revealed
+                  \\-(DD)-> dd_wager --set_wager--> reading --open_buzzers (clock)--> answering
+    answering --wrong--> open (auto-reopen for remaining teams) | revealed (all teams locked)
+    open --5 s, no buzz--> revealed (dead clue, control unchanged)
+    revealed --back_to_board--> board (cleared board advances the round automatically)
+    board/revealed --end_round--> next round
+    final_wagers --lock_wagers--> final_locked --reveal_final_clue--> final_answering (30 s)
+        --time's up--> final_reveal (lowest score first) --show_standings--> final_standings
+
+Clue content is referenced by (round, category, row) and read at projection time, so editing the
+active game's text mid-game (``set_content``) never disturbs live state. Daily Double placement is
+resolved once per round, at the round's first pick (authored flags, filled in randomly when fewer
+than required), and stored in live state.
+
+Restore policy
+--------------
+``GameEngine.restore`` rebuilds from a snapshot. **In-flight timers restart from their full
+duration** (buzz window 5 s, lead-in 3 s, answer 15 s, Final 30 s) — a restart never kills a clue
+or skips a Final response window. The 0.25 s early-buzz device lockouts are transient and are not
+persisted.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+import random
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any, Literal, cast
+
+from .clock import Scheduler, TimerHandle
+from .content import (
+    DAILY_DOUBLE_COUNT,
+    NUM_CATEGORIES,
+    NUM_ROWS,
+    TEAMS,
+    Clue,
+    Game,
+    RoundId,
+    TeamId,
+    as_round,
+    as_team,
+    clue_value,
+    top_value,
+)
+
+SNAPSHOT_VERSION = 1
+
+EARLY_BUZZ_LOCKOUT = 0.25
+MAX_UNDO = 50
+MAX_FINAL_RESPONSE_LEN = 500
+
+
+class GameError(Exception):
+    """An action that isn't legal right now. Message is safe to show to the sender."""
+
+
+class Phase(StrEnum):
+    BOARD = "board"
+    DD_WAGER = "dd_wager"
+    READING = "reading"
+    OPEN = "open"
+    ANSWERING = "answering"
+    REVEALED = "revealed"
+    FINAL_WAGERS = "final_wagers"
+    FINAL_LOCKED = "final_locked"
+    FINAL_ANSWERING = "final_answering"
+    FINAL_REVEAL = "final_reveal"
+    FINAL_STANDINGS = "final_standings"
+
+
+class TimerKind(StrEnum):
+    BUZZ_WINDOW = "buzz_window"
+    LEAD_IN = "lead_in"
+    ANSWER = "answer"
+    FINAL = "final"
+
+
+TIMER_DURATIONS: dict[TimerKind, float] = {
+    TimerKind.BUZZ_WINDOW: 5.0,
+    TimerKind.LEAD_IN: 3.0,
+    TimerKind.ANSWER: 15.0,
+    TimerKind.FINAL: 30.0,
+}
+
+
+class BuzzResult(StrEnum):
+    WON = "won"  # this team has the clue
+    EARLY = "early"  # buzzed before buzzers opened: device locked out 0.25 s
+    LOCKED_OUT = "locked_out"  # device still inside its early-buzz penalty
+    TEAM_LOCKED = "team_locked"  # team already answered wrong on this clue
+    TOO_LATE = "too_late"  # another team already won the buzz
+    IGNORED = "ignored"  # nothing to buzz for (board, Daily Double, Final, ...)
+
+
+RoundName = Literal["single", "double", "final"]
+Outcome = Literal["correct", "wrong", "dead"]
+
+
+# --------------------------------------------------------------------------------------------
+# Live state (plain data; serialized as the SQLite snapshot)
+# --------------------------------------------------------------------------------------------
+
+
+def cell_key(round_id: RoundId, cat: int, row: int) -> str:
+    return f"{round_id}:{cat}:{row}"
+
+
+@dataclass
+class CurrentClue:
+    round: RoundId
+    cat: int
+    row: int
+    daily_double: bool = False
+    wager: int | None = None
+    locked_teams: list[TeamId] = field(default_factory=list)
+    buzzed_team: TeamId | None = None
+    outcome: Outcome | None = None
+
+    @property
+    def key(self) -> str:
+        return cell_key(self.round, self.cat, self.row)
+
+    @property
+    def value(self) -> int:
+        return clue_value(self.round, self.row)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "round": self.round,
+            "cat": self.cat,
+            "row": self.row,
+            "daily_double": self.daily_double,
+            "wager": self.wager,
+            "locked_teams": list(self.locked_teams),
+            "buzzed_team": self.buzzed_team,
+            "outcome": self.outcome,
+        }
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> CurrentClue:
+        return cls(
+            round=as_round(d["round"]),
+            cat=int(d["cat"]),
+            row=int(d["row"]),
+            daily_double=bool(d.get("daily_double", False)),
+            wager=None if d.get("wager") is None else int(d["wager"]),
+            locked_teams=[as_team(t) for t in d.get("locked_teams", [])],
+            buzzed_team=None if d.get("buzzed_team") is None else as_team(d["buzzed_team"]),
+            outcome=cast("Outcome | None", d.get("outcome")),
+        )
+
+
+@dataclass
+class TimerState:
+    kind: TimerKind
+    duration: float
+    started_at: float
+
+    @property
+    def deadline(self) -> float:
+        return self.started_at + self.duration
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"kind": str(self.kind), "duration": self.duration, "started_at": self.started_at}
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> TimerState:
+        return cls(TimerKind(d["kind"]), float(d["duration"]), float(d["started_at"]))
+
+
+@dataclass
+class FinalState:
+    eligible: list[TeamId]
+    wagers: dict[TeamId, int] = field(default_factory=dict)
+    responses: dict[TeamId, str] = field(default_factory=dict)
+    order: list[TeamId] = field(default_factory=list)  # reveal order, set at final_reveal
+    reveal_index: int = 0
+    shown: bool = False  # current reveal team's response is on the Board
+    results: dict[TeamId, bool] = field(default_factory=dict)  # judged teams -> correct
+
+    @property
+    def current_team(self) -> TeamId | None:
+        return self.order[self.reveal_index] if self.reveal_index < len(self.order) else None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "eligible": list(self.eligible),
+            "wagers": dict(self.wagers),
+            "responses": dict(self.responses),
+            "order": list(self.order),
+            "reveal_index": self.reveal_index,
+            "shown": self.shown,
+            "results": dict(self.results),
+        }
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> FinalState:
+        return cls(
+            eligible=[as_team(t) for t in d.get("eligible", [])],
+            wagers={as_team(t): int(v) for t, v in d.get("wagers", {}).items()},
+            responses={as_team(t): str(v) for t, v in d.get("responses", {}).items()},
+            order=[as_team(t) for t in d.get("order", [])],
+            reveal_index=int(d.get("reveal_index", 0)),
+            shown=bool(d.get("shown", False)),
+            results={as_team(t): bool(v) for t, v in d.get("results", {}).items()},
+        )
+
+
+@dataclass
+class Judgment:
+    """Undo record for one judgment."""
+
+    team: TeamId
+    delta: int
+    control_changed: bool
+    prev_control: TeamId | None
+    clue_key: str  # cell key, or "final"
+    before: dict[str, Any]  # full state snapshot (without undo stack) just before judging
+    # Manual score adjustments made after this judgment; re-applied if undo restores `before`.
+    adjustments: dict[TeamId, int] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "team": self.team,
+            "delta": self.delta,
+            "control_changed": self.control_changed,
+            "prev_control": self.prev_control,
+            "clue_key": self.clue_key,
+            "before": self.before,
+            "adjustments": dict(self.adjustments),
+        }
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> Judgment:
+        pc = d.get("prev_control")
+        return cls(
+            team=as_team(d["team"]),
+            delta=int(d["delta"]),
+            control_changed=bool(d["control_changed"]),
+            prev_control=None if pc is None else as_team(pc),
+            clue_key=str(d["clue_key"]),
+            before=dict(d["before"]),
+            adjustments={as_team(t): int(v) for t, v in d.get("adjustments", {}).items()},
+        )
+
+
+@dataclass
+class LiveState:
+    round: RoundName = "single"
+    phase: Phase = Phase.BOARD
+    scores: dict[TeamId, int] = field(default_factory=lambda: dict.fromkeys(TEAMS, 0))
+    control: TeamId | None = None
+    played: list[str] = field(default_factory=list)  # cell keys
+    daily_doubles: dict[RoundId, list[str]] = field(default_factory=dict)  # resolved cell keys
+    current: CurrentClue | None = None
+    timer: TimerState | None = None
+    times_up: bool = False  # answer clock expired (signal only; never judges)
+    final: FinalState | None = None
+    undo: list[Judgment] = field(default_factory=list)
+    seq: int = 0
+
+    def to_dict(self, *, include_undo: bool = True) -> dict[str, Any]:
+        d: dict[str, Any] = {
+            "version": SNAPSHOT_VERSION,
+            "round": self.round,
+            "phase": str(self.phase),
+            "scores": dict(self.scores),
+            "control": self.control,
+            "played": list(self.played),
+            "daily_doubles": {k: list(v) for k, v in self.daily_doubles.items()},
+            "current": self.current.to_dict() if self.current else None,
+            "timer": self.timer.to_dict() if self.timer else None,
+            "times_up": self.times_up,
+            "final": self.final.to_dict() if self.final else None,
+            "seq": self.seq,
+        }
+        if include_undo:
+            d["undo"] = [j.to_dict() for j in self.undo]
+        return d
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> LiveState:
+        if d.get("version", SNAPSHOT_VERSION) != SNAPSHOT_VERSION:
+            raise ValueError(f"unsupported snapshot version {d.get('version')!r}")
+        rnd = d.get("round", "single")
+        if rnd not in ("single", "double", "final"):
+            raise ValueError(f"bad round {rnd!r}")
+        control = d.get("control")
+        return cls(
+            round=cast(RoundName, rnd),
+            phase=Phase(d.get("phase", Phase.BOARD)),
+            scores={t: int(d.get("scores", {}).get(t, 0)) for t in TEAMS},
+            control=None if control is None else as_team(control),
+            played=[str(k) for k in d.get("played", [])],
+            daily_doubles={
+                as_round(k): [str(x) for x in v] for k, v in d.get("daily_doubles", {}).items()
+            },
+            current=CurrentClue.from_dict(d["current"]) if d.get("current") else None,
+            timer=TimerState.from_dict(d["timer"]) if d.get("timer") else None,
+            times_up=bool(d.get("times_up", False)),
+            final=FinalState.from_dict(d["final"]) if d.get("final") else None,
+            undo=[Judgment.from_dict(j) for j in d.get("undo", [])],
+            seq=int(d.get("seq", 0)),
+        )
+
+
+def _as_int(value: object) -> int:
+    """Strict int from a JSON value: rejects bools, strings, NaN/Infinity and fractions."""
+    if isinstance(value, bool):
+        raise TypeError("expected a whole number")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+    raise TypeError("expected a whole number")
+
+
+# --------------------------------------------------------------------------------------------
+# Engine
+# --------------------------------------------------------------------------------------------
+
+Listener = Callable[["GameEngine"], None]
+
+HOST_COMMANDS = frozenset(
+    {
+        "set_control",
+        "pick_clue",
+        "cancel_clue",
+        "set_wager",
+        "open_buzzers",
+        "judge",
+        "kill_clue",
+        "back_to_board",
+        "end_round",
+        "lock_wagers",
+        "reveal_final_clue",
+        "show_final_response",
+        "show_standings",
+        "adjust_score",
+        "undo",
+        "reset_game",
+    }
+)
+PLAYER_COMMANDS = frozenset({"buzz", "final_wager", "final_response"})
+
+
+class GameEngine:
+    def __init__(
+        self,
+        game: Game,
+        scheduler: Scheduler,
+        *,
+        rng: random.Random | None = None,
+        state: LiveState | None = None,
+    ) -> None:
+        self._game = game
+        self._sched = scheduler
+        self._rng = rng or random.Random()
+        self._state = state or LiveState()
+        self._listeners: list[Listener] = []
+        self._timer_handle: TimerHandle | None = None
+        self._timer_token = 0
+        self._device_lockouts: dict[str, float] = {}
+        if state is not None:
+            self._rearm_timer()
+
+    @classmethod
+    def restore(
+        cls,
+        game: Game,
+        scheduler: Scheduler,
+        snapshot: Mapping[str, Any],
+        *,
+        rng: random.Random | None = None,
+    ) -> GameEngine:
+        """Rebuild from a ``snapshot()``. In-flight timers restart from their full duration."""
+        return cls(game, scheduler, rng=rng, state=LiveState.from_dict(snapshot))
+
+    # ---- accessors -------------------------------------------------------------------------
+
+    @property
+    def game(self) -> Game:
+        return self._game
+
+    @property
+    def state(self) -> LiveState:
+        """The live state. Treat as read-only; mutate only through engine methods."""
+        return self._state
+
+    @property
+    def scheduler(self) -> Scheduler:
+        return self._sched
+
+    def snapshot(self) -> dict[str, Any]:
+        """JSON-serializable live state (what gets persisted). Content is stored separately."""
+        return self._state.to_dict()
+
+    def subscribe(self, listener: Listener) -> Callable[[], None]:
+        """Call ``listener(engine)`` after every transition. Returns an unsubscribe function."""
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
+
+    def max_dd_wager(self, team: TeamId | None = None) -> int:
+        s = self._state
+        if s.round == "final":
+            raise GameError("no Daily Doubles in Final Jeopardy")
+        team = team or s.control
+        score = s.scores[team] if team else 0
+        return max(score, top_value(s.round))
+
+    def remaining_cells(self, round_id: RoundId) -> list[tuple[int, int]]:
+        played = set(self._state.played)
+        return [
+            (c, r)
+            for c in range(NUM_CATEGORIES)
+            for r in range(NUM_ROWS)
+            if cell_key(round_id, c, r) not in played
+        ]
+
+    def current_clue_content(self) -> Clue | None:
+        cur = self._state.current
+        return self._game.round(cur.round).clue(cur.cat, cur.row) if cur else None
+
+    def projection(
+        self, role: Literal["host", "public"], team: TeamId | None = None
+    ) -> dict[str, Any]:
+        from .projections import host_view, public_view
+
+        return host_view(self) if role == "host" else public_view(self, team)
+
+    # ---- content ---------------------------------------------------------------------------
+
+    def set_content(self, game: Game) -> None:
+        """Swap in edited content for the same game. Live state is untouched."""
+        self._game = game
+        self._commit()
+
+    def load_game(self, game: Game, snapshot: Mapping[str, Any] | None = None) -> None:
+        """Switch to a different game: new content, plus its saved live state (or a fresh one).
+
+        Use ``store.ActiveGame.switch`` rather than calling this directly, so persistence follows
+        the new game's id.
+        """
+        self._cancel_timer()
+        self._device_lockouts.clear()
+        seq = self._state.seq
+        self._game = game
+        self._state = LiveState() if snapshot is None else LiveState.from_dict(snapshot)
+        self._state.seq = max(seq, self._state.seq)
+        self._rearm_timer()
+        self._commit()
+
+    # ---- command routing -------------------------------------------------------------------
+
+    def apply(self, command: Mapping[str, Any]) -> Any:
+        """Route a message ``{"type": <command>, ...args}``. Authorization is the caller's job."""
+        kind = command.get("type")
+        a = command
+        try:
+            match kind:
+                case "set_control":
+                    return self.set_control(as_team(a["team"]))
+                case "pick_clue":
+                    return self.pick_clue(_as_int(a["cat"]), _as_int(a["row"]))
+                case "cancel_clue":
+                    return self.cancel_clue()
+                case "set_wager":
+                    return self.set_wager(_as_int(a["amount"]))
+                case "open_buzzers":
+                    return self.open_buzzers()
+                case "judge":
+                    if not isinstance(a["correct"], bool):
+                        raise TypeError("correct must be true or false")
+                    return self.judge(a["correct"])
+                case "kill_clue":
+                    return self.kill_clue()
+                case "back_to_board":
+                    return self.back_to_board()
+                case "end_round":
+                    return self.end_round()
+                case "lock_wagers":
+                    return self.lock_wagers()
+                case "reveal_final_clue":
+                    return self.reveal_final_clue()
+                case "show_final_response":
+                    return self.show_final_response()
+                case "show_standings":
+                    return self.show_standings()
+                case "adjust_score":
+                    return self.adjust_score(as_team(a["team"]), _as_int(a["delta"]))
+                case "undo":
+                    return self.undo()
+                case "reset_game":
+                    return self.reset_game()
+                case "buzz":
+                    return self.buzz(as_team(a["team"]), str(a["device"]))
+                case "final_wager":
+                    return self.submit_final_wager(as_team(a["team"]), _as_int(a["amount"]))
+                case "final_response":
+                    return self.submit_final_response(as_team(a["team"]), str(a["response"]))
+                case _:
+                    raise GameError(f"unknown command {kind!r}")
+        except (KeyError, TypeError, ValueError, OverflowError) as e:
+            raise GameError(f"bad {kind!r} command: {e}") from e
+
+    # ---- choosing a clue -------------------------------------------------------------------
+
+    def set_control(self, team: TeamId) -> None:
+        """Host picks who chooses (the starting team, or a correction)."""
+        self._require_phase(Phase.BOARD)
+        self._state.control = team
+        self._commit()
+
+    def pick_clue(self, cat: int, row: int) -> None:
+        s = self._state
+        self._require_phase(Phase.BOARD)
+        rid = self._board_round()
+        if s.control is None:
+            raise GameError("choose the starting team first")
+        if not (0 <= cat < NUM_CATEGORIES and 0 <= row < NUM_ROWS):
+            raise GameError("no such clue")
+        key = cell_key(rid, cat, row)
+        if key in s.played:
+            raise GameError("that clue has already been played")
+        self._resolve_daily_doubles(rid)
+        dd = key in s.daily_doubles[rid]
+        s.played.append(key)
+        s.current = CurrentClue(round=rid, cat=cat, row=row, daily_double=dd)
+        s.times_up = False
+        s.phase = Phase.DD_WAGER if dd else Phase.READING
+        self._commit()
+
+    def cancel_clue(self) -> None:
+        """Undo a mis-tapped pick: the clue goes back on the board. Only before buzzers open
+        (or, for a Daily Double, before its clock starts)."""
+        s = self._state
+        self._require_phase(Phase.READING, Phase.DD_WAGER)
+        assert s.current is not None
+        s.played.remove(s.current.key)
+        s.current = None
+        s.phase = Phase.BOARD
+        self._commit()
+
+    # ---- Daily Double ----------------------------------------------------------------------
+
+    def set_wager(self, amount: int) -> None:
+        """Host enters the Daily Double wager (can be corrected until the clock starts)."""
+        s = self._state
+        cur = s.current
+        if cur is None or not cur.daily_double or s.phase not in (Phase.DD_WAGER, Phase.READING):
+            raise GameError("no Daily Double wager to set")
+        hi = self.max_dd_wager(s.control)
+        if not 0 <= amount <= hi:
+            raise GameError(f"wager must be between $0 and ${hi:,}")
+        cur.wager = amount
+        s.phase = Phase.READING
+        self._commit()
+
+    # ---- buzzing ---------------------------------------------------------------------------
+
+    def open_buzzers(self) -> None:
+        """Regular clue: open buzzing (5 s window). Daily Double: start the answer clock."""
+        s = self._state
+        cur = s.current
+        self._require_phase(Phase.READING)
+        assert cur is not None
+        if cur.daily_double:
+            cur.buzzed_team = s.control
+            s.phase = Phase.ANSWERING
+            self._start_timer(TimerKind.ANSWER)
+        else:
+            s.phase = Phase.OPEN
+            self._start_timer(TimerKind.BUZZ_WINDOW)
+        self._commit()
+
+    def buzz(self, team: TeamId, device: str) -> BuzzResult:
+        """A phone buzzed. Arrival order at this (single-threaded) call decides; no ties."""
+        s = self._state
+        cur = s.current
+        now = self._sched.now()
+        if cur is None or cur.daily_double:
+            return BuzzResult.IGNORED
+        if s.phase == Phase.READING:
+            self._device_lockouts = {d: t for d, t in self._device_lockouts.items() if t > now}
+            self._device_lockouts[device] = now + EARLY_BUZZ_LOCKOUT
+            return BuzzResult.EARLY
+        if s.phase == Phase.ANSWERING:
+            return BuzzResult.TOO_LATE
+        if s.phase != Phase.OPEN:
+            return BuzzResult.IGNORED
+        if self._device_lockouts.get(device, 0.0) > now:
+            return BuzzResult.LOCKED_OUT
+        if team in cur.locked_teams:
+            return BuzzResult.TEAM_LOCKED
+        cur.buzzed_team = team
+        s.phase = Phase.ANSWERING
+        s.times_up = False
+        self._start_timer(TimerKind.LEAD_IN)
+        self._commit()
+        return BuzzResult.WON
+
+    def device_locked_until(self, device: str) -> float:
+        return self._device_lockouts.get(device, 0.0)
+
+    # ---- judging ---------------------------------------------------------------------------
+
+    def judge(self, correct: bool) -> None:
+        """Host marks the answering team right/wrong (any time while they're answering)."""
+        s = self._state
+        if s.phase == Phase.FINAL_REVEAL:
+            self._judge_final(correct)
+            return
+        cur = s.current
+        dd_ready = (
+            cur is not None
+            and cur.daily_double
+            and s.phase == Phase.READING
+            and cur.wager is not None
+        )
+        if not (s.phase == Phase.ANSWERING or dd_ready) or cur is None:
+            raise GameError("no one is answering")
+        team = cur.buzzed_team if not cur.daily_double else s.control
+        assert team is not None
+        amount = cur.wager if cur.daily_double else cur.value
+        assert amount is not None
+        delta = amount if correct else -amount
+        record = self._judgment_record(team, delta, cur.key)
+
+        s.scores[team] += delta
+        if correct:
+            record.control_changed = s.control != team
+            s.control = team
+            self._finish_clue("correct")
+        elif cur.daily_double:
+            self._finish_clue("wrong")
+        else:
+            cur.locked_teams.append(team)
+            cur.buzzed_team = None
+            if all(t in cur.locked_teams for t in TEAMS):
+                self._finish_clue("dead")
+            else:
+                s.phase = Phase.OPEN
+                s.times_up = False
+                self._start_timer(TimerKind.BUZZ_WINDOW)
+        self._push_undo(record)
+        self._commit()
+
+    def kill_clue(self) -> None:
+        """Host gives up on the clue: reveal the response, control unchanged."""
+        s = self._state
+        if s.phase not in (Phase.DD_WAGER, Phase.READING, Phase.OPEN, Phase.ANSWERING):
+            raise GameError("no live clue to kill")
+        self._finish_clue("dead")
+        self._commit()
+
+    def back_to_board(self) -> None:
+        s = self._state
+        self._require_phase(Phase.REVEALED)
+        s.current = None
+        s.phase = Phase.BOARD
+        rid = self._board_round()
+        if not self.remaining_cells(rid):
+            self._advance_round()
+        self._commit()
+
+    def end_round(self) -> None:
+        s = self._state
+        if s.phase not in (Phase.BOARD, Phase.REVEALED) or s.round == "final":
+            raise GameError("can only end the round from the board")
+        self._cancel_timer()
+        s.current = None
+        self._advance_round()
+        self._commit()
+
+    # ---- Final Jeopardy --------------------------------------------------------------------
+
+    def submit_final_wager(self, team: TeamId, amount: int) -> None:
+        s = self._state
+        self._require_phase(Phase.FINAL_WAGERS)
+        fin = self._final()
+        if team not in fin.eligible:
+            raise GameError("your team isn't playing Final Jeopardy")
+        hi = s.scores[team]
+        if not 0 <= amount <= hi:
+            raise GameError(f"wager must be between $0 and ${hi:,}")
+        fin.wagers[team] = amount
+        self._commit()
+
+    def lock_wagers(self) -> None:
+        self._require_phase(Phase.FINAL_WAGERS)
+        fin = self._final()
+        for t in fin.eligible:
+            fin.wagers.setdefault(t, 0)
+        self._state.phase = Phase.FINAL_LOCKED
+        self._commit()
+
+    def reveal_final_clue(self) -> None:
+        self._require_phase(Phase.FINAL_LOCKED)
+        self._state.phase = Phase.FINAL_ANSWERING
+        self._start_timer(TimerKind.FINAL)
+        self._commit()
+
+    def submit_final_response(self, team: TeamId, response: str) -> None:
+        self._require_phase(Phase.FINAL_ANSWERING)
+        fin = self._final()
+        if team not in fin.eligible:
+            raise GameError("your team isn't playing Final Jeopardy")
+        fin.responses[team] = response.strip()[:MAX_FINAL_RESPONSE_LEN]
+        self._commit()
+
+    def show_final_response(self) -> None:
+        """Put the current reveal team's response on the Board."""
+        self._require_phase(Phase.FINAL_REVEAL)
+        fin = self._final()
+        if fin.current_team is None:
+            raise GameError("every team has been revealed")
+        fin.shown = True
+        self._commit()
+
+    def show_standings(self) -> None:
+        self._require_phase(Phase.FINAL_REVEAL)
+        if self._final().current_team is not None:
+            raise GameError("reveal and judge every team first")
+        self._state.phase = Phase.FINAL_STANDINGS
+        self._commit()
+
+    def _judge_final(self, correct: bool) -> None:
+        s = self._state
+        fin = self._final()
+        team = fin.current_team
+        if team is None:
+            raise GameError("every team has been judged")
+        wager = fin.wagers.get(team, 0)
+        delta = wager if correct else -wager
+        record = self._judgment_record(team, delta, "final")
+        s.scores[team] += delta
+        fin.results[team] = correct
+        fin.reveal_index += 1
+        fin.shown = False
+        self._push_undo(record)
+        self._commit()
+
+    # ---- host utilities --------------------------------------------------------------------
+
+    def adjust_score(self, team: TeamId, delta: int) -> None:
+        s = self._state
+        s.scores[team] += delta
+        if s.undo:
+            adj = s.undo[-1].adjustments
+            adj[team] = adj.get(team, 0) + delta
+        self._refresh_final_eligibility()
+        self._commit()
+
+    def undo(self) -> None:
+        """Undo the last judgment.
+
+        Still on the same clue (or in Final): restore the exact pre-judgment state so the host can
+        re-judge. Already moved on: reverse only the score change (and control, if that judgment
+        gave control and nobody has changed it since).
+        """
+        s = self._state
+        if not s.undo:
+            raise GameError("nothing to undo")
+        rec = s.undo.pop()
+        if s.undo:  # later adjustments also postdate the previous judgment
+            prev = s.undo[-1].adjustments
+            for t, d in rec.adjustments.items():
+                prev[t] = prev.get(t, 0) + d
+        if self._current_clue_key() == rec.clue_key:
+            remaining, seq = s.undo, s.seq
+            self._cancel_timer()
+            self._state = LiveState.from_dict(rec.before)
+            self._state.undo, self._state.seq = remaining, seq
+            for t, d in rec.adjustments.items():
+                self._state.scores[t] += d
+            self._rearm_timer()
+        else:
+            s.scores[rec.team] -= rec.delta
+            if rec.control_changed and s.control == rec.team:
+                s.control = rec.prev_control
+            self._refresh_final_eligibility()
+        self._commit()
+
+    def reset_game(self) -> None:
+        """Back to a fresh Single Jeopardy board, scores zero (content untouched)."""
+        self._cancel_timer()
+        seq = self._state.seq
+        self._state = LiveState(seq=seq)
+        self._device_lockouts.clear()
+        self._commit()
+
+    # ---- internals -------------------------------------------------------------------------
+
+    def _require_phase(self, *phases: Phase) -> None:
+        if self._state.phase not in phases:
+            raise GameError(f"not allowed during {self._state.phase}")
+
+    def _board_round(self) -> RoundId:
+        r = self._state.round
+        if r == "final":
+            raise GameError("not allowed in Final Jeopardy")
+        return r
+
+    def _final(self) -> FinalState:
+        fin = self._state.final
+        if fin is None:
+            raise GameError("Final Jeopardy hasn't started")
+        return fin
+
+    def _current_clue_key(self) -> str | None:
+        s = self._state
+        if s.round == "final":
+            return "final"
+        return s.current.key if s.current else None
+
+    def _resolve_daily_doubles(self, rid: RoundId) -> None:
+        s = self._state
+        if rid in s.daily_doubles:
+            return
+        want = DAILY_DOUBLE_COUNT[rid]
+        chosen = [cell_key(rid, c, r) for c, r in self._game.round(rid).daily_double_cells()]
+        chosen = chosen[:want] if len(chosen) > want else chosen
+        if len(chosen) < want:
+            used_cats = {k.split(":")[1] for k in chosen}
+            pool = [
+                cell_key(rid, c, r)
+                for c in range(NUM_CATEGORIES)
+                for r in range(NUM_ROWS)
+                if cell_key(rid, c, r) not in chosen and cell_key(rid, c, r) not in s.played
+            ]
+            # Show convention: two DDs never share a category (when there's room to avoid it).
+            preferred = [k for k in pool if k.split(":")[1] not in used_cats]
+            while len(chosen) < want and (preferred or pool):
+                k = self._rng.choice(preferred or pool)
+                chosen.append(k)
+                pool.remove(k)
+                cat = k.split(":")[1]
+                preferred = [p for p in preferred if p.split(":")[1] != cat]
+        s.daily_doubles[rid] = chosen
+
+    def _advance_round(self) -> None:
+        s = self._state
+        s.times_up = False
+        if s.round == "single":
+            s.round = "double"
+            s.phase = Phase.BOARD
+            # Lowest score picks first in Double; ties go to podium order (left first).
+            s.control = min(TEAMS, key=lambda t: (s.scores[t], TEAMS.index(t)))
+        else:
+            s.round = "final"
+            s.control = None
+            eligible = [t for t in TEAMS if s.scores[t] > 0]
+            s.final = FinalState(eligible=eligible)
+            s.phase = Phase.FINAL_WAGERS if eligible else Phase.FINAL_STANDINGS
+
+    def _refresh_final_eligibility(self) -> None:
+        """Before the Final clue is shown, eligibility and wager caps track the live scores:
+        a team that drops to $0 or below sits out (wager dropped), a team that climbs above $0
+        joins, and wagers are clamped to the new score."""
+        s = self._state
+        fin = s.final
+        if fin is None or s.phase not in (Phase.FINAL_WAGERS, Phase.FINAL_LOCKED):
+            return
+        fin.eligible = [t for t in TEAMS if s.scores[t] > 0]
+        fin.wagers = {t: min(w, s.scores[t]) for t, w in fin.wagers.items() if t in fin.eligible}
+        if s.phase == Phase.FINAL_LOCKED:
+            for t in fin.eligible:
+                fin.wagers.setdefault(t, 0)
+
+    def _finish_clue(self, outcome: Outcome) -> None:
+        s = self._state
+        self._cancel_timer()
+        assert s.current is not None
+        s.current.outcome = outcome
+        s.phase = Phase.REVEALED
+        s.times_up = False
+
+    def _enter_final_reveal(self) -> None:
+        s = self._state
+        fin = self._final()
+        fin.order = sorted(fin.eligible, key=lambda t: (s.scores[t], TEAMS.index(t)))
+        fin.reveal_index = 0
+        fin.shown = False
+        s.phase = Phase.FINAL_REVEAL
+
+    def _judgment_record(self, team: TeamId, delta: int, clue_key: str) -> Judgment:
+        s = self._state
+        return Judgment(
+            team=team,
+            delta=delta,
+            control_changed=False,
+            prev_control=s.control,
+            clue_key=clue_key,
+            before=copy.deepcopy(s.to_dict(include_undo=False)),
+        )
+
+    def _push_undo(self, record: Judgment) -> None:
+        self._state.undo.append(record)
+        del self._state.undo[:-MAX_UNDO]
+
+    # timers
+
+    def _start_timer(self, kind: TimerKind) -> None:
+        self._cancel_timer()
+        duration = TIMER_DURATIONS[kind]
+        self._state.timer = TimerState(kind, duration, self._sched.now())
+        token = self._timer_token
+        self._timer_handle = self._sched.call_later(duration, lambda: self._on_timer(token))
+
+    def _cancel_timer(self) -> None:
+        if self._timer_handle is not None:
+            self._timer_handle.cancel()
+            self._timer_handle = None
+        self._timer_token += 1
+        self._state.timer = None
+
+    def _rearm_timer(self) -> None:
+        """After restore/undo: restart any in-flight timer from its full duration."""
+        timer = self._state.timer
+        self._timer_handle = None
+        if timer is not None:
+            self._start_timer(timer.kind)
+
+    def _on_timer(self, token: int) -> None:
+        s = self._state
+        if token != self._timer_token or s.timer is None:
+            return  # stale (cancelled or superseded)
+        kind = s.timer.kind
+        self._timer_handle = None
+        s.timer = None
+        if kind == TimerKind.BUZZ_WINDOW and s.phase == Phase.OPEN:
+            self._finish_clue("dead")
+        elif kind == TimerKind.LEAD_IN and s.phase == Phase.ANSWERING:
+            self._start_timer(TimerKind.ANSWER)
+        elif kind == TimerKind.ANSWER and s.phase == Phase.ANSWERING:
+            s.times_up = True
+        elif kind == TimerKind.FINAL and s.phase == Phase.FINAL_ANSWERING:
+            self._enter_final_reveal()
+        self._commit()
+
+    # notification
+
+    def _commit(self) -> None:
+        self._state.seq += 1
+        self._notify()
+
+    def _notify(self) -> None:
+        for listener in list(self._listeners):
+            listener(self)

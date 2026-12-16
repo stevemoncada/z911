@@ -1,0 +1,214 @@
+"""Content model: what Steve authors (via MCP) and the engine plays.
+
+Terminology: ``clue`` is the text read aloud (the show's "answer"); ``response`` is what the
+players must say (the show's "question"). ``response`` and ``note`` are host-only until revealed.
+
+Clue values are not stored: they are derived from the round and row
+(Single $200-$1,000, Double $400-$2,000), so they can never drift from the rules.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Literal, cast
+
+TeamId = Literal["left", "center", "right"]
+TEAMS: tuple[TeamId, ...] = ("left", "center", "right")
+DEFAULT_TEAM_NAMES: dict[TeamId, str] = {"left": "Left", "center": "Center", "right": "Right"}
+
+RoundId = Literal["single", "double"]
+ROUNDS: tuple[RoundId, ...] = ("single", "double")
+
+NUM_CATEGORIES = 6
+NUM_ROWS = 5
+ROUND_BASE_VALUE: dict[RoundId, int] = {"single": 200, "double": 400}
+DAILY_DOUBLE_COUNT: dict[RoundId, int] = {"single": 1, "double": 2}
+
+
+class ContentError(ValueError):
+    """Content that cannot be loaded into the fixed 6x5 board shape."""
+
+
+def is_team(value: object) -> bool:
+    return value in TEAMS
+
+
+def as_team(value: object) -> TeamId:
+    if not is_team(value):
+        raise ContentError(f"unknown team {value!r}; expected one of {', '.join(TEAMS)}")
+    return cast(TeamId, value)
+
+
+def as_round(value: object) -> RoundId:
+    if value not in ROUNDS:
+        raise ContentError(f"unknown round {value!r}; expected one of {', '.join(ROUNDS)}")
+    return value
+
+
+def clue_value(round_id: RoundId, row: int) -> int:
+    """Dollar value of a clue: row 0 is the top (cheapest) row."""
+    return ROUND_BASE_VALUE[round_id] * (row + 1)
+
+
+def top_value(round_id: RoundId) -> int:
+    return clue_value(round_id, NUM_ROWS - 1)
+
+
+def _str(d: dict[str, Any], key: str) -> str:
+    v = d.get(key, "")
+    return "" if v is None else str(v)
+
+
+@dataclass
+class Clue:
+    clue: str = ""
+    response: str = ""
+    note: str = ""
+    daily_double: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "clue": self.clue,
+            "response": self.response,
+            "note": self.note,
+            "daily_double": self.daily_double,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Clue:
+        return cls(
+            clue=_str(d, "clue"),
+            response=_str(d, "response"),
+            note=_str(d, "note"),
+            daily_double=bool(d.get("daily_double", False)),
+        )
+
+
+def _blank_clues() -> list[Clue]:
+    return [Clue() for _ in range(NUM_ROWS)]
+
+
+@dataclass
+class Category:
+    title: str = ""
+    clues: list[Clue] = field(default_factory=_blank_clues)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"title": self.title, "clues": [c.to_dict() for c in self.clues]}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Category:
+        raw = d.get("clues") or []
+        if len(raw) > NUM_ROWS:
+            raise ContentError(f"a category has {NUM_ROWS} clues, got {len(raw)}")
+        clues = [Clue.from_dict(c) for c in raw]
+        clues += [Clue() for _ in range(NUM_ROWS - len(clues))]
+        return cls(title=_str(d, "title"), clues=clues)
+
+
+def _blank_categories() -> list[Category]:
+    return [Category() for _ in range(NUM_CATEGORIES)]
+
+
+@dataclass
+class Round:
+    categories: list[Category] = field(default_factory=_blank_categories)
+
+    def clue(self, cat: int, row: int) -> Clue:
+        return self.categories[cat].clues[row]
+
+    def daily_double_cells(self) -> list[tuple[int, int]]:
+        return [
+            (ci, ri)
+            for ci, cat in enumerate(self.categories)
+            for ri, c in enumerate(cat.clues)
+            if c.daily_double
+        ]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"categories": [c.to_dict() for c in self.categories]}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Round:
+        raw = d.get("categories") or []
+        if len(raw) > NUM_CATEGORIES:
+            raise ContentError(f"a round has {NUM_CATEGORIES} categories, got {len(raw)}")
+        cats = [Category.from_dict(c) for c in raw]
+        cats += [Category() for _ in range(NUM_CATEGORIES - len(cats))]
+        return cls(categories=cats)
+
+
+@dataclass
+class FinalClue:
+    category: str = ""
+    clue: str = ""
+    response: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"category": self.category, "clue": self.clue, "response": self.response}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> FinalClue:
+        return cls(category=_str(d, "category"), clue=_str(d, "clue"), response=_str(d, "response"))
+
+
+@dataclass
+class Game:
+    single: Round = field(default_factory=Round)
+    double: Round = field(default_factory=Round)
+    final: FinalClue = field(default_factory=FinalClue)
+    team_names: dict[TeamId, str] = field(default_factory=lambda: dict(DEFAULT_TEAM_NAMES))
+
+    def round(self, round_id: RoundId) -> Round:
+        return self.single if round_id == "single" else self.double
+
+    def team_name(self, team: TeamId) -> str:
+        return self.team_names.get(team) or DEFAULT_TEAM_NAMES[team]
+
+    def validate(self) -> list[str]:
+        """Human-readable problems (empty slots, missing responses, DD count). Empty = ready."""
+        problems: list[str] = []
+        for rid in ROUNDS:
+            rnd = self.round(rid)
+            for ci, cat in enumerate(rnd.categories):
+                where = f"{rid} category {ci + 1}"
+                if not cat.title.strip():
+                    problems.append(f"{where}: missing title")
+                for ri, c in enumerate(cat.clues):
+                    slot = f"{where} ${clue_value(rid, ri)}"
+                    if not c.clue.strip():
+                        problems.append(f"{slot}: missing clue")
+                    if not c.response.strip():
+                        problems.append(f"{slot}: missing response")
+            n = len(rnd.daily_double_cells())
+            want = DAILY_DOUBLE_COUNT[rid]
+            if n > want:
+                problems.append(f"{rid}: {n} Daily Doubles set, expected {want}")
+            elif n < want:
+                problems.append(
+                    f"{rid}: {n} of {want} Daily Doubles set (the rest are placed randomly)"
+                )
+        for key in ("category", "clue", "response"):
+            if not getattr(self.final, key).strip():
+                problems.append(f"final: missing {key}")
+        return problems
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "single": self.single.to_dict(),
+            "double": self.double.to_dict(),
+            "final": self.final.to_dict(),
+            "team_names": {t: self.team_name(t) for t in TEAMS},
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Game:
+        names = dict(DEFAULT_TEAM_NAMES)
+        for k, v in (d.get("team_names") or {}).items():
+            names[as_team(k)] = str(v)
+        return cls(
+            single=Round.from_dict(d.get("single") or {}),
+            double=Round.from_dict(d.get("double") or {}),
+            final=FinalClue.from_dict(d.get("final") or {}),
+            team_names=names,
+        )

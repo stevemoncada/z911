@@ -1,0 +1,84 @@
+"""Content model and scheduler basics."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from mad_xix.clock import AsyncioScheduler, ManualScheduler
+from mad_xix.content import ContentError, Game, clue_value, top_value
+from tests.helpers import make_game
+
+
+def test_values() -> None:
+    assert [clue_value("single", r) for r in range(5)] == [200, 400, 600, 800, 1000]
+    assert [clue_value("double", r) for r in range(5)] == [400, 800, 1200, 1600, 2000]
+    assert top_value("single") == 1000 and top_value("double") == 2000
+
+
+def test_blank_game_shape_and_defaults() -> None:
+    g = Game()
+    assert len(g.single.categories) == 6
+    assert all(len(c.clues) == 5 for c in g.double.categories)
+    assert g.team_name("center") == "Center"
+
+
+def test_roundtrip() -> None:
+    g = make_game()
+    g.team_names["left"] = "Lefties"
+    assert Game.from_dict(g.to_dict()) == g
+
+
+def test_from_dict_pads_partial_content() -> None:
+    g = Game.from_dict({"single": {"categories": [{"title": "Only", "clues": [{"clue": "x"}]}]}})
+    assert g.single.categories[0].title == "Only"
+    assert g.single.clue(0, 0).clue == "x"
+    assert len(g.single.categories) == 6 and len(g.single.categories[0].clues) == 5
+
+
+def test_from_dict_rejects_oversized_or_bad_team() -> None:
+    with pytest.raises(ContentError):
+        Game.from_dict({"single": {"categories": [{}] * 7}})
+    with pytest.raises(ContentError):
+        Game.from_dict({"double": {"categories": [{"clues": [{}] * 6}]}})
+    with pytest.raises(ContentError):
+        Game.from_dict({"team_names": {"middle": "x"}})
+
+
+def test_validate() -> None:
+    assert make_game().validate() == []
+    problems = Game().validate()
+    assert "single category 1: missing title" in problems
+    assert "single category 1 $200: missing response" in problems
+    assert any("0 of 2 Daily Doubles" in p for p in problems)
+    assert "final: missing clue" in problems
+    g = make_game()
+    g.single.clue(0, 0).daily_double = True
+    assert "single: 2 Daily Doubles set, expected 1" in g.validate()
+
+
+def test_manual_scheduler_order_and_cancel() -> None:
+    s = ManualScheduler(start=0)
+    fired: list[tuple[str, float]] = []
+    s.call_later(2, lambda: fired.append(("b", s.now())))
+    s.call_later(1, lambda: fired.append(("a", s.now())))
+    h = s.call_later(1.5, lambda: fired.append(("x", s.now())))
+    h.cancel()
+    assert s.pending() == 2
+    s.advance(5)
+    assert fired == [("a", 1), ("b", 2)]
+    assert s.now() == 5
+
+
+def test_asyncio_scheduler_fires() -> None:
+    async def main() -> list[str]:
+        out: list[str] = []
+        sched = AsyncioScheduler()
+        sched.call_later(0.01, lambda: out.append("fired"))
+        cancelled = sched.call_later(0.01, lambda: out.append("no"))
+        cancelled.cancel()
+        await asyncio.sleep(0.05)
+        return out
+
+    assert asyncio.run(main()) == ["fired"]

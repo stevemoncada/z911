@@ -1,0 +1,152 @@
+"""Views of the live state, as JSON-ready dicts.
+
+- ``host_view``: everything, including the current clue's ``response`` and ``note``, DD locations,
+  Final wagers/responses and the correct Final response.
+- ``public_view``: what the Board and players' phones may see. Never contains a ``response``
+  (or ``note``) before it is revealed. Pass ``team`` for a player's phone to also include that
+  team's own Final wager/response back to them.
+
+Both start with the same shared shape so clients can render from either.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .content import NUM_CATEGORIES, NUM_ROWS, ROUNDS, TEAMS, TeamId, clue_value, top_value
+from .engine import GameEngine, Phase, cell_key
+
+_CLUE_VISIBLE = (Phase.READING, Phase.OPEN, Phase.ANSWERING, Phase.REVEALED)
+_FINAL_CLUE_VISIBLE = (Phase.FINAL_ANSWERING, Phase.FINAL_REVEAL, Phase.FINAL_STANDINGS)
+
+
+def _timer(engine: GameEngine) -> dict[str, Any] | None:
+    t = engine.state.timer
+    if t is None:
+        return None
+    now = engine.scheduler.now()
+    return {
+        "kind": str(t.kind),
+        "duration": t.duration,
+        "deadline": t.deadline,
+        "remaining": max(0.0, t.deadline - now),
+    }
+
+
+def _board(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
+    s = engine.state
+    if s.round == "final":
+        return None
+    rid = s.round
+    rnd = engine.game.round(rid)
+    played = set(s.played)
+    dds = set(s.daily_doubles.get(rid, []))
+    if host and rid not in s.daily_doubles:
+        dds = {cell_key(rid, c, r) for c, r in rnd.daily_double_cells()}
+    cats = []
+    for ci in range(NUM_CATEGORIES):
+        cells = []
+        for ri in range(NUM_ROWS):
+            key = cell_key(rid, ci, ri)
+            cell: dict[str, Any] = {"value": clue_value(rid, ri), "available": key not in played}
+            if host:
+                cell["daily_double"] = key in dds
+            cells.append(cell)
+        cats.append({"title": rnd.categories[ci].title, "cells": cells})
+    return {"round": rid, "categories": cats}
+
+
+def _current(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
+    s = engine.state
+    cur = s.current
+    if cur is None:
+        return None
+    content = engine.game.round(cur.round).clue(cur.cat, cur.row)
+    out: dict[str, Any] = {
+        "round": cur.round,
+        "cat": cur.cat,
+        "row": cur.row,
+        "category": engine.game.round(cur.round).categories[cur.cat].title,
+        "value": cur.value,
+        "daily_double": cur.daily_double,
+        "wager": cur.wager,
+        "buzzed_team": cur.buzzed_team,
+        "locked_teams": list(cur.locked_teams),
+        "outcome": cur.outcome,
+        "clue": content.clue if (host or s.phase in _CLUE_VISIBLE) else None,
+    }
+    if host:
+        out["response"] = content.response
+        out["note"] = content.note
+        if s.phase == Phase.DD_WAGER or (cur.daily_double and s.phase == Phase.READING):
+            out["max_wager"] = engine.max_dd_wager()
+            out["top_value"] = top_value(cur.round)
+    elif s.phase == Phase.REVEALED:
+        out["response"] = content.response
+    return out
+
+
+def _final(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str, Any] | None:
+    s = engine.state
+    fin = s.final
+    if fin is None:
+        return None
+    content = engine.game.final
+    teams: dict[str, Any] = {}
+    for t in fin.eligible:
+        judged = t in fin.results
+        shown = judged or (fin.current_team == t and fin.shown)
+        see_all = host or t == team
+        teams[t] = {
+            "wager_submitted": t in fin.wagers,
+            "response_submitted": t in fin.responses,
+            "wager": fin.wagers.get(t) if (see_all or judged) else None,
+            "response": fin.responses.get(t, "") if (see_all or shown) else None,
+            "shown": shown,
+            "correct": fin.results.get(t),
+        }
+    out: dict[str, Any] = {
+        "category": content.category,
+        "clue": content.clue if (host or s.phase in _FINAL_CLUE_VISIBLE) else None,
+        "eligible": list(fin.eligible),
+        "reveal_order": list(fin.order),
+        "current_team": fin.current_team if s.phase == Phase.FINAL_REVEAL else None,
+        "teams": teams,
+    }
+    if host or s.phase == Phase.FINAL_STANDINGS:
+        out["response"] = content.response
+    return out
+
+
+def _common(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str, Any]:
+    s = engine.state
+    g = engine.game
+    return {
+        "seq": s.seq,
+        "server_time": engine.scheduler.now(),
+        "round": s.round,
+        "phase": str(s.phase),
+        "teams": [{"id": t, "name": g.team_name(t), "score": s.scores[t]} for t in TEAMS],
+        "control": s.control,
+        "board": _board(engine, host=host),
+        "current": _current(engine, host=host),
+        "timer": _timer(engine),
+        "times_up": s.times_up,
+        "final": _final(engine, host=host, team=team),
+    }
+
+
+def public_view(engine: GameEngine, team: TeamId | None = None) -> dict[str, Any]:
+    view = _common(engine, host=False, team=team)
+    view["role"] = "public" if team is None else "player"
+    if team is not None:
+        view["my_team"] = team
+    return view
+
+
+def host_view(engine: GameEngine) -> dict[str, Any]:
+    view = _common(engine, host=True, team=None)
+    view["role"] = "host"
+    view["can_undo"] = bool(engine.state.undo)
+    view["rounds"] = list(ROUNDS)
+    return view
