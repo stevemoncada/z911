@@ -26,7 +26,7 @@ make css           # build site/public/styles.css
 make game-css      # build mad_xix/web/static/game.css
 make serve         # game server on http://127.0.0.1:8911 (DB ./mad_xix.db; secrets from ./.env)
 make dev           # same, with auto-reload (Python files only: restart after editing .env)
-make seed-demo     # write a full "Demo" game (both rounds + Final, incl. a long clue) into the DB and make it active; restart the server to pick it up
+make seed-demo     # write a full "Demo" game (both rounds + Final + tiebreaker, intro notes, a long clue) into the DB and make it active; restart the server to pick it up
 make diff-site     # cdk diff Z911SiteStack
 make deploy-site   # build CSS + cdk deploy Z911SiteStack (uploads site/public, invalidates CloudFront)
 make site-url      # print stack outputs (distribution id/domain, bucket)
@@ -36,9 +36,9 @@ make diff-game     # cdk diff Z911GameStack
 make export-game   # save every game (clues + live state/scores) from the instance to exports/<ts>.json
 make destroy-game  # export-game, deploy-site with no game origin, then cdk destroy Z911GameStack (SKIP_EXPORT=1 to skip export)
 make seed-demo-game # reset the prod DB to a fresh "Demo" game
-make seed-rehearsal-game # load the placeholder "Rehearsal" game on prod via the MCP tool code (mad_xix/rehearsal.py), make it active, restart
+make seed-rehearsal-game # load the placeholder "Rehearsal" game on prod via the MCP tool code (mad_xix/rehearsal.py: incl. tiebreaker + row-1 intro notes; validate_game must be ready with no warnings), make it active, restart
 make activate-game GAME='MAD XIX' # fallback for MCP set_active_game (restarts the service; no GAME = list games)
-make smoke-prod    # scripts/smoke_prod.py: play the active Rehearsal game end to end over wss through CloudFront, then reset it (refuses other games)
+make smoke-prod    # scripts/smoke_prod.py: play the active Rehearsal game end to end over wss through CloudFront, then reset it (refuses other games or connected phones). Covers reveal + names, wrong/undo-Correct/Throw out, DD $5 min, Final ($0 wager at ≤ $0, shared boxes, team lock, 3-step reveal) and a forced-tie tiebreaker. Locally: run a server with the prod MAD_XIX_SESSION_SECRET/HOST_USERS in env, then `--base http://127.0.0.1:8911`
 make game-run CMD='journalctl -u madxix -n 50'   # root shell command on the instance via SSM
 make game-url      # GameOriginDomain / InstanceId / ElasticIp
 ```

@@ -12,16 +12,18 @@ Host auth: a ``madxix_host`` session cookie is minted locally from the productio
 printed or written) for the first allowlisted ``MAD_XIX_HOST_USERS`` id; 10-minute expiry.
 
 Covered: HTTP pages + healthz, host sign-in state, MCP 401 + protected-resource metadata, category
-reveal (titles hidden, pick refused, one by one with intro notes; Reveal all in Double), buzz
-race (exactly one winner), early-buzz lockout, wrong answer + rebound (team lockout), dead clue
-(buzz window setting), undo of a Correct (buzzers reopen, team locked) + Throw out (TV hides the
-response) + its undo, Daily Double (wager limits + judge), round change to Double (lowest score
+reveal (titles hidden, pick refused, one by one with intro notes; Reveal all in Double), buzz race
+(exactly one winner, buzzer's name on the TV), early-buzz lockout, wrong answer (the board sees
+``locked_teams`` grow: its wrong-sound cue) + rebound (team lockout), dead clue (buzz window
+setting), undo of a Correct (buzzers reopen, team locked) + Throw out (TV hides the response) + its
+undo, Daily Double ($5 minimum: $4 refused; max; judge), round change to Double (lowest score
 picks, Double DDs as authored), Final (eligibility, team switch refused, two left phones sharing
-one live wager and response box, wagers, typed responses, Final clock, reveal order, the
-three-step reveal per team (response, ruling with wager hidden and score unchanged, wager +
-score), standings), reset. Every state frame the board and the players receive is checked:
-no response/note/hidden category title/Final response/other team's typed response or wager before
-its reveal.
+one live wager and response box, a team at -$100 wagering $0, typed responses, Final clock, reveal
+order, the three-step reveal per team (response, ruling with wager hidden and score unchanged,
+wager + score), standings), a tie forced by score adjust and the tiebreaker played to a winner
+(untied team refused, wrong reopens, no score changes), reset. Every state frame the board and the
+players receive is checked: no response/note/hidden category title/Final response/other team's
+typed response or wager before its reveal.
 """
 
 from __future__ import annotations
@@ -49,6 +51,10 @@ from mad_xix.rehearsal import (  # noqa: E402
     DAILY_DOUBLES,
     FINAL_RESPONSE,
     TEAM_NAMES,
+    TIEBREAKER_CATEGORY,
+    TIEBREAKER_CLUE,
+    TIEBREAKER_NOTE,
+    TIEBREAKER_RESPONSE,
     all_secrets,
     category_title,
     note_text,
@@ -111,10 +117,10 @@ def host_cookie() -> str:
 
 # ---- leak checks --------------------------------------------------------------------------------
 
-CLUE_SECRETS = [s for s in all_secrets() if s != FINAL_RESPONSE]
+CLUE_SECRETS = [s for s in all_secrets() if s not in (FINAL_RESPONSE, TIEBREAKER_RESPONSE)]
 NOTES = {
     note_text(rid, c, r) for rid in ("single", "double") for c in range(1, 7) for r in range(1, 6)
-}
+} | {TIEBREAKER_NOTE}
 
 
 def check_public(state: Msg, viewer: str | None) -> None:
@@ -131,7 +137,15 @@ def check_public(state: Msg, viewer: str | None) -> None:
                 f"response leaked to {where} before reveal: {s}",
             )
     if FINAL_RESPONSE in text:
-        check(phase == "final_standings", f"Final response leaked to {where}")
+        check(
+            phase == "final_standings" or phase.startswith("tiebreak_"),
+            f"Final response leaked to {where}",
+        )
+    tb = state.get("tiebreak")
+    if TIEBREAKER_RESPONSE in text:
+        check(tb and tb["outcome"], f"tiebreaker response leaked to {where}")
+    if TIEBREAKER_CLUE in text:
+        check(tb and phase != "tiebreak_category", f"tiebreaker clue leaked to {where}")
     if cur.get("outcome") == "thrown_out":
         thrown_ok = "response" not in cur and cur.get("clue") is None
         check(thrown_ok, f"thrown-out clue shown to {where}")
@@ -145,7 +159,8 @@ def check_public(state: Msg, viewer: str | None) -> None:
                 check(hidden not in text, f"hidden category {hidden!r} leaked to {where}")
     fin = state.get("final")
     if fin:
-        if phase not in ("final_answering", "final_reveal", "final_standings"):
+        final_up = ("final_answering", "final_reveal", "final_standings")
+        if phase not in final_up and not phase.startswith("tiebreak_"):
             check(fin.get("clue") is None, f"Final clue visible to {where}")
         for team, row in fin["teams"].items():
             own = viewer == team
@@ -253,6 +268,10 @@ def final_is(team: str, key: str, value: object) -> Pred:
 
 def is_phase(*phases: str) -> Pred:
     return lambda s: s["phase"] in phases
+
+
+def score_is(team: str, value: int) -> Pred:
+    return lambda s: scores(s)[team] == value
 
 
 def reveal_count_is(n: int) -> Pred:
@@ -492,6 +511,7 @@ class Smoke:
             "buzz race: exactly one winner", f"{results}, named {bs['current']['buzzed_player']}"
         )
 
+        board.mark()
         s = await self.host_cmd(
             h,
             {"type": "judge", "correct": False},
@@ -503,6 +523,11 @@ class Smoke:
             "rebound open (buzzed player cleared)",
         )
         check(scores(s)[w_team] == -200, f"wrong answer score {scores(s)}")
+        # The board's wrong-answer sound keys on locked_teams growing; check the board saw it.
+        await board.state(
+            lambda s: s["phase"] == "open" and s["current"]["locked_teams"] == [w_team],
+            "board sees the wrong team locked (wrong sound cue)",
+        )
         same_team = [n for n in p if team_of[n] == w_team]
         for n in same_team:
             p[n].mark()
@@ -619,6 +644,10 @@ class Smoke:
         await h.send({"type": "set_wager", "amount": 5000})
         err = await h.error("over-max wager rejected")
         check("between" in err, f"wager error {err!r}")
+        h.mark()
+        await h.send({"type": "set_wager", "amount": 4})
+        err = await h.error("DD wager under $5 rejected")
+        check("at least $5" in err, f"DD minimum error {err!r}")
         await self.host_cmd(
             h,
             {"type": "set_wager", "amount": 300},
@@ -639,7 +668,8 @@ class Smoke:
         )
         check(scores(s)[x_team] == 500, f"DD score {scores(s)}")
         self.ok(
-            "Daily Double: max-wager check, wager $300, buzzers ignored, judged +$300", f"{x_team}"
+            "Daily Double: $4 and over-max refused, wager $300, buzzers ignored, judged +$300",
+            f"{x_team}",
         )
         await self.host_cmd(h, {"type": "back_to_board"}, is_phase("board"), "back to board DD")
 
@@ -704,6 +734,14 @@ class Smoke:
         sc = scores(s)
         check(all(v > 0 for v in sc.values()), f"scores before Final {sc}")
         self.ok("Double clues played; Double DDs as authored", f"scores {sc}")
+        # Right goes below zero (score adjust) so Final has a team that can only wager $0.
+        s = await self.host_cmd(
+            h,
+            {"type": "adjust_score", "team": "right", "delta": -(sc["right"] + 100)},
+            lambda s: scores(s)["right"] == -100,
+            "adjust right to -$100",
+        )
+        sc = scores(s)
 
         # -- Final ------------------------------------------------------------------------------
         for c in everyone:
@@ -717,6 +755,10 @@ class Smoke:
         await p["L1"].send({"type": "final_wager", "amount": too_much})
         err = await p["L1"].error("Final wager over score rejected")
         check("between" in err, f"Final wager error {err!r}")
+        p["R1"].mark()
+        await p["R1"].send({"type": "final_wager", "amount": 1})
+        err = await p["R1"].error("Final wager $1 at -$100 rejected")
+        check("between $0 and $0" in err, f"Final wager error at -$100 {err!r}")
         # Team lock: a phone can't switch teams during Final (same team is fine).
         l2_hello = {"type": "hello", "role": "player", "device": self.devices["L2"]}
         p["L2"].mark()
@@ -742,7 +784,10 @@ class Smoke:
             "L2 sees L1's wager (last write wins)",
         )
         check(ls["final"]["teams"]["center"]["wager"] is None, "left sees center's wager")
-        self.ok("Final: team switch refused; two left phones share one live wager box")
+        self.ok(
+            "Final: every team plays (right at -$100 wagers $0, $1 refused); team switch refused;"
+            " two left phones share one live wager box"
+        )
         await self.host_cmd(h, {"type": "lock_wagers"}, is_phase("final_locked"), "locked")
         sf = await self.host_cmd(
             h, {"type": "reveal_final_clue"}, is_phase("final_answering"), "Final clue"
@@ -832,6 +877,93 @@ class Smoke:
             f"Final: {final_secs:.0f} s clock, reveal lowest-first in 3 steps (response, ruling"
             " with score unchanged, wager + score), standings",
             f"clock {took:.0f}s, scores {want}",
+        )
+        await self.tiebreaker(h, board, p, {t: v for t, v in want.items()})
+
+    async def tiebreaker(
+        self, h: Client, board: Client, p: dict[str, Client], final: dict[str, int]
+    ) -> None:
+        """Force a tie for first (score adjust) and play the tiebreaker to a winner."""
+        top = max(final.values()) + 100
+        tied = ["left", "center"]
+        for team in tied:
+            s = await self.host_cmd(
+                h,
+                {"type": "adjust_score", "team": team, "delta": top - final[team]},
+                score_is(team, top),
+                f"adjust {team} to the tie",
+            )
+        tie = scores(s)
+        status = s["tiebreaker"]
+        check(status["can_play"] and status["tied"] == tied, f"tiebreaker status {status}")
+        board.mark()
+        s = await self.host_cmd(
+            h, {"type": "play_tiebreaker"}, is_phase("tiebreak_category"), "play tiebreaker"
+        )
+        bs = await board.state(is_phase("tiebreak_category"), "board tiebreaker category")
+        btb = bs["tiebreak"]
+        check(btb["category"] == TIEBREAKER_CATEGORY, f"board tiebreak category {btb}")
+        check(btb["clue"] is None and btb["tied"] == tied, f"board tiebreak before clue {btb}")
+        await self.host_cmd(
+            h, {"type": "show_tiebreaker_clue"}, is_phase("tiebreak_reading"), "tiebreak clue"
+        )
+        await board.state(
+            lambda s: s["phase"] == "tiebreak_reading" and s["tiebreak"]["clue"] == TIEBREAKER_CLUE,
+            "board shows tiebreaker clue",
+        )
+        await self.host_cmd(h, {"type": "open_buzzers"}, is_phase("tiebreak_open"), "tb open")
+        await asyncio.gather(
+            *(c.state(is_phase("tiebreak_open"), "tb open") for c in (p["R1"], p["C1"]))
+        )
+        r = await p["R1"].buzz("tb-right")
+        check(r == "team_locked", f"untied team's tiebreaker buzz: {r}")
+        r = await p["C1"].buzz("tb-center")
+        check(r == "won", f"center tiebreaker buzz: {r}")
+        await board.state(
+            lambda s: (
+                s["phase"] == "tiebreak_answering" and s["tiebreak"]["buzzed_player"] == "Smoke C1"
+            ),
+            "board shows the tiebreaker buzzer's name",
+        )
+        s = await self.host_cmd(
+            h,
+            {"type": "judge", "correct": False},
+            lambda s: s["phase"] == "tiebreak_open" and s["tiebreak"]["locked_teams"] == ["center"],
+            "tiebreak wrong reopens for left",
+        )
+        check(scores(s) == tie, f"tiebreak wrong changed scores {scores(s)}")
+        await asyncio.sleep(0.3)
+        r = await p["L2"].buzz("tb-left")
+        check(r == "won", f"left tiebreaker buzz: {r}")
+        board.mark()
+        s = await self.host_cmd(
+            h,
+            {"type": "judge", "correct": True},
+            lambda s: s["phase"] == "tiebreak_done" and s["tiebreak"]["winner"] == "left",
+            "tiebreak won",
+        )
+        check(scores(s) == tie, f"tiebreak win changed scores {scores(s)}")
+        bs = await board.state(
+            lambda s: (
+                s["phase"] == "tiebreak_done"
+                and s["tiebreak"]["outcome"] == "won"
+                and s["tiebreak"]["response"] == TIEBREAKER_RESPONSE
+            ),
+            "board shows tiebreak winner + response",
+        )
+        check(bs["tiebreak"]["winner"] == "left", f"board winner {bs['tiebreak']}")
+        s = await self.host_cmd(
+            h, {"type": "show_standings"}, is_phase("final_standings"), "standings after tie"
+        )
+        check(
+            s["tiebreak"]["winner"] == "left" and not s["tiebreaker"]["can_play"],
+            f"standings after tiebreaker {s['tiebreak']} {s['tiebreaker']}",
+        )
+        check(scores(s) == tie, f"scores after tiebreaker {scores(s)}")
+        self.ok(
+            "tiebreaker: forced tie by adjust, untied team refused, wrong reopens, winner,"
+            " no score changes",
+            f"tied {tied} at ${top}, winner left",
         )
 
 

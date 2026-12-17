@@ -3,10 +3,10 @@
     make seed-demo                      # or: MAD_XIX_DB=path uv run python -m mad_xix.demo
 
 Writes (or overwrites) the game named ``Demo``: 6 categories x 5 clues for Single and Double,
-plus Final, with realistic-length text (including one deliberately long clue) so the Board's
-layout and auto-fit can be checked with real content. Its live state is cleared, so it starts
-from a fresh Single Jeopardy board. A running server keeps its in-memory game: restart it to
-pick the demo up.
+plus Final and a tiebreaker, with realistic-length text (including one deliberately long clue)
+so the Board's layout and auto-fit can be checked with real content. A few categories carry an
+intro line (the row-1 clue's note). Its live state is cleared, so it starts from a fresh Single
+Jeopardy board. A running server keeps its in-memory game: restart it to pick the demo up.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import sys
 
-from .content import Category, Clue, FinalClue, Game, Round
+from .content import Category, Clue, FinalClue, Game, Round, TiebreakerClue
 from .store import GameStore
 
 DEMO_GAME_NAME = "Demo"
@@ -233,6 +233,14 @@ _FINAL = FinalClue(
     response="What is the telephone?",
 )
 
+# Sudden death, played only if Final ends with a tie for first (never changes a score).
+_TIEBREAKER = TiebreakerClue(
+    category="Space",
+    clue="It's the only planet in our solar system not named after a god or goddess",
+    response="What is Earth?",
+    note="Accept 'the Earth'.",
+)
+
 # Authored Daily Doubles: (category, row) per round (1 in Single, 2 in Double).
 _DD: dict[str, list[tuple[int, int]]] = {"single": [(2, 3)], "double": [(1, 4), (4, 2)]}
 
@@ -272,6 +280,7 @@ def demo_game() -> Game:
         single=_round(_SINGLE, _DD["single"], _INTROS["single"]),
         double=_round(_DOUBLE, _DD["double"], _INTROS["double"]),
         final=_FINAL,
+        tiebreaker=_TIEBREAKER,
         team_names={"left": "Couch Potatoes", "center": "Kitchen Crew", "right": "The Hallway"},
     )
 

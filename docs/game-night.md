@@ -145,7 +145,9 @@ back resumes where it left off.
   (`*` marks the active one).
 
 Games on production now: `MAD XIX` (empty, for the real clues), `Demo`, `Rehearsal` (placeholder,
-**active**). Reload the Rehearsal game from scratch with `make seed-rehearsal-game`.
+**active**). Reload the Rehearsal game from scratch with `make seed-rehearsal-game`: it has a
+tiebreaker and a row-1 intro line on every category, so the reveal and a forced tie can be
+rehearsed.
 
 ## Load the real clues with Claude Desktop
 
@@ -155,7 +157,8 @@ One-time connector setup:
 2. Name `MAD XIX`, URL `https://z911empire.com/mcp`. Save, then **Connect**.
 3. A Clerk sign-in page opens. Sign in with the Ayla account. Any other account gets "forbidden".
 4. Check it works: ask "use MAD XIX to run validate_game on Rehearsal". It should say ready, no
-   problems (a "tiebreaker: missing" warning is fine: it never blocks play).
+   problems, no warnings. (On a game without a tiebreaker you'll see a "tiebreaker: missing"
+   warning: it never blocks play, but load one with `set_tiebreaker` before Saturday.)
 
 Example prompt once the clues are drafted:
 
@@ -180,7 +183,8 @@ Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.m
 
 ## Before guests arrive (checklist)
 
-- [ ] `make smoke-prod` passes. It plays the active game end to end and resets it, so only run it while
+- [ ] `make smoke-prod` passes (about 2 minutes: reveal, buzzes, undo, Throw out, a Daily Double,
+      the Final and a forced-tie tiebreaker). It plays the active game end to end and resets it, so only run it while
       **Rehearsal** is active. It refuses to run on any other game. **Close every player page (`/mad-xix/play`) first**: it also refuses to run while real phones are connected.
 - [ ] Host phone signed in. Board cast, tapped to start, sound on, Guided Access on.
 - [ ] Active game is the real one (`make activate-game` lists it), reset to $0.

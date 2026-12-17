@@ -5,7 +5,8 @@
 
 Every write goes through the real tool implementations (``mad_xix.editor.build_editor``) via an
 in-process MCP client: ``create_game``, ``set_category`` x12, ``set_daily_doubles``,
-``set_final``, ``set_team_names``, ``validate_game`` (must come back ready) and
+``set_final``, ``set_tiebreaker``, ``set_team_names``, ``validate_game`` (must come back ready,
+with no warnings) and
 ``set_active_game``. Only the HTTP + Clerk OAuth hop is skipped (that one needs Steve's Claude
 Desktop sign-in).
 
@@ -50,6 +51,11 @@ FINAL_CATEGORY = "Rehearsal Final"
 FINAL_CLUE = "Placeholder Final clue: every team types any response on their phone"
 FINAL_RESPONSE = "What is the rehearsal Final response?"
 
+TIEBREAKER_CATEGORY = "Rehearsal Tiebreaker"
+TIEBREAKER_CLUE = "Placeholder tiebreaker clue: only the tied teams may buzz"
+TIEBREAKER_RESPONSE = "What is the rehearsal tiebreaker response?"
+TIEBREAKER_NOTE = "Host-only tiebreaker note"
+
 _PREFIX: dict[RoundId, str] = {"single": "S", "double": "D"}
 
 
@@ -74,12 +80,19 @@ def response_text(round_id: RoundId, category: int, row: int) -> str:
 
 
 def note_text(round_id: RoundId, category: int, row: int) -> str:
+    """Host-only note. On row 1 it's the category's intro line, read during the category reveal
+    (it says how the category works, never anything about a response)."""
+    if row == 1:
+        return (
+            f"Intro {tag(round_id, category, row)}: every clue here is a placeholder, "
+            "so any answer will do"
+        )
     return f"Host-only note {tag(round_id, category, row)}"
 
 
 def all_secrets() -> list[str]:
     """Every response and note in the game (public views must hide them until revealed)."""
-    out = [FINAL_RESPONSE]
+    out = [FINAL_RESPONSE, TIEBREAKER_RESPONSE, TIEBREAKER_NOTE]
     for rid in ROUNDS:
         for c in range(1, NUM_CATEGORIES + 1):
             for r in range(1, NUM_ROWS + 1):
@@ -132,10 +145,21 @@ async def load_rehearsal(active: ActiveGame) -> dict[str, Any]:
             response=FINAL_RESPONSE,
             game=name,
         )
+        await _call(
+            c,
+            "set_tiebreaker",
+            category=TIEBREAKER_CATEGORY,
+            clue=TIEBREAKER_CLUE,
+            response=TIEBREAKER_RESPONSE,
+            note=TIEBREAKER_NOTE,
+            game=name,
+        )
         await _call(c, "set_team_names", game=name, **TEAM_NAMES)
         validation = await _call(c, "validate_game", game=name)
-        if not validation["ready"]:
-            raise SystemExit(f"Rehearsal is not ready: {validation['problems']}")
+        if not validation["ready"] or validation["warnings"]:
+            raise SystemExit(
+                f"Rehearsal is not ready: {validation['problems']} {validation['warnings']}"
+            )
         await _call(c, "set_active_game", game=name)
         listed = (await _call(c, "list_games"))["games"]
     return {"validate_game": validation, "games": listed}

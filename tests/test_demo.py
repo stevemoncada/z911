@@ -11,6 +11,8 @@ from mad_xix.store import GameStore
 def test_demo_game_is_complete() -> None:
     game = demo_game()
     assert game.validate() == []
+    assert game.warnings() == []  # tiebreaker authored
+    assert any(cat.clues[0].note for cat in game.single.categories)  # row-1 intro lines
     clues = [c for rnd in (game.single, game.double) for cat in rnd.categories for c in cat.clues]
     longest = max(len(c.clue) for c in clues)
     assert longest > 250  # exercises the Board's auto-fit
