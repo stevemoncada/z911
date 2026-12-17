@@ -661,9 +661,14 @@ class GameEngine:
                         None if player is None else str(player),
                     )
                 case "final_wager":
-                    return self.submit_final_wager(as_team(a["team"]), _as_int(a["amount"]))
+                    amount = a["amount"]
+                    return self.submit_final_wager(
+                        as_team(a["team"]), None if amount is None else _as_int(amount)
+                    )
                 case "final_response":
-                    return self.submit_final_response(as_team(a["team"]), str(a["response"]))
+                    if not isinstance(a["response"], str):
+                        raise TypeError("response must be a string")
+                    return self.submit_final_response(as_team(a["team"]), a["response"])
                 case _:
                     raise GameError(f"unknown command {kind!r}")
         except (KeyError, TypeError, ValueError, OverflowError) as e:
@@ -909,16 +914,21 @@ class GameEngine:
 
     # ---- Final Jeopardy --------------------------------------------------------------------
 
-    def submit_final_wager(self, team: TeamId, amount: int) -> None:
+    def submit_final_wager(self, team: TeamId, amount: int | None) -> None:
+        """Set (or, with ``None``, clear) the team's one shared wager. Phones send it live as
+        teammates type; the last write wins. A cleared wager is $0 at ``lock_wagers``."""
         s = self._state
         self._require_phase(Phase.FINAL_WAGERS)
         fin = self._final()
         if team not in fin.eligible:
             raise GameError("your team isn't playing Final Jeopardy")
-        hi = max(0, s.scores[team])
-        if not 0 <= amount <= hi:
-            raise GameError(f"wager must be between $0 and ${hi:,}")
-        fin.wagers[team] = amount
+        if amount is None:
+            fin.wagers.pop(team, None)
+        else:
+            hi = max(0, s.scores[team])
+            if not 0 <= amount <= hi:
+                raise GameError(f"wager must be between $0 and ${hi:,}")
+            fin.wagers[team] = amount
         self._commit()
 
     def lock_wagers(self) -> None:
@@ -936,11 +946,18 @@ class GameEngine:
         self._commit()
 
     def submit_final_response(self, team: TeamId, response: str) -> None:
+        """Save the team's one shared response as typed so far (last write wins). Phones send it
+        live, so it's kept unstripped (a trailing space mid-typing survives teammates' echoes);
+        it's stripped when the Final clock runs out. Blank (or whitespace) clears it."""
         self._require_phase(Phase.FINAL_ANSWERING)
         fin = self._final()
         if team not in fin.eligible:
             raise GameError("your team isn't playing Final Jeopardy")
-        fin.responses[team] = response.strip()[:MAX_FINAL_RESPONSE_LEN]
+        text = response[:MAX_FINAL_RESPONSE_LEN]
+        if text.strip():
+            fin.responses[team] = text
+        else:
+            fin.responses.pop(team, None)
         self._commit()
 
     def show_final_response(self) -> None:
@@ -1192,6 +1209,8 @@ class GameEngine:
     def _enter_final_reveal(self) -> None:
         s = self._state
         fin = self._final()
+        # Whatever each team had saved when the clock ran out is its response.
+        fin.responses = {t: r.strip() for t, r in fin.responses.items() if r.strip()}
         fin.order = sorted(fin.eligible, key=lambda t: (s.scores[t], TEAMS.index(t)))
         fin.reveal_index = 0
         fin.shown = False

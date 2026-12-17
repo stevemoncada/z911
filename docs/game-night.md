@@ -75,6 +75,17 @@ dead). No penalty is deducted, adjust by hand if you want one. Undoing a **Wrong
 back and puts that team back on the answer clock. Daily Doubles, Final and clues you've moved on
 from undo as before.
 
+**Final Jeopardy.** Every team plays. Each team has **one shared wager box** and **one shared
+response box**: whatever anyone on the team types shows up live on every teammate's phone (the last
+edit wins; a phone that's mid-typing keeps its text and shows "Teammate edited" until it stops).
+Wagers are checked on the phone ($0 up to the team's score, or $0 if it's at or below zero); a
+missing wager counts as $0 when you lock wagers. Nobody has to press Submit: **whatever the team
+has saved when the Final clock runs out is its response**, and the phones lock at 0. The TV and the
+other teams only see "wager in" / "answer in" until the reveal. **Teams are locked during Final**
+(wagers, locked, answering): phones hide "change name / team", and a phone trying to join a
+different team gets "teams are locked during Final". Rejoining its own team (reload, reconnect)
+and brand-new phones are fine; switching works again once the reveal starts.
+
 Timers (defaults): 10 s buzz window (no buzz = dead clue), 3 s lead-in + 10 s answer clock after a
 buzz, 60 s Final.
 
@@ -158,7 +169,7 @@ Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.m
 | Symptom | Fix |
 | --- | --- |
 | Phone stops updating (Wi-Fi blip, screen locked) | It reconnects and re-joins its team on its own. If it's stuck, reload the page. Team choice is remembered. |
-| Phone on the wrong team | "switch team" under the score. |
+| Phone on the wrong team | "change name / team" under the score. Not during Final (wagers through answering): teams are locked then, so settle it before you end Double. |
 | Host page back at the Sign in screen | Session expired or cookie cleared: sign in again. The game itself is unaffected. |
 | Wrong judgment | Undo chip in the host header (or Scores ⋯ → Undo). Or adjust a score by hand in Scores ⋯. |
 | Bad / misread clue | Throw out… (under the clue): reverses its judgments, control back to the picker, TV hides the response. |

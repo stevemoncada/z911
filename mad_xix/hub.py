@@ -10,10 +10,23 @@ Client -> server
     {"type": "ping"}
     {"type": <engine command>, ...args, "id": <optional, echoed on errors/results>}
 
+Final (players): each team has ONE shared wager and ONE shared response; phones send them live as
+teammates type (debounced, and on blur), last write wins, and every phone on the team sees the saved
+value in its state (``final.teams[<team>]``).
+    {"type": "final_wager", "amount": <int $0..max(0, score)> | null}   -- null clears it
+    {"type": "final_response", "response": "<text>"}  -- saved as typed (≤ MAX_FINAL_RESPONSE_LEN);
+                                                     blank clears; stripped when the clock ends
+Whatever is saved when the Final clock runs out is the team's response; a missing wager is $0 at
+``lock_wagers``.
+
 ``hello`` must come first and may be re-sent (e.g. a phone switching team or name; a connection's
-device id is fixed by its first player hello). A player ``name`` is required: it is trimmed and
-runs of spaces collapsed, then must be 1-20 ASCII letters/digits with single spaces between words
-(``content.normalize_player_name``); anything else is an ``error``.
+device id is fixed by its first player hello). During ``final_wagers``, ``final_locked`` and
+``final_answering`` teams are locked: a player hello naming a different team from the one that
+connection or device id last joined gets ``error`` "teams are locked during Final" (the hub keeps
+each device's last team in memory). Rejoining the same team, or a device id the hub hasn't seen
+joining any team, is fine; switching works again from ``final_reveal`` on. A player ``name`` is
+required: it is trimmed and runs of spaces collapsed, then must be 1-20 ASCII letters/digits with
+single spaces between words (``content.normalize_player_name``); anything else is an ``error``.
 
 Host authorization is decided once, on the WebSocket upgrade, from the Clerk session cookie
 (``mad_xix.auth``): the server passes the allowlisted user to ``Hub.connect(host_user=...)``. A
@@ -45,10 +58,10 @@ import json
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from .content import PLAYER_NAME_RULE, TEAMS, TeamId, is_team, normalize_player_name
-from .engine import HOST_COMMANDS, PLAYER_COMMANDS, BuzzResult, GameEngine, GameError
+from .engine import HOST_COMMANDS, PLAYER_COMMANDS, BuzzResult, GameEngine, GameError, Phase
 
 log = logging.getLogger("mad_xix.hub")
 
@@ -58,6 +71,10 @@ ROLES: tuple[Role, ...] = ("board", "host", "player")
 MAX_MESSAGE_CHARS = 8_192
 MAX_DEVICE_ID_CHARS = 64
 MAX_OUTBOX = 256
+
+# Final phases in which a phone can't move to another team (its team shares one wager/response box).
+TEAM_LOCK_PHASES = frozenset({Phase.FINAL_WAGERS, Phase.FINAL_LOCKED, Phase.FINAL_ANSWERING})
+TEAMS_LOCKED = "teams are locked during Final"
 
 ViewKey = tuple[str, TeamId | None]  # ("host", None) | ("public", None) | ("public", team)
 
@@ -92,6 +109,8 @@ class Hub:
         self.connections: set[Connection] = set()
         self._views: dict[ViewKey, dict[str, Any]] = {}
         self._views_seq: int | None = None
+        # Last team each player device id joined (in memory; for the Final team lock).
+        self._device_team: dict[str, TeamId] = {}
 
     # ---- engine side -----------------------------------------------------------------------
 
@@ -232,7 +251,12 @@ class Hub:
             name = normalize_player_name(msg.get("name"))
             if name is None:
                 raise GameError(PLAYER_NAME_RULE)
-            team, device = raw_team, raw_device
+            team, device = cast(TeamId, raw_team), raw_device
+            # Final team lock: compare with this connection's / device's last team.
+            prev = (conn.team if conn.role == "player" else None) or self._device_team.get(device)
+            if self._engine().state.phase in TEAM_LOCK_PHASES and prev not in (None, team):
+                raise GameError(TEAMS_LOCKED)
+            self._device_team[device] = team
         conn.role, conn.team, conn.name = role, team, name
         conn.authed = role == "host" and conn.host_user is not None
         conn.device = conn.device or device

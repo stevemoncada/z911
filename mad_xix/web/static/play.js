@@ -1,6 +1,14 @@
 // MAD XIX player phone (/mad-xix/play): name + team pick, waiting screen, buzzer, Final
 // wager/response. Renders entirely from the server's state (see hub.py); the only local state is
-// the name and team choice, the device id (client.js), and short-lived buzz feedback.
+// the name and team choice, the device id (client.js), short-lived buzz feedback, and the Final
+// boxes' typing state.
+//
+// Final: each team has ONE shared wager box and ONE shared response box. This phone sends what's
+// typed (debounced ~250 ms, and on blur); the server keeps the last write and every teammate's
+// phone shows it. While this phone is typing (input in the last 1.5 s, or focused with unsent
+// text) it keeps its own text and shows "Teammate edited" with the team's value; once it stops it
+// adopts the team value. Whatever is saved when the Final clock ends is the answer: the phone
+// flushes unsent text at ~1 s left and locks the box at 0.
 (function () {
   "use strict";
 
@@ -23,6 +31,20 @@
   let prevPhase = null;
   let buzzSeq = 0;
   let msgTimer = null;
+
+  const SEND_DEBOUNCE_MS = 250;
+  const TYPING_MS = 1500; // a phone typed within this long is "typing": keep its local text
+  const FLUSH_AT_S = 1.0; // send unsent Final text when this much of the clock is left
+  const LOCKED_PHASES = ["final_wagers", "final_locked", "final_answering"]; // no team switching
+
+  // One shared Final box (wager or response): what this phone last sent, when it was last typed
+  // in, and the debounce timer.
+  function makeBox(kind) {
+    // sent: last value this phone got onto the socket. pending/pendingAt: that value until the
+    // server echoes it back (so a stale frame can't overwrite it). offline: the last send failed.
+    return { kind, sent: null, pending: null, pendingAt: 0, typedAt: -Infinity, timer: null, endFlushed: false, offline: false };
+  }
+  const boxes = { wager: makeBox("wager"), response: makeBox("response") };
 
   function team() {
     const t = localStorage.getItem(TEAM_KEY);
@@ -168,6 +190,11 @@
       const myFin = fin && fin.teams ? fin.teams[t] : null;
       const left = MadXix.timeLeft(s);
       const ctrl = s.control ? nameOf(s.control) : null;
+      if (s.phase !== prevPhase) {
+        if (s.phase === "final_wagers") enterBox(boxes.wager, myFin && myFin.wager_submitted ? String(myFin.wager) : "");
+        if (s.phase === "final_answering") enterBox(boxes.response, (myFin && myFin.response) || "");
+        prevPhase = s.phase;
+      }
       const clueTag = cur ? `${cur.category} · ${money(cur.daily_double && cur.wager != null ? cur.wager : cur.value)}` : "";
 
       switch (s.phase) {
@@ -246,12 +273,10 @@
           if (s.phase === "final_wagers") {
             subline = `Category: ${fin.category}`;
             wager = true;
-            $("wager-max").textContent = money(Math.max(0, me.score));
-            $("wager").max = String(Math.max(0, me.score));
-            $("wager-saved").textContent =
-              myFin && myFin.wager_submitted
-                ? `Wager in: ${money(myFin.wager)}. Any teammate can change it until the host locks wagers.`
-                : "No wager yet. If none is in when the host locks wagers, it's $0.";
+            const max = Math.max(0, me.score);
+            $("wager-max").textContent = money(max);
+            syncBox(boxes.wager, myFin && myFin.wager_submitted ? String(myFin.wager) : "", max);
+            $("wager-saved").textContent = "If no wager is in when the host locks wagers, it's $0.";
           } else if (s.phase === "final_locked") {
             subline = `Category: ${fin.category}`;
             if (myFin && myFin.wager != null) subline += ` · Your wager: ${money(myFin.wager)}`;
@@ -262,10 +287,18 @@
             response = true;
             timer = left;
             $("final-clue").textContent = fin.clue || "";
-            $("response-saved").textContent =
-              myFin && myFin.response_submitted
-                ? `Submitted: “${myFin.response || "(blank)"}”. Your team's latest submission counts.`
-                : "Nothing submitted yet.";
+            // Whatever is saved at 0 is the answer: send unsent text just before, then lock.
+            if (left <= FLUSH_AT_S && !boxes.response.endFlushed) {
+              boxes.response.endFlushed = true;
+              flush(boxes.response);
+            }
+            const over = !!s.timer && left <= 0;
+            $("response").disabled = over;
+            $("response-done").disabled = over;
+            syncBox(boxes.response, (myFin && myFin.response) || "");
+            $("response-saved").textContent = over
+              ? "Time's up — your team's saved response is locked in."
+              : "Whatever's saved when time runs out is your answer. No need to submit.";
           }
           break;
 
@@ -290,19 +323,12 @@
           buzzer("idle", "WAIT");
       }
 
-      // Entering a Final input phase: prefill from what the team already submitted; after that,
-      // never overwrite what this phone is typing.
-      if (s.phase !== prevPhase) {
-        if (s.phase === "final_wagers") $("wager").value = myFin && myFin.wager_submitted ? myFin.wager : "";
-        if (s.phase === "final_answering") $("response").value = (myFin && myFin.response) || "";
-        prevPhase = s.phase;
-      }
-
       // Teammates' phones celebrate too (not only the one that buzzed).
       if (s.phase === "answering" && cur && !cur.daily_double && cur.buzzed_team === t) celebrate(cur);
       if (standings) renderStandings(s);
     }
 
+    show($("switch"), !(s && LOCKED_PHASES.includes(s.phase)), "inline");
     if (now < noteUntil && note) subline = note;
     $("headline").textContent = headline;
     $("subline").textContent = subline;
@@ -383,6 +409,16 @@
       },
       onError(m) {
         if (/^team must be/.test(m.message || "")) localStorage.removeItem(TEAM_KEY);
+        if (/^teams are locked/.test(m.message || "")) {
+          // Picked a different team during Final (e.g. from the pick screen): back to picking.
+          localStorage.removeItem(TEAM_KEY);
+          last = null;
+          prevPhase = null;
+          const hint = $("name-hint");
+          hint.textContent = "Teams are locked during Final — rejoin the team you were on.";
+          hint.classList.add("text-red-300");
+          hint.classList.remove("text-white/60");
+        }
         if (/^name must be/.test(m.message || "")) {
           localStorage.removeItem(NAME_KEY);
           last = null;
@@ -472,38 +508,169 @@
   });
   $("buzz").addEventListener("contextmenu", (ev) => ev.preventDefault());
 
+  // ---- Final: shared live boxes ------------------------------------------------------------
+
+  const boxEl = (box) => $(box.kind);
+  // Canonical text for comparing a box with the team's saved value.
+  const canon = (box, v) => (box.kind === "wager" && /^\d+$/.test(v.trim()) ? String(Number(v.trim())) : v);
+
+  // Why the wager text can't be saved ("" = fine). Only an emptied box ("") clears the team's
+  // wager; anything else must be whole dollars (the box is type=text, so "-", "1e", "1." etc. are
+  // seen as typed rather than as "").
+  function wagerProblem(raw, max) {
+    if (raw === "") return "";
+    const v = raw.trim();
+    if (!/^\d+$/.test(v)) return "Whole dollars only (digits).";
+    if (Number(v) > max) return `Max is ${money(max)}.`;
+    return "";
+  }
+
+  function wagerMax() {
+    const me = last && last.teams.find((x) => x.id === team());
+    return Math.max(0, me ? me.score : 0);
+  }
+
+  function enterBox(box, teamValue) {
+    clearTimeout(box.timer);
+    box.timer = null;
+    box.sent = teamValue;
+    box.pending = null;
+    box.typedAt = -Infinity;
+    box.endFlushed = false;
+    box.offline = false;
+    const el = boxEl(box);
+    el.value = teamValue;
+    el.disabled = false;
+    if (box.kind === "response") $("response-done").disabled = false;
+  }
+
+  // Send the box's text now if it differs from what this phone last sent (and is valid).
+  function flush(box) {
+    clearTimeout(box.timer);
+    box.timer = null;
+    const el = boxEl(box);
+    if (el.disabled) return;
+    const raw = el.value;
+    if (canon(box, raw) === canon(box, box.sent ?? "")) return;
+    let msg;
+    if (box.kind === "wager") {
+      if (wagerProblem(raw, wagerMax())) return; // shown inline; never sent
+      msg = { type: "final_wager", amount: raw === "" ? null : Number(raw.trim()) };
+    } else {
+      msg = { type: "final_response", response: raw };
+    }
+    if (game.send(msg)) {
+      box.sent = raw;
+      box.pending = raw;
+      box.pendingAt = performance.now();
+      box.offline = false;
+    } else {
+      box.offline = true; // kept as unsent local text; resent by syncBox once reconnected
+    }
+  }
+
+  function typed(box) {
+    box.typedAt = performance.now();
+    clearTimeout(box.timer);
+    box.timer = setTimeout(() => flush(box), SEND_DEBOUNCE_MS);
+    render();
+  }
+
+  // Reconcile the box with the team's saved value (called on every render of its phase).
+  function syncBox(box, teamValue, max) {
+    const el = boxEl(box);
+    const hint = $(`${box.kind}-hint`);
+    const local = el.value;
+    const problem = box.kind === "wager" ? wagerProblem(local, max) : "";
+    const now = performance.now();
+    // Our own last send, until the server echoes it (or a short grace passes: then a teammate's
+    // newer value wins).
+    if (box.pending != null && (canon(box, teamValue) === canon(box, box.pending) || now - box.pendingAt > TYPING_MS)) {
+      box.pending = null;
+    }
+    const awaitingEcho = box.pending != null && canon(box, local) === canon(box, box.pending);
+    // Unsent local text (debounce pending, or a send that failed while offline) is never replaced.
+    const unsent = canon(box, local) !== canon(box, box.sent ?? "");
+    const recent = now - box.typedAt < TYPING_MS;
+    const typing = recent || unsent || awaitingEcho || !!problem;
+    const same = canon(box, local) === canon(box, teamValue);
+    if (unsent && !recent && !box.timer && !problem && !el.disabled) flush(box); // retry (reconnect)
+    if (!typing && !same && !el.disabled) {
+      el.value = teamValue; // stopped typing: adopt the team's value
+      box.sent = teamValue;
+    }
+    const shown = box.kind === "wager" ? (teamValue === "" ? "none yet" : money(Number(teamValue))) : `“${teamValue.trim() || "(blank)"}”`;
+    let text;
+    let bad = false;
+    if (problem) {
+      text = `${problem} Not saved — team wager: ${shown}.`;
+      bad = true;
+    } else if (box.offline && canon(box, el.value) !== canon(box, box.sent ?? "")) {
+      text = "Not connected — will send when back.";
+      bad = true;
+    } else if (typing && !same && !awaitingEcho && canon(box, teamValue) !== canon(box, box.sent ?? "")) {
+      text = `Teammate edited: ${shown}`;
+    } else if (unsent || box.timer || awaitingEcho) {
+      text = "Saving…";
+    } else if (box.kind === "wager") {
+      text = teamValue === "" ? "No wager yet." : `Saved for your team ✓ ${shown}`;
+    } else {
+      text = teamValue.trim() ? "Saved for your team ✓" : "Nothing saved yet.";
+    }
+    hint.textContent = text;
+    hint.classList.toggle("text-red-300", bad);
+    hint.classList.toggle("text-white/80", !bad);
+  }
+
+  for (const box of Object.values(boxes)) {
+    const el = boxEl(box);
+    el.addEventListener("input", () => typed(box));
+    el.addEventListener("blur", () => {
+      flush(box);
+      render();
+    });
+  }
+
   $("wager-form").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const raw = $("wager").value.trim();
-    const amount = Number(raw);
-    if (raw === "" || !Number.isInteger(amount) || amount < 0) {
-      setMessage("Enter a whole-dollar wager.");
-      return;
-    }
+    flush(boxes.wager);
     $("wager").blur();
-    game.send({ type: "final_wager", amount }) || setMessage("Not connected — try again in a moment.");
+    render();
   });
 
   document.querySelectorAll("[data-wager]").forEach((b) =>
     b.addEventListener("click", () => {
-      const s = last;
-      const me = s && s.teams.find((x) => x.id === team());
-      const max = Math.max(0, me ? me.score : 0);
+      const max = wagerMax();
       const v = b.dataset.wager;
-      $("wager").value = v === "all" ? max : v === "half" ? Math.floor(max / 2) : 0;
+      $("wager").value = String(v === "all" ? max : v === "half" ? Math.floor(max / 2) : 0);
+      sendNow(boxes.wager);
     }),
   );
 
+  function sendNow(box) {
+    box.typedAt = -Infinity; // a button tap isn't typing: send now
+    flush(box);
+    render();
+  }
+
   $("response-form").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const response = $("response").value.trim();
+    flush(boxes.response);
     $("response").blur();
-    game.send({ type: "final_response", response }) || setMessage("Not connected — try again in a moment.");
+    render();
+  });
+  // Enter in the response box means "done" (the box is a textarea for wrapping, not for lines).
+  $("response").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      $("response-form").requestSubmit();
+    }
   });
 
   // Countdown + penalty expiry tick (only re-render while something is moving).
   setInterval(() => {
-    if (last && (last.timer || performance.now() < noteUntil + 200)) render();
+    const settling = Object.values(boxes).some((b) => b.timer || b.pending != null || performance.now() - b.typedAt < TYPING_MS + 200);
+    if (last && (last.timer || settling || performance.now() < noteUntil + 200)) render();
   }, 100);
 
   render();

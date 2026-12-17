@@ -16,8 +16,9 @@ reveal (titles hidden, pick refused, one by one with intro notes; Reveal all in 
 race (exactly one winner), early-buzz lockout, wrong answer + rebound (team lockout), dead clue
 (buzz window setting), undo of a Correct (buzzers reopen, team locked) + Throw out (TV hides the
 response) + its undo, Daily Double (wager limits + judge), round change to Double (lowest score
-picks, Double DDs as authored), Final (eligibility, wagers, typed responses, Final clock, reveal
-order, judging, standings), reset. Every state frame the board and the players receive is checked:
+picks, Double DDs as authored), Final (eligibility, team switch refused, two left phones sharing
+one live wager and response box, wagers, typed responses, Final clock, reveal order, judging,
+standings), reset. Every state frame the board and the players receive is checked:
 no response/note/hidden category title/Final response/other team's typed response or wager before
 its reveal.
 """
@@ -267,6 +268,7 @@ class Smoke:
     def __init__(self, base: str) -> None:
         self.base = base.rstrip("/")
         self.results: list[tuple[str, bool, str]] = []
+        self.devices: dict[str, str] = {}  # phone name -> device id
 
     def ok(self, name: str, detail: str = "") -> None:
         self.results.append((name, True, detail))
@@ -350,7 +352,7 @@ class Smoke:
         players: dict[str, Client] = {}
         everyone.append(board)
         for name, team in (("L1", "left"), ("L2", "left"), ("C1", "center"), ("R1", "right")):
-            dev = f"smoke-{name}-{int(time.time())}"
+            dev = self.devices[name] = f"smoke-{name}-{int(time.time())}"
             players[name], _ = await open_client(
                 self.base,
                 name,
@@ -713,6 +715,19 @@ class Smoke:
         await p["L1"].send({"type": "final_wager", "amount": too_much})
         err = await p["L1"].error("Final wager over score rejected")
         check("between" in err, f"Final wager error {err!r}")
+        # Team lock: a phone can't switch teams during Final (same team is fine).
+        l2_hello = {"type": "hello", "role": "player", "device": self.devices["L2"]}
+        p["L2"].mark()
+        await p["L2"].send({**l2_hello, "team": "center", "name": "Smoke L2"})
+        err = await p["L2"].error("team switch refused during Final")
+        check(err == "teams are locked during Final", f"team switch error {err!r}")
+        await p["L2"].send({**l2_hello, "team": "left", "name": "Smoke L2"})
+        w = await p["L2"].expect(lambda m: m["type"] == "welcome", "L2 rejoins left")
+        check(w["team"] == "left", f"L2 rejoin welcome {w}")
+        # One shared live wager box: L2 types, L1 sees it; then L1 overwrites (last write wins).
+        p["L1"].mark()
+        await p["L2"].send({"type": "final_wager", "amount": 1})
+        await p["L1"].state(final_is("left", "wager", 1), "L1 sees L2's live wager")
         wagers = {"left": min(100, sc["left"]), "center": sc["center"], "right": 0}
         for wteam, amount in wagers.items():
             await p[phone[wteam]].send({"type": "final_wager", "amount": amount})
@@ -720,10 +735,12 @@ class Smoke:
             lambda s: all(v["wager_submitted"] for v in s["final"]["teams"].values()),
             "all wagers in",
         )
-        ls = await p["L1"].state(
-            lambda s: s["final"]["teams"]["left"]["wager"] == wagers["left"], "left sees own wager"
+        ls = await p["L2"].state(
+            lambda s: s["final"]["teams"]["left"]["wager"] == wagers["left"],
+            "L2 sees L1's wager (last write wins)",
         )
         check(ls["final"]["teams"]["center"]["wager"] is None, "left sees center's wager")
+        self.ok("Final: team switch refused; two left phones share one live wager box")
         await self.host_cmd(h, {"type": "lock_wagers"}, is_phase("final_locked"), "locked")
         sf = await self.host_cmd(
             h, {"type": "reveal_final_clue"}, is_phase("final_answering"), "Final clue"
@@ -734,13 +751,21 @@ class Smoke:
             "board shows Final clue",
         )
         t0 = time.monotonic()
+        # Shared live response box: L2's partial text (trailing space kept) reaches L1, then L1's
+        # edit reaches L2; the last saved text is what the reveal shows.
+        partial = TYPED["left"][:10] + " "
+        p["L1"].mark()
+        await p["L2"].send({"type": "final_response", "response": partial})
+        await p["L1"].state(final_is("left", "response", partial), "L1 sees L2's live response")
+        p["L2"].mark()
         for team in TEAMS:
             await p[phone[team]].send({"type": "final_response", "response": TYPED[team]})
         await h.state(
             lambda s: all(v["response_submitted"] for v in s["final"]["teams"].values()),
             "all responses in",
         )
-        self.ok("Final: eligibility, wager limits, private wagers, typed responses")
+        await p["L2"].state(final_is("left", "response", TYPED["left"]), "L2 sees L1's response")
+        self.ok("Final: eligibility, wager limits, private wagers, shared live responses")
 
         s = await h.state(is_phase("final_reveal"), "Final clock ends", timeout=final_secs + 10)
         took = time.monotonic() - t0

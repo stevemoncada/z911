@@ -113,6 +113,12 @@ def _reveal(engine: GameEngine) -> dict[str, Any] | None:
     }
 
 
+def _final_response(text: str, *, own: bool, phase: Phase) -> str:
+    """A team's own phones get the shared box's raw text while answering (so a trailing space
+    being typed survives the echo); everyone else, and every later phase, sees it stripped."""
+    return text if own and phase == Phase.FINAL_ANSWERING else text.strip()
+
+
 def _final(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str, Any] | None:
     s = engine.state
     fin = s.final
@@ -128,7 +134,9 @@ def _final(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str, 
             "wager_submitted": t in fin.wagers,
             "response_submitted": t in fin.responses,
             "wager": fin.wagers.get(t) if (see_all or judged) else None,
-            "response": fin.responses.get(t, "") if (see_all or shown) else None,
+            "response": _final_response(fin.responses.get(t, ""), own=t == team, phase=s.phase)
+            if (see_all or shown)
+            else None,
             "shown": shown,
             "correct": fin.results.get(t),
         }
