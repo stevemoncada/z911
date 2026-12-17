@@ -1,0 +1,1441 @@
+{
+  "exported_at": "2026-12-17T15:36:51+00:00",
+  "active_game_id": 3,
+  "games": [
+    {
+      "id": 1,
+      "name": "MAD XIX",
+      "active": false,
+      "updated_at": "2026-12-17T01:08:22.643Z",
+      "scores": {
+        "Left": 0,
+        "Center": 0,
+        "Right": 0
+      },
+      "content": {
+        "single": {
+          "categories": [
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "double": {
+          "categories": [
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "final": {
+          "category": "",
+          "clue": "",
+          "response": ""
+        },
+        "tiebreaker": {
+          "category": "",
+          "clue": "",
+          "response": "",
+          "note": ""
+        },
+        "team_names": {
+          "left": "Left",
+          "center": "Center",
+          "right": "Right"
+        }
+      },
+      "live_state": {
+        "version": 1,
+        "round": "single",
+        "phase": "board",
+        "scores": {
+          "left": 0,
+          "center": 0,
+          "right": 0
+        },
+        "control": null,
+        "played": [],
+        "daily_doubles": {},
+        "current": null,
+        "timer": null,
+        "times_up": false,
+        "final": null,
+        "seq": 0,
+        "undo": []
+      }
+    },
+    {
+      "id": 2,
+      "name": "Demo",
+      "active": false,
+      "updated_at": "2026-12-17T01:18:47.561Z",
+      "scores": {
+        "Couch Potatoes": 0,
+        "Kitchen Crew": 0,
+        "The Hallway": 0
+      },
+      "content": {
+        "single": {
+          "categories": [
+            {
+              "title": "World Capitals",
+              "clues": [
+                {
+                  "clue": "This city on the Seine is home to the Louvre",
+                  "response": "What is Paris?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Canberra, not Sydney, is the capital of this country",
+                  "response": "What is Australia?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Situated at 3,640 m, it's the world's highest administrative capital",
+                  "response": "What is La Paz?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The name of this Kazakh capital means 'the capital' in Kazakh",
+                  "response": "What is Astana?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Its name means 'bay of smokes', for the steam from its hot springs",
+                  "response": "What is Reykjavik?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Breakfast Of Champions",
+              "clues": [
+                {
+                  "clue": "Eggs, ham, hollandaise and an English muffin make this brunch classic",
+                  "response": "What are eggs Benedict?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Shakshuka poaches eggs in a sauce made mostly of this fruit",
+                  "response": "What is the tomato?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This Japanese breakfast staple is fermented soybeans with a famously sticky feel",
+                  "response": "What is natto?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "A full English breakfast traditionally includes this sausage made with blood",
+                  "response": "What is black pudding?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Kellogg's Corn Flakes were first sold in 1906 in this Michigan city",
+                  "response": "What is Battle Creek?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Science!",
+              "clues": [
+                {
+                  "clue": "H2O is the chemical formula for this",
+                  "response": "What is water?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This planet has the most confirmed moons in our solar system",
+                  "response": "What is Saturn?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The mitochondria is often called this part of the cell",
+                  "response": "What is the powerhouse?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Element 79, its symbol comes from the Latin aurum",
+                  "response": "What is gold?",
+                  "note": "",
+                  "daily_double": true
+                },
+                {
+                  "clue": "This constant, about 6.022 x 10^23, counts particles per mole",
+                  "response": "What is Avogadro's number?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Potent Potables",
+              "clues": [
+                {
+                  "clue": "A Moscow mule is served in a mug made of this metal",
+                  "response": "What is copper?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Tequila must be made from this plant",
+                  "response": "What is blue agave?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This Italian aperitif gives a Negroni its red color and bitter bite",
+                  "response": "What is Campari?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Sake is brewed from this grain",
+                  "response": "What is rice?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Single-malt Scotch comes from one of these, not one cask",
+                  "response": "What is a distillery?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "The 90s",
+              "clues": [
+                {
+                  "clue": "This boy band asked us to 'Quit playing games with my heart'",
+                  "response": "Who are the Backstreet Boys?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The Tamagotchi, a 1996 craze, was a virtual one of these",
+                  "response": "What is a pet?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "In 1991 this city's wall had just come down and Germany was newly reunified",
+                  "response": "What is Berlin?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This 1997 film was the first to gross over $1 billion worldwide",
+                  "response": "What is Titanic?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Launched in 1990, this telescope needed a 1993 fix for its flawed mirror",
+                  "response": "What is Hubble?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Before & After",
+              "clues": [
+                {
+                  "clue": "Famous mouse meets a magic land: Mickey ___ Kingdom",
+                  "response": "What is Mickey Mouse Kingdom?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Peanut butter sandwich meets a jelly-filled pastry",
+                  "response": "What is peanut butter jelly doughnut?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Fast-food clown who's also a Scottish Highlands clan",
+                  "response": "What is Ronald McDonald Clan?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Apple's tablet meets the Greek epic about Troy",
+                  "response": "What is the iPad Iliad?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Shakespeare's Danish prince meets a city in Ohio",
+                  "response": "What is Hamlet Toledo?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "double": {
+          "categories": [
+            {
+              "title": "Rock & Roll Rooftops",
+              "clues": [
+                {
+                  "clue": "'Purple Rain' was the signature song of this Minneapolis legend",
+                  "response": "Who is Prince?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Freddie Mercury fronted this band",
+                  "response": "What is Queen?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "On a cold January afternoon in 1969, this British band climbed onto the roof of their Apple Corps headquarters at 3 Savile Row in London and played an unannounced 42-minute set for startled office workers below, until the Metropolitan Police arrived and asked them to turn it down; it turned out to be their final public performance together",
+                  "response": "Who are the Beatles?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This band's 1977 album 'Rumours' was recorded amid two breakups",
+                  "response": "What is Fleetwood Mac?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Bob Dylan went electric at this 1965 festival",
+                  "response": "What is the Newport Folk Festival?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Words From Other Languages",
+              "clues": [
+                {
+                  "clue": "From German, it's a feeling of pleasure at someone else's misfortune",
+                  "response": "What is schadenfreude?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This Danish word for coziness became a lifestyle trend",
+                  "response": "What is hygge?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Japanese for 'empty hand', it's a martial art",
+                  "response": "What is karate?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "A Yiddish word for nerve or audacity",
+                  "response": "What is chutzpah?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This French phrase means 'already seen'",
+                  "response": "What is déjà vu?",
+                  "note": "",
+                  "daily_double": true
+                }
+              ]
+            },
+            {
+              "title": "U.S. National Parks",
+              "clues": [
+                {
+                  "clue": "Old Faithful erupts here",
+                  "response": "What is Yellowstone?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Half Dome and El Capitan rise above this California valley",
+                  "response": "What is Yosemite?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The deepest lake in the U.S. fills a collapsed volcano in this Oregon park",
+                  "response": "What is Crater Lake?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This Utah park has the world's largest concentration of natural stone arches",
+                  "response": "What is Arches?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Mammoth Cave, the world's longest known cave system, is in this state",
+                  "response": "What is Kentucky?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Famous Firsts",
+              "clues": [
+                {
+                  "clue": "She was the first woman to win a Nobel Prize",
+                  "response": "Who is Marie Curie?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "He was the first person to walk on the Moon",
+                  "response": "Who is Neil Armstrong?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "In 1953 Hillary and this Sherpa were first to summit Everest",
+                  "response": "Who is Tenzing Norgay?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The first email was sent in 1971 over this precursor to the internet",
+                  "response": "What is ARPANET?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The first modern Olympic Games were held in 1896 in this city",
+                  "response": "What is Athens?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Mad Science Fiction",
+              "clues": [
+                {
+                  "clue": "HAL 9000 refuses to open the pod bay doors in this film",
+                  "response": "What is 2001: A Space Odyssey?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Mary Shelley's 1818 novel is subtitled 'The Modern' this Greek Titan",
+                  "response": "Who is Prometheus?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The Three Laws of Robotics come from this author",
+                  "response": "Who is Isaac Asimov?",
+                  "note": "",
+                  "daily_double": true
+                },
+                {
+                  "clue": "Arrakis is the desert planet in this novel",
+                  "response": "What is Dune?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Philip K. Dick asked if androids dream of this",
+                  "response": "What are electric sheep?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Numbers Game",
+              "clues": [
+                {
+                  "clue": "A baker's dozen",
+                  "response": "What is 13?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The number of keys on a standard piano",
+                  "response": "What is 88?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The sum of the angles of a triangle, in degrees",
+                  "response": "What is 180?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "A googol is 1 followed by this many zeros",
+                  "response": "What is 100?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The smallest number that is the sum of two cubes in two different ways",
+                  "response": "What is 1,729?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "final": {
+          "category": "Inventions",
+          "clue": "Patented in 1876, it was first used to say 'Mr. Watson, come here, I want to see you'",
+          "response": "What is the telephone?"
+        },
+        "tiebreaker": {
+          "category": "",
+          "clue": "",
+          "response": "",
+          "note": ""
+        },
+        "team_names": {
+          "left": "Couch Potatoes",
+          "center": "Kitchen Crew",
+          "right": "The Hallway"
+        }
+      },
+      "live_state": {
+        "version": 1,
+        "round": "single",
+        "phase": "board",
+        "scores": {
+          "left": 0,
+          "center": 0,
+          "right": 0
+        },
+        "control": null,
+        "played": [],
+        "daily_doubles": {},
+        "current": null,
+        "timer": null,
+        "times_up": false,
+        "final": null,
+        "seq": 0,
+        "undo": []
+      }
+    },
+    {
+      "id": 3,
+      "name": "Rehearsal",
+      "active": true,
+      "updated_at": "2026-12-17T05:38:28.223Z",
+      "scores": {
+        "Team Left": 0,
+        "Team Center": 0,
+        "Team Right": 0
+      },
+      "content": {
+        "single": {
+          "categories": [
+            {
+              "title": "Single Category 1",
+              "clues": [
+                {
+                  "clue": "Placeholder clue S1-$200: the host reads this, then opens the buzzers",
+                  "response": "What is response S1-$200?",
+                  "note": "Intro S1-$200: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S1-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response S1-$400?",
+                  "note": "Host-only note S1-$400",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S1-$600: the host reads this, then opens the buzzers",
+                  "response": "What is response S1-$600?",
+                  "note": "Host-only note S1-$600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S1-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response S1-$800?",
+                  "note": "Host-only note S1-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S1-$1000: the host reads this, then opens the buzzers",
+                  "response": "What is response S1-$1000?",
+                  "note": "Host-only note S1-$1000",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Single Category 2",
+              "clues": [
+                {
+                  "clue": "Placeholder clue S2-$200: the host reads this, then opens the buzzers",
+                  "response": "What is response S2-$200?",
+                  "note": "Intro S2-$200: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S2-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response S2-$400?",
+                  "note": "Host-only note S2-$400",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S2-$600: the host reads this, then opens the buzzers",
+                  "response": "What is response S2-$600?",
+                  "note": "Host-only note S2-$600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S2-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response S2-$800?",
+                  "note": "Host-only note S2-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S2-$1000: the host reads this, then opens the buzzers",
+                  "response": "What is response S2-$1000?",
+                  "note": "Host-only note S2-$1000",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Single Category 3",
+              "clues": [
+                {
+                  "clue": "Placeholder clue S3-$200: the host reads this, then opens the buzzers",
+                  "response": "What is response S3-$200?",
+                  "note": "Intro S3-$200: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S3-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response S3-$400?",
+                  "note": "Host-only note S3-$400",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S3-$600: the host reads this, then opens the buzzers",
+                  "response": "What is response S3-$600?",
+                  "note": "Host-only note S3-$600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S3-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response S3-$800?",
+                  "note": "Host-only note S3-$800",
+                  "daily_double": true
+                },
+                {
+                  "clue": "Placeholder clue S3-$1000: the host reads this, then opens the buzzers",
+                  "response": "What is response S3-$1000?",
+                  "note": "Host-only note S3-$1000",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Single Category 4",
+              "clues": [
+                {
+                  "clue": "Placeholder clue S4-$200: the host reads this, then opens the buzzers",
+                  "response": "What is response S4-$200?",
+                  "note": "Intro S4-$200: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S4-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response S4-$400?",
+                  "note": "Host-only note S4-$400",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S4-$600: the host reads this, then opens the buzzers",
+                  "response": "What is response S4-$600?",
+                  "note": "Host-only note S4-$600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S4-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response S4-$800?",
+                  "note": "Host-only note S4-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S4-$1000: the host reads this, then opens the buzzers",
+                  "response": "What is response S4-$1000?",
+                  "note": "Host-only note S4-$1000",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Single Category 5",
+              "clues": [
+                {
+                  "clue": "Placeholder clue S5-$200: the host reads this, then opens the buzzers",
+                  "response": "What is response S5-$200?",
+                  "note": "Intro S5-$200: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S5-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response S5-$400?",
+                  "note": "Host-only note S5-$400",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S5-$600: the host reads this, then opens the buzzers",
+                  "response": "What is response S5-$600?",
+                  "note": "Host-only note S5-$600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S5-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response S5-$800?",
+                  "note": "Host-only note S5-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S5-$1000: the host reads this, then opens the buzzers",
+                  "response": "What is response S5-$1000?",
+                  "note": "Host-only note S5-$1000",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Single Category 6",
+              "clues": [
+                {
+                  "clue": "Placeholder clue S6-$200: the host reads this, then opens the buzzers",
+                  "response": "What is response S6-$200?",
+                  "note": "Intro S6-$200: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S6-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response S6-$400?",
+                  "note": "Host-only note S6-$400",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S6-$600: the host reads this, then opens the buzzers",
+                  "response": "What is response S6-$600?",
+                  "note": "Host-only note S6-$600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S6-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response S6-$800?",
+                  "note": "Host-only note S6-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue S6-$1000: the host reads this, then opens the buzzers",
+                  "response": "What is response S6-$1000?",
+                  "note": "Host-only note S6-$1000",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "double": {
+          "categories": [
+            {
+              "title": "Double Category 1",
+              "clues": [
+                {
+                  "clue": "Placeholder clue D1-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response D1-$400?",
+                  "note": "Intro D1-$400: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D1-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response D1-$800?",
+                  "note": "Host-only note D1-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D1-$1200: the host reads this, then opens the buzzers",
+                  "response": "What is response D1-$1200?",
+                  "note": "Host-only note D1-$1200",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D1-$1600: the host reads this, then opens the buzzers",
+                  "response": "What is response D1-$1600?",
+                  "note": "Host-only note D1-$1600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D1-$2000: the host reads this, then opens the buzzers",
+                  "response": "What is response D1-$2000?",
+                  "note": "Host-only note D1-$2000",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Double Category 2",
+              "clues": [
+                {
+                  "clue": "Placeholder clue D2-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response D2-$400?",
+                  "note": "Intro D2-$400: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D2-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response D2-$800?",
+                  "note": "Host-only note D2-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D2-$1200: the host reads this, then opens the buzzers",
+                  "response": "What is response D2-$1200?",
+                  "note": "Host-only note D2-$1200",
+                  "daily_double": true
+                },
+                {
+                  "clue": "Placeholder clue D2-$1600: the host reads this, then opens the buzzers",
+                  "response": "What is response D2-$1600?",
+                  "note": "Host-only note D2-$1600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D2-$2000: the host reads this, then opens the buzzers",
+                  "response": "What is response D2-$2000?",
+                  "note": "Host-only note D2-$2000",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Double Category 3",
+              "clues": [
+                {
+                  "clue": "Placeholder clue D3-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response D3-$400?",
+                  "note": "Intro D3-$400: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D3-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response D3-$800?",
+                  "note": "Host-only note D3-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D3-$1200: the host reads this, then opens the buzzers",
+                  "response": "What is response D3-$1200?",
+                  "note": "Host-only note D3-$1200",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D3-$1600: the host reads this, then opens the buzzers",
+                  "response": "What is response D3-$1600?",
+                  "note": "Host-only note D3-$1600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D3-$2000: the host reads this, then opens the buzzers",
+                  "response": "What is response D3-$2000?",
+                  "note": "Host-only note D3-$2000",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Double Category 4",
+              "clues": [
+                {
+                  "clue": "Placeholder clue D4-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response D4-$400?",
+                  "note": "Intro D4-$400: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D4-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response D4-$800?",
+                  "note": "Host-only note D4-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D4-$1200: the host reads this, then opens the buzzers",
+                  "response": "What is response D4-$1200?",
+                  "note": "Host-only note D4-$1200",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D4-$1600: the host reads this, then opens the buzzers",
+                  "response": "What is response D4-$1600?",
+                  "note": "Host-only note D4-$1600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D4-$2000: the host reads this, then opens the buzzers",
+                  "response": "What is response D4-$2000?",
+                  "note": "Host-only note D4-$2000",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Double Category 5",
+              "clues": [
+                {
+                  "clue": "Placeholder clue D5-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response D5-$400?",
+                  "note": "Intro D5-$400: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D5-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response D5-$800?",
+                  "note": "Host-only note D5-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D5-$1200: the host reads this, then opens the buzzers",
+                  "response": "What is response D5-$1200?",
+                  "note": "Host-only note D5-$1200",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D5-$1600: the host reads this, then opens the buzzers",
+                  "response": "What is response D5-$1600?",
+                  "note": "Host-only note D5-$1600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D5-$2000: the host reads this, then opens the buzzers",
+                  "response": "What is response D5-$2000?",
+                  "note": "Host-only note D5-$2000",
+                  "daily_double": true
+                }
+              ]
+            },
+            {
+              "title": "Double Category 6",
+              "clues": [
+                {
+                  "clue": "Placeholder clue D6-$400: the host reads this, then opens the buzzers",
+                  "response": "What is response D6-$400?",
+                  "note": "Intro D6-$400: every clue here is a placeholder, so any answer will do",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D6-$800: the host reads this, then opens the buzzers",
+                  "response": "What is response D6-$800?",
+                  "note": "Host-only note D6-$800",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D6-$1200: the host reads this, then opens the buzzers",
+                  "response": "What is response D6-$1200?",
+                  "note": "Host-only note D6-$1200",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D6-$1600: the host reads this, then opens the buzzers",
+                  "response": "What is response D6-$1600?",
+                  "note": "Host-only note D6-$1600",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Placeholder clue D6-$2000: the host reads this, then opens the buzzers",
+                  "response": "What is response D6-$2000?",
+                  "note": "Host-only note D6-$2000",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "final": {
+          "category": "Rehearsal Final",
+          "clue": "Placeholder Final clue: every team types any response on their phone",
+          "response": "What is the rehearsal Final response?"
+        },
+        "tiebreaker": {
+          "category": "Rehearsal Tiebreaker",
+          "clue": "Placeholder tiebreaker clue: only the tied teams may buzz",
+          "response": "What is the rehearsal tiebreaker response?",
+          "note": "Host-only tiebreaker note"
+        },
+        "team_names": {
+          "left": "Team Left",
+          "center": "Team Center",
+          "right": "Team Right"
+        }
+      },
+      "live_state": {
+        "version": 1,
+        "round": "single",
+        "phase": "board",
+        "scores": {
+          "left": 0,
+          "center": 0,
+          "right": 0
+        },
+        "control": null,
+        "played": [],
+        "daily_doubles": {},
+        "current": null,
+        "timer": null,
+        "times_up": false,
+        "final": null,
+        "seq": 254,
+        "settings": {
+          "buzz_window": 10,
+          "answer": 10,
+          "final": 60
+        },
+        "categories_revealed": 0,
+        "tiebreak": null,
+        "undo": []
+      }
+    }
+  ]
+}
