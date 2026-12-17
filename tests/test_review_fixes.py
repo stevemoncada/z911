@@ -174,7 +174,7 @@ def test_undo_keeps_later_adjustments(engine: GameEngine) -> None:
     engine.adjust_score("center", 1000)
     engine.adjust_score("left", 50)
     engine.undo()
-    assert engine.state.phase == Phase.ANSWERING
+    assert engine.state.phase == Phase.OPEN  # D8: undoing a Correct reopens the buzzers
     assert engine.state.scores == {"left": 50, "center": 1000, "right": 0}
 
 

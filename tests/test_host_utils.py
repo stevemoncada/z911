@@ -54,9 +54,11 @@ def test_undo_correct_judgment_on_revealed_clue(engine: GameEngine) -> None:
     engine.undo()
     assert engine.state.scores["right"] == 0
     assert engine.state.control == "center"
-    assert engine.state.phase == Phase.ANSWERING
-    engine.judge(False)
-    assert engine.state.scores["right"] == -200
+    # D8: undoing a Correct locks that team out and reopens the buzzers for the rest.
+    assert engine.state.phase == Phase.OPEN
+    assert engine.state.current is not None
+    assert engine.state.current.locked_teams == ["right"]
+    assert engine.state.current.buzzed_team is None
 
 
 def test_undo_after_moving_on_reverses_score_and_control_only(engine: GameEngine) -> None:
@@ -76,10 +78,12 @@ def test_undo_rebound_steps_back_one_judgment_at_a_time(engine: GameEngine) -> N
     engine.judge(False)
     engine.buzz("center", "c1")
     engine.judge(True)
-    engine.undo()
+    engine.undo()  # the Correct: center joins left in lockout; right may still buzz
     assert engine.state.scores == {"left": -200, "center": 0, "right": 0}
     assert engine.state.current is not None
-    assert engine.state.current.buzzed_team == "center"
+    assert engine.state.current.buzzed_team is None
+    assert engine.state.current.locked_teams == ["left", "center"]
+    assert engine.state.phase == Phase.OPEN
     engine.undo()
     assert engine.state.scores == {"left": 0, "center": 0, "right": 0}
     assert engine.state.current is not None

@@ -4,8 +4,9 @@
   Final wagers/responses, the correct Final response, the timer settings, every category title and
   the category-reveal cue (``reveal``).
 - ``public_view``: what the Board and players' phones may see. Never contains a ``response``
-  (or ``note``) before it is revealed. Pass ``team`` for a player's phone to also include that
-  team's own Final wager/response back to them. Category titles not yet revealed are ``null``.
+  (or ``note``) before it is revealed, nor ever for a clue thrown out (``outcome: thrown_out``).
+  Pass ``team`` for a player's phone to also include that team's own Final wager/response back
+  to them. Category titles not yet revealed are ``null``.
 
 Both start with the same shared shape so clients can render from either.
 """
@@ -64,6 +65,9 @@ def _current(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
     if cur is None:
         return None
     content = engine.game.round(cur.round).clue(cur.cat, cur.row)
+    # A thrown-out clue is void: the public never gets its response (nor, if it was thrown out
+    # before being read, its clue).
+    thrown_out = cur.outcome == "thrown_out"
     out: dict[str, Any] = {
         "round": cur.round,
         "cat": cur.cat,
@@ -76,7 +80,7 @@ def _current(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
         "buzzed_player": cur.buzzed_player,
         "locked_teams": list(cur.locked_teams),
         "outcome": cur.outcome,
-        "clue": content.clue if (host or s.phase in _CLUE_VISIBLE) else None,
+        "clue": content.clue if (host or (s.phase in _CLUE_VISIBLE and not thrown_out)) else None,
     }
     if host:
         out["response"] = content.response
@@ -84,7 +88,7 @@ def _current(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
         if s.phase == Phase.DD_WAGER or (cur.daily_double and s.phase == Phase.READING):
             out["max_wager"] = engine.max_dd_wager()
             out["top_value"] = top_value(cur.round)
-    elif s.phase == Phase.REVEALED:
+    elif s.phase == Phase.REVEALED and not thrown_out:
         out["response"] = content.response
     return out
 

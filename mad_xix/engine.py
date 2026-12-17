@@ -20,6 +20,9 @@ Phases (``Phase``)::
                   \\-(DD)-> dd_wager --set_wager--> reading --open_buzzers (clock)--> answering
     answering --wrong--> open (auto-reopen for remaining teams) | revealed (all teams locked)
     open --buzz window (10 s), no buzz--> revealed (dead clue, control unchanged)
+    dd_wager/reading/open/answering --kill_clue--> revealed (dead: response shown, no score change)
+    dd_wager/reading/open/answering/revealed --throw_out--> revealed (thrown_out: the clue's
+        judgments reversed, control back to who picked, response NOT shown publicly)
     revealed --back_to_board--> board (cleared board advances the round automatically)
     board/revealed --end_round--> next round
     final_wagers --lock_wagers--> final_locked --reveal_final_clue--> final_answering (60 s)
@@ -161,7 +164,8 @@ class BuzzResult(StrEnum):
 
 
 RoundName = Literal["single", "double", "final"]
-Outcome = Literal["correct", "wrong", "dead"]
+Outcome = Literal["correct", "wrong", "dead", "thrown_out"]
+UndoKind = Literal["judge", "throw_out"]
 
 
 # --------------------------------------------------------------------------------------------
@@ -184,6 +188,9 @@ class CurrentClue:
     buzzed_team: TeamId | None = None
     buzzed_player: str | None = None  # name the buzzing phone joined with; clears with buzzed_team
     outcome: Outcome | None = None
+    # Who had control when the clue was picked (Throw out restores it). None in snapshots that
+    # predate it: throw_out then falls back to the first judgment's prev_control.
+    control_at_pick: TeamId | None = None
 
     @property
     def key(self) -> str:
@@ -204,6 +211,7 @@ class CurrentClue:
             "buzzed_team": self.buzzed_team,
             "buzzed_player": self.buzzed_player,
             "outcome": self.outcome,
+            "control_at_pick": self.control_at_pick,
         }
 
     @classmethod
@@ -218,6 +226,9 @@ class CurrentClue:
             buzzed_team=None if d.get("buzzed_team") is None else as_team(d["buzzed_team"]),
             buzzed_player=None if d.get("buzzed_player") is None else str(d["buzzed_player"]),
             outcome=cast("Outcome | None", d.get("outcome")),
+            control_at_pick=(
+                None if d.get("control_at_pick") is None else as_team(d["control_at_pick"])
+            ),
         )
 
 
@@ -279,9 +290,13 @@ class FinalState:
 
 @dataclass
 class Judgment:
-    """Undo record for one judgment."""
+    """Undo record for one judgment, or (``kind == "throw_out"``) for a Throw out.
 
-    team: TeamId
+    A throw-out record holds the judgments it removed from the stack (``removed``, oldest first)
+    so undoing it can put them back; its ``team`` is the control it restored (the control at pick)
+    and its ``delta`` is 0 (each removed judgment keeps its own delta)."""
+
+    team: TeamId | None
     delta: int
     control_changed: bool
     prev_control: TeamId | None
@@ -289,9 +304,12 @@ class Judgment:
     before: dict[str, Any]  # full state snapshot (without undo stack) just before judging
     # Manual score adjustments made after this judgment; re-applied if undo restores `before`.
     adjustments: dict[TeamId, int] = field(default_factory=dict)
+    correct: bool = False  # judged right (judge records only)
+    kind: UndoKind = "judge"
+    removed: list[Judgment] = field(default_factory=list)  # throw_out only
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d: dict[str, Any] = {
             "team": self.team,
             "delta": self.delta,
             "control_changed": self.control_changed,
@@ -299,19 +317,32 @@ class Judgment:
             "clue_key": self.clue_key,
             "before": self.before,
             "adjustments": dict(self.adjustments),
+            "correct": self.correct,
+            "kind": self.kind,
         }
+        if self.removed:
+            d["removed"] = [j.to_dict() for j in self.removed]
+        return d
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> Judgment:
         pc = d.get("prev_control")
+        kind = d.get("kind", "judge")
+        if kind not in ("judge", "throw_out"):
+            raise ValueError(f"bad undo kind {kind!r}")
+        delta = int(d["delta"])
         return cls(
-            team=as_team(d["team"]),
-            delta=int(d["delta"]),
+            team=None if d.get("team") is None else as_team(d["team"]),
+            delta=delta,
             control_changed=bool(d["control_changed"]),
             prev_control=None if pc is None else as_team(pc),
             clue_key=str(d["clue_key"]),
             before=dict(d["before"]),
             adjustments={as_team(t): int(v) for t, v in d.get("adjustments", {}).items()},
+            # Older records lack the flag; every judged clue is worth > $0, so the sign tells.
+            correct=bool(d.get("correct", delta > 0)),
+            kind=cast(UndoKind, kind),
+            removed=[Judgment.from_dict(j) for j in d.get("removed", [])],
         )
 
 
@@ -438,6 +469,7 @@ HOST_COMMANDS = frozenset(
         "open_buzzers",
         "judge",
         "kill_clue",
+        "throw_out",
         "back_to_board",
         "end_round",
         "lock_wagers",
@@ -597,6 +629,8 @@ class GameEngine:
                     return self.judge(a["correct"])
                 case "kill_clue":
                     return self.kill_clue()
+                case "throw_out":
+                    return self.throw_out()
                 case "back_to_board":
                     return self.back_to_board()
                 case "end_round":
@@ -677,7 +711,9 @@ class GameEngine:
         self._resolve_daily_doubles(rid)
         dd = key in s.daily_doubles[rid]
         s.played.append(key)
-        s.current = CurrentClue(round=rid, cat=cat, row=row, daily_double=dd)
+        s.current = CurrentClue(
+            round=rid, cat=cat, row=row, daily_double=dd, control_at_pick=s.control
+        )
         s.times_up = False
         s.phase = Phase.DD_WAGER if dd else Phase.READING
         self._commit()
@@ -783,6 +819,7 @@ class GameEngine:
         assert amount is not None
         delta = amount if correct else -amount
         record = self._judgment_record(team, delta, cur.key)
+        record.correct = correct
 
         s.scores[team] += delta
         if correct:
@@ -810,6 +847,45 @@ class GameEngine:
         if s.phase not in (Phase.DD_WAGER, Phase.READING, Phase.OPEN, Phase.ANSWERING):
             raise GameError("no live clue to kill")
         self._finish_clue("dead")
+        self._commit()
+
+    def throw_out(self) -> None:
+        """Host voids the clue (bad or misread clue): every score change judged on it is reversed,
+        control goes back to who had it at the pick, and the cell stays played. Manual score
+        adjustments are kept. The TV says "Clue thrown out" without the response. Undoable."""
+        s = self._state
+        cur = s.current
+        live = (Phase.DD_WAGER, Phase.READING, Phase.OPEN, Phase.ANSWERING, Phase.REVEALED)
+        if cur is None or s.round == "final" or s.phase not in live:
+            raise GameError("no clue to throw out")
+        if cur.outcome == "thrown_out":
+            raise GameError("this clue was already thrown out")
+        n = 0
+        while n < len(s.undo) and s.undo[-1 - n].clue_key == cur.key:
+            n += 1
+        removed = s.undo[len(s.undo) - n :]
+        restore_to = cur.control_at_pick
+        if restore_to is None:
+            restore_to = removed[0].prev_control if removed else s.control
+        record = Judgment(
+            team=restore_to,
+            delta=0,
+            control_changed=s.control != restore_to,
+            prev_control=s.control,
+            clue_key=cur.key,
+            before=copy.deepcopy(s.to_dict(include_undo=False)),
+            kind="throw_out",
+            removed=removed,
+        )
+        del s.undo[len(s.undo) - n :]
+        for j in removed:
+            if j.team is not None:
+                s.scores[j.team] -= j.delta
+        s.control = restore_to
+        cur.buzzed_team = None
+        cur.buzzed_player = None
+        self._finish_clue("thrown_out")
+        self._push_undo(record)
         self._commit()
 
     def back_to_board(self) -> None:
@@ -892,6 +968,7 @@ class GameEngine:
         wager = fin.wagers.get(team, 0)
         delta = wager if correct else -wager
         record = self._judgment_record(team, delta, "final")
+        record.correct = correct
         s.scores[team] += delta
         fin.results[team] = correct
         fin.reveal_index += 1
@@ -911,36 +988,84 @@ class GameEngine:
         self._commit()
 
     def undo(self) -> None:
-        """Undo the last judgment.
+        """Undo the last judgment (or Throw out).
 
-        Still on the same clue (or in Final): restore the exact pre-judgment state so the host can
+        Regular clue, still current: undoing a Correct takes the points back, restores control,
+        locks that team out and reopens the buzzers for the rest (a fresh buzz window; the clue
+        ends dead if every team is now locked). Undoing a Wrong restores the state just before it:
+        that team answering again, with a fresh answer clock.
+        Daily Double or Final, still current: restore the exact pre-judgment state so the host can
         re-judge. Already moved on: reverse only the score change (and control, if that judgment
         gave control and nobody has changed it since).
+        A Throw out, still current: the clue comes back exactly as it was, judgments included.
+        Manual adjustments made after the undone record are carried forward; settings are kept.
         """
         s = self._state
         if not s.undo:
             raise GameError("nothing to undo")
         rec = s.undo.pop()
+        if rec.kind == "throw_out":
+            s.undo.extend(rec.removed)
         if s.undo:  # later adjustments also postdate the previous judgment
             prev = s.undo[-1].adjustments
             for t, d in rec.adjustments.items():
                 prev[t] = prev.get(t, 0) + d
         if self._current_clue_key() == rec.clue_key:
-            remaining, seq = s.undo, s.seq
-            self._cancel_timer()
-            settings = s.settings  # settings aren't game state: undo never reverts them
-            self._state = LiveState.from_dict(rec.before)
-            self._state.undo, self._state.seq = remaining, seq
-            self._state.settings = settings
-            for t, d in rec.adjustments.items():
-                self._state.scores[t] += d
-            self._rearm_timer()
+            self._restore_before(rec)
+            cur = self._state.current
+            on_regular_clue = (
+                cur is not None and not cur.daily_double and self._state.round != "final"
+            )
+            if rec.kind == "judge" and cur is not None and on_regular_clue:
+                if rec.correct:
+                    self._reopen_after_undone_correct(cur, rec)
+                elif self._state.phase == Phase.ANSWERING and (
+                    self._state.timer is None or self._state.timer.kind == TimerKind.ANSWER
+                ):
+                    self._state.times_up = False
+                    self._start_timer(TimerKind.ANSWER)
+        elif rec.kind == "throw_out":
+            for j in rec.removed:
+                if j.team is not None:
+                    s.scores[j.team] += j.delta
+            if rec.control_changed and s.control == rec.team:
+                s.control = rec.prev_control
+            self._refresh_final_eligibility()
         else:
-            s.scores[rec.team] -= rec.delta
+            if rec.team is not None:
+                s.scores[rec.team] -= rec.delta
             if rec.control_changed and s.control == rec.team:
                 s.control = rec.prev_control
             self._refresh_final_eligibility()
         self._commit()
+
+    def _restore_before(self, rec: Judgment) -> None:
+        """Put back ``rec.before`` (keeping the undo stack, seq and settings), re-apply the manual
+        adjustments made since, and re-arm any in-flight timer."""
+        s = self._state
+        remaining, seq = s.undo, s.seq
+        self._cancel_timer()
+        settings = s.settings  # settings aren't game state: undo never reverts them
+        self._state = LiveState.from_dict(rec.before)
+        self._state.undo, self._state.seq = remaining, seq
+        self._state.settings = settings
+        for t, d in rec.adjustments.items():
+            self._state.scores[t] += d
+        self._rearm_timer()
+
+    def _reopen_after_undone_correct(self, cur: CurrentClue, rec: Judgment) -> None:
+        """A Correct was undone on a regular clue: that team is out, the others may buzz again."""
+        s = self._state
+        if rec.team is not None and rec.team not in cur.locked_teams:
+            cur.locked_teams.append(rec.team)
+        cur.buzzed_team = None
+        cur.buzzed_player = None
+        s.times_up = False
+        if all(t in cur.locked_teams for t in TEAMS):
+            self._finish_clue("dead")
+        else:
+            s.phase = Phase.OPEN
+            self._start_timer(TimerKind.BUZZ_WINDOW)
 
     def reset_game(self) -> None:
         """Back to a fresh Single Jeopardy board, scores zero (content and settings kept)."""

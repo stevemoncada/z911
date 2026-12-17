@@ -59,8 +59,21 @@ the rest in one tap. Clues can't be picked until all six are up; you can set who
 
 The next likely action is always in the bottom bar: choose the starting team, pick a clue, open
 buzzers, judge right/wrong, back to the board. Daily Double: enter the wager on the keypad ($5 minimum; "True
-Daily Double" bets the max). Rarer actions (cancel pick, kill clue, end round, change who picks) are the
-smaller buttons under the content. **Scores ⋯** has score adjust, undo and reset.
+Daily Double" bets the max). Rarer actions (cancel pick, kill clue, throw out, end round, change who
+picks) are the smaller buttons under the content. **Scores ⋯** has score adjust, undo and reset.
+
+**Kill clue vs Throw out.** *Kill clue* = nobody's getting it: the TV shows the response, scores
+already judged on it stand, control stays. *Throw out…* (asks to confirm) = the clue itself is bad
+or was misread: every right/wrong judged on it is reversed (Daily Double too), control goes back to
+the team that picked it, the cell stays used, and the TV says "Clue thrown out" **without** the
+response (you still see it). Manual score adjustments are kept. Works while the clue is up and right
+after it's revealed. Undo straight after brings the clue back as it was.
+
+**Undo** on a regular clue still on screen: undoing a mistaken **Correct** takes the points back and
+reopens the buzzers for the other teams (that team is locked out; if nobody's left, the clue ends
+dead). No penalty is deducted, adjust by hand if you want one. Undoing a **Wrong** gives the points
+back and puts that team back on the answer clock. Daily Doubles, Final and clues you've moved on
+from undo as before.
 
 Timers (defaults): 10 s buzz window (no buzz = dead clue), 3 s lead-in + 10 s answer clock after a
 buzz, 60 s Final.
@@ -146,6 +159,7 @@ Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.m
 | Phone on the wrong team | "switch team" under the score. |
 | Host page back at the Sign in screen | Session expired or cookie cleared: sign in again. The game itself is unaffected. |
 | Wrong judgment | Undo chip in the host header (or Scores ⋯ → Undo). Or adjust a score by hand in Scores ⋯. |
+| Bad / misread clue | Throw out… (under the clue): reverses its judgments, control back to the picker, TV hides the response. |
 | Nothing loads / 502 | `make game-run CMD='systemctl status madxix --no-pager; journalctl -u madxix -n 100 --no-pager'`, then `make game-run CMD='systemctl restart madxix'`. State is saved on every change, and timers restart from full on restart. |
 | Need a code fix | Fix, `make check`, `make deploy-game`. A failed health check rolls back to the previous release automatically. |
 | Roll back by hand | `make game-run CMD='ls -1 /opt/z911/releases; readlink /opt/z911/current'`, then `make game-run CMD='ln -sfn /opt/z911/releases/<previous> /opt/z911/current && systemctl restart madxix'`. |

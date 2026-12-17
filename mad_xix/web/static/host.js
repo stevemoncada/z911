@@ -204,6 +204,23 @@
     return s.board.categories.reduce((n, c) => n + c.cells.filter((x) => x.available).length, 0);
   }
 
+  // Throw out voids the clue (bad or misread): reverses its judgments, control back to who
+  // picked, response never shown on the TV. Kill clue stays the "nobody got it" button.
+  function throwOutAction(s) {
+    const cur = s.current;
+    const judged = cur.outcome === "correct" || cur.outcome === "wrong" || cur.locked_teams.length > 0;
+    return button("Throw out…", "host-btn-dark py-3 text-sm", () =>
+      ask(
+        "Throw out this clue?",
+        (judged ? "Every score change judged on it is reversed. " : "") +
+          "Control goes back to the team that picked it, the cell stays used, " +
+          "and the TV shows “Clue thrown out” without the response. Manual adjustments stay. Undo brings it back.",
+        "Throw out",
+        () => send("throw_out"),
+      ),
+    );
+  }
+
   function endRoundAction(s) {
     const left = remainingClues(s);
     const toFinal = s.round === "double";
@@ -420,6 +437,7 @@
         primary.push([wagerButton(s)]);
         secondary.push(button("Cancel pick", "host-btn-dark py-3 text-sm", () => send("cancel_clue")));
         secondary.push(button("Kill clue", "host-btn-dark py-3 text-sm", () => send("kill_clue")));
+        secondary.push(throwOutAction(s));
         break;
 
       case "reading":
@@ -446,6 +464,7 @@
         }
         secondary.push(button("Cancel pick (mis-tap)", "host-btn-dark py-3 text-sm", () => send("cancel_clue")));
         secondary.push(button("Kill clue", "host-btn-dark py-3 text-sm", () => send("kill_clue")));
+        secondary.push(throwOutAction(s));
         break;
 
       case "open":
@@ -456,6 +475,7 @@
         clue = true;
         renderClue(s);
         secondary.push(button("Kill clue", "host-btn-dark py-3 text-sm", () => send("kill_clue")));
+        secondary.push(throwOutAction(s));
         break;
 
       case "answering": {
@@ -478,14 +498,18 @@
           button("✓ Correct", "host-btn-good py-6 text-2xl", () => send("judge", { correct: true })),
         ]);
         secondary.push(button("Kill clue", "host-btn-dark py-3 text-sm", () => send("kill_clue")));
+        secondary.push(throwOutAction(s));
         break;
       }
 
       case "revealed":
         if (cur.outcome === "correct") headline = `${ctrl} got it!`;
         else if (cur.outcome === "wrong") headline = "Wrong";
+        else if (cur.outcome === "thrown_out") headline = "Clue thrown out";
         else headline = "Nobody got it";
-        subline = cur.outcome === "correct" ? `${ctrl} picks next.` : ctrl ? `${ctrl} still picks.` : "";
+        if (cur.outcome === "thrown_out")
+          subline = `Any scores judged on it are reversed. TV hides the response.${ctrl ? ` ${ctrl} picks.` : ""}`;
+        else subline = cur.outcome === "correct" ? `${ctrl} picks next.` : ctrl ? `${ctrl} still picks.` : "";
         clue = true;
         renderClue(s);
         primary.push([
@@ -495,6 +519,7 @@
             () => send("back_to_board"),
           ),
         ]);
+        if (cur.outcome !== "thrown_out") secondary.push(throwOutAction(s));
         if (remainingClues(s)) secondary.push(endRoundAction(s));
         break;
 

@@ -192,8 +192,11 @@
     $("clue-val").textContent = cur.daily_double
       ? `Daily Double${cur.wager != null ? " · " + money(cur.wager) : ""}`
       : money(cur.value);
-    $("clue-text").textContent = cur.clue || "";
-    const revealed = s.phase === "revealed";
+    // A thrown-out clue is void: the TV says so and never shows its response (the public view
+    // doesn't carry it).
+    const thrownOut = s.phase === "revealed" && cur.outcome === "thrown_out";
+    $("clue-text").textContent = thrownOut ? "Clue thrown out" : cur.clue || "";
+    const revealed = s.phase === "revealed" && !thrownOut;
     // Give the response the room it needs once revealed: the clue gets a smaller budget.
     $("v-clue").classList.toggle("revealed", revealed);
     fit($("clue-box"), $("clue-text"), revealed ? 4.4 : 6.2, 1.6);
@@ -427,6 +430,7 @@
     const sameClue = pc && sc && pc.round === sc.round && pc.cat === sc.cat && pc.row === sc.row;
     if (
       sameClue &&
+      sc.outcome !== "thrown_out" &&
       (sc.daily_double
         ? sc.outcome === "wrong" && pc.outcome !== "wrong"
         : sc.locked_teams.length > pc.locked_teams.length)

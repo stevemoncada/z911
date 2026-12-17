@@ -14,7 +14,8 @@ printed or written) for the first allowlisted ``MAD_XIX_HOST_USERS`` id; 10-minu
 Covered: HTTP pages + healthz, host sign-in state, MCP 401 + protected-resource metadata, category
 reveal (titles hidden, pick refused, one by one with intro notes; Reveal all in Double), buzz
 race (exactly one winner), early-buzz lockout, wrong answer + rebound (team lockout), dead clue
-(buzz window setting), Daily Double (wager limits + judge), round change to Double (lowest score
+(buzz window setting), undo of a Correct (buzzers reopen, team locked) + Throw out (TV hides the
+response) + its undo, Daily Double (wager limits + judge), round change to Double (lowest score
 picks, Double DDs as authored), Final (eligibility, wagers, typed responses, Final clock, reveal
 order, judging, standings), reset. Every state frame the board and the players receive is checked:
 no response/note/hidden category title/Final response/other team's typed response or wager before
@@ -129,6 +130,9 @@ def check_public(state: Msg, viewer: str | None) -> None:
             )
     if FINAL_RESPONSE in text:
         check(phase == "final_standings", f"Final response leaked to {where}")
+    if cur.get("outcome") == "thrown_out":
+        thrown_ok = "response" not in cur and cur.get("clue") is None
+        check(thrown_ok, f"thrown-out clue shown to {where}")
     if cur and phase in ("board", "dd_wager"):
         check(cur.get("clue") is None, f"clue text visible to {where}")
     board = state.get("board")
@@ -536,6 +540,59 @@ class Smoke:
         check(window - 1 < took < window + 3, f"dead after {took:.1f}s (window {window:.0f}s)")
         self.ok(f"dead clue after {window:.0f} s, no score change", f"{took:.1f}s")
         await self.host_cmd(h, {"type": "back_to_board"}, is_phase("board"), "back to board B")
+
+        # -- Clue C: undo a Correct reopens the buzzers; Throw out + its undo ------------------
+        y_name = next(n for n in ("C1", "R1", "L1") if team_of[n] != x_team)
+        y_team = team_of[y_name]
+        await self.host_cmd(
+            h, {"type": "pick_clue", "cat": 0, "row": 2}, is_phase("reading"), "pick C"
+        )
+        await self.host_cmd(h, {"type": "open_buzzers"}, is_phase("open"), "open C")
+        p[y_name].mark()
+        r = await p[y_name].buzz("c-win")
+        check(r == "won", f"clue C buzz by {y_name}: {r}")
+        s = await self.host_cmd(
+            h, {"type": "judge", "correct": True}, is_phase("revealed"), "C judged correct"
+        )
+        check(s["control"] == y_team, f"C correct control {s['control']}")
+        s = await self.host_cmd(
+            h,
+            {"type": "undo"},
+            lambda s: s["phase"] == "open" and y_team in s["current"]["locked_teams"],
+            "undo Correct reopens buzzers",
+        )
+        check(
+            scores(s) == before and s["control"] == x_team and s["timer"]["kind"] == "buzz_window",
+            f"undo Correct: {scores(s)} control {s['control']}",
+        )
+        self.ok("undo of a Correct: points back, team locked, buzzers reopen", f"{y_team} locked")
+        board.mark()
+        s = await self.host_cmd(
+            h,
+            {"type": "throw_out"},
+            lambda s: s["phase"] == "revealed" and s["current"]["outcome"] == "thrown_out",
+            "throw out C",
+        )
+        check(s["current"]["response"] == response_text("single", 1, 3), "host keeps response")
+        await board.state(
+            lambda s: s["phase"] == "revealed" and s["current"]["outcome"] == "thrown_out",
+            "board shows thrown-out clue",
+        )
+        s = await self.host_cmd(
+            h,
+            {"type": "undo"},
+            lambda s: s["phase"] == "open" and s["current"]["outcome"] is None,
+            "undo throw out",
+        )
+        await self.host_cmd(
+            h,
+            {"type": "throw_out"},
+            lambda s: s["phase"] == "revealed" and s["current"]["outcome"] == "thrown_out",
+            "throw out C again",
+        )
+        s = await self.host_cmd(h, {"type": "back_to_board"}, is_phase("board"), "board C")
+        check(scores(s) == before and s["control"] == x_team, f"after throw out {scores(s)}")
+        self.ok("throw out: no response on TV, undo restores it, scores/control unchanged")
 
         # -- Daily Double -----------------------------------------------------------------------
         ((dc, dr),) = DAILY_DOUBLES["single"]

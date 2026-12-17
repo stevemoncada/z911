@@ -223,7 +223,14 @@
           break;
 
         case "revealed": {
-          headline = cur.outcome === "correct" ? "Correct!" : cur.outcome === "wrong" ? "Wrong" : "Nobody got it";
+          headline =
+            cur.outcome === "correct"
+              ? "Correct!"
+              : cur.outcome === "wrong"
+                ? "Wrong"
+                : cur.outcome === "thrown_out"
+                  ? "Clue thrown out"
+                  : "Nobody got it";
           if (cur.outcome === "correct" && s.control) headline = `${nameOf(s.control)} got it!`;
           subline = cur.response ? `Correct response: ${cur.response}` : "";
           buzzer("idle", "WAIT");
