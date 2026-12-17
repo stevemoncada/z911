@@ -8,7 +8,9 @@
   Pass ``team`` for a player's phone to also include that team's own Final wager/response back
   to them. In the Final reveal another team's wager stays hidden until its step 3
   (``wager_shown``), even after its ruling (``correct``) is public. Category titles not yet
-  revealed are ``null``.
+  revealed are ``null``. The tiebreaker (``tiebreak``, ``null`` until it is started): its
+  category from ``tiebreak_category``, its clue from ``tiebreak_reading``, its ``response`` only
+  once it has an outcome (won / still tied); its ``note`` never.
 
 Both start with the same shared shape so clients can render from either.
 """
@@ -18,10 +20,16 @@ from __future__ import annotations
 from typing import Any
 
 from .content import NUM_CATEGORIES, NUM_ROWS, ROUNDS, TEAMS, TeamId, clue_value, top_value
-from .engine import SETTING_LIMITS, GameEngine, Phase, cell_key
+from .engine import SETTING_LIMITS, TIEBREAK_PHASES, GameEngine, Phase, cell_key
 
 _CLUE_VISIBLE = (Phase.READING, Phase.OPEN, Phase.ANSWERING, Phase.REVEALED)
-_FINAL_CLUE_VISIBLE = (Phase.FINAL_ANSWERING, Phase.FINAL_REVEAL, Phase.FINAL_STANDINGS)
+_FINAL_CLUE_VISIBLE = (
+    Phase.FINAL_ANSWERING,
+    Phase.FINAL_REVEAL,
+    Phase.FINAL_STANDINGS,
+    *TIEBREAK_PHASES,
+)
+_FINAL_RESPONSE_VISIBLE = (Phase.FINAL_STANDINGS, *TIEBREAK_PHASES)
 
 
 def _timer(engine: GameEngine) -> dict[str, Any] | None:
@@ -154,9 +162,43 @@ def _final(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str, 
         "current_team": fin.current_team if s.phase == Phase.FINAL_REVEAL else None,
         "teams": teams,
     }
-    if host or s.phase == Phase.FINAL_STANDINGS:
+    if host or s.phase in _FINAL_RESPONSE_VISIBLE:
         out["response"] = content.response
     return out
+
+
+def _tiebreak(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
+    s = engine.state
+    tb = s.tiebreak
+    if tb is None:
+        return None
+    content = engine.game.tiebreaker
+    out: dict[str, Any] = {
+        "category": content.category.strip() or "Tiebreaker",
+        "clue": content.clue if (host or s.phase != Phase.TIEBREAK_CATEGORY) else None,
+        "tied": list(tb.tied),
+        "locked_teams": list(tb.locked_teams),
+        "buzzed_team": tb.buzzed_team,
+        "buzzed_player": tb.buzzed_player,
+        "outcome": tb.outcome,  # None | "won" | "still_tied"
+        "winner": tb.winner,
+    }
+    if host:
+        out["response"] = content.response
+        out["note"] = content.note
+    elif tb.outcome is not None:
+        out["response"] = content.response
+    return out
+
+
+def _tiebreaker_status(engine: GameEngine) -> dict[str, Any]:
+    """Host gating for "Play tiebreaker" (offered in final_standings when the top is tied)."""
+    return {
+        "tied": engine.tied_teams(),
+        "has_content": engine.game.tiebreaker.playable,
+        "played": engine.state.tiebreak is not None,
+        "can_play": engine.can_play_tiebreaker,
+    }
 
 
 def _common(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str, Any]:
@@ -174,6 +216,7 @@ def _common(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str,
         "timer": _timer(engine),
         "times_up": s.times_up,
         "final": _final(engine, host=host, team=team),
+        "tiebreak": _tiebreak(engine, host=host),
     }
 
 
@@ -188,7 +231,8 @@ def public_view(engine: GameEngine, team: TeamId | None = None) -> dict[str, Any
 def host_view(engine: GameEngine) -> dict[str, Any]:
     view = _common(engine, host=True, team=None)
     view["role"] = "host"
-    view["can_undo"] = bool(engine.state.undo)
+    view["can_undo"] = engine.can_undo
+    view["tiebreaker"] = _tiebreaker_status(engine)
     view["reveal"] = _reveal(engine)
     view["rounds"] = list(ROUNDS)
     view["settings"] = dict(engine.state.settings)  # timer seconds (host Settings sheet)

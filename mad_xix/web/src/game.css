@@ -456,6 +456,15 @@
 .outcome.bad {
   color: #ff7b72;
 }
+/* tiebreaker result: "<Team> wins!" / "Still tied" decides the night, so it's big */
+.outcome.tb {
+  font-size: calc(var(--u) * 3.4);
+  letter-spacing: 0.04em;
+  color: var(--color-jeopardy-gold);
+}
+.outcome.tb.good {
+  color: #7dff9a;
+}
 
 /* Daily Double + round splashes */
 .dd-screen {
@@ -615,6 +624,16 @@
   background: var(--color-jeopardy-gold);
   font-size: calc(var(--u) * 4.6);
   box-shadow: 0 0 calc(var(--u) * 3) color-mix(in srgb, var(--color-jeopardy-gold) 60%, transparent);
+}
+/* tiebreaker result under the standings */
+.st-tb {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-size: calc(var(--u) * 2.8);
+  letter-spacing: 0.04em;
+  color: var(--color-jeopardy-gold);
 }
 .st-resp {
   margin: 0 0 calc(var(--u) * 1);

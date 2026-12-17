@@ -93,6 +93,7 @@
     const cur = s.current;
     if (s.phase === "answering" && cur) return cur.daily_double ? s.control : cur.buzzed_team;
     if (s.phase === "final_reveal" && s.final) return s.final.current_team;
+    if (s.phase === "tiebreak_answering" && s.tiebreak) return s.tiebreak.buzzed_team;
     return null;
   }
 
@@ -105,7 +106,10 @@
       const c = el("div", "host-team");
       if (s.control === t.id && s.round !== "final") c.classList.add("ctrl");
       if (hot === t.id) c.classList.add("hot");
-      const lockedOut = cur && ["open", "answering"].includes(s.phase) && cur.locked_teams.includes(t.id);
+      const tb = s.tiebreak;
+      const lockedOut = tb && ["tiebreak_reading", "tiebreak_open", "tiebreak_answering"].includes(s.phase)
+        ? !tb.tied.includes(t.id) || tb.locked_teams.includes(t.id)
+        : cur && ["open", "answering"].includes(s.phase) && cur.locked_teams.includes(t.id);
       if (lockedOut) c.classList.add("out");
       c.append(el("p", "line-clamp-2 break-words text-[11px] font-bold uppercase leading-tight tracking-wide opacity-80", t.name));
       c.append(el("p", "font-display text-xl leading-tight tabular-nums", money(t.score)));
@@ -318,6 +322,24 @@
     show($("clue-wager"), false, null);
   }
 
+  function renderTbClue(s) {
+    const tb = s.tiebreak;
+    $("clue-tag").textContent = `Tiebreaker · ${tb.category}`;
+    $("clue-text").textContent = tb.clue || "";
+    $("clue-response").textContent = tb.response || "";
+    $("clue-note").textContent = tb.note ? `Note: ${tb.note}` : "";
+    show($("clue-note"), !!tb.note, null);
+    const w = $("clue-wager");
+    w.textContent = "No points either way — the scores never change.";
+    show(w, true, null);
+  }
+
+  const tiedNames = (s) => s.tiebreak.tied.map((t) => nameOf(s, t)).join(" & ");
+
+  function killTbAction() {
+    return button("Kill clue (still tied)", "host-btn-dark py-3 text-sm", () => send("kill_clue"));
+  }
+
   function renderFinalList(s, mode) {
     const ol = $("final-list");
     ol.replaceChildren();
@@ -370,14 +392,14 @@
     }
     if (s.phase !== "board") changingControl = false;
 
-    $("round-label").textContent = ROUND_NAMES[s.round] || "MAD XIX";
+    $("round-label").textContent = s.phase.startsWith("tiebreak_") ? "Tiebreaker" : ROUND_NAMES[s.round] || "MAD XIX";
     const boards = devices ? devices.boards : null;
     const bp = $("board-pill");
     bp.textContent = boards == null ? "board…" : boards ? "Board on" : "No board";
     bp.className = `rounded-full px-2 py-1 text-[11px] ${boards === 0 ? "bg-red-900/60 text-red-200" : "bg-black/30 text-white/60"}`;
     const undo = $("undo");
     show(undo, !!s.can_undo, null);
-    undo.classList.toggle("undo-hot", s.phase === "revealed" || s.phase === "final_reveal");
+    undo.classList.toggle("undo-hot", ["revealed", "final_reveal", "tiebreak_done"].includes(s.phase));
     $("tools-undo").disabled = !s.can_undo;
 
     renderTeams(s);
@@ -602,10 +624,89 @@
       case "final_standings": {
         const top = [...s.teams].sort((a, b) => b.score - a.score);
         const tie = top.length > 1 && top[0].score === top[1].score;
-        headline = tie ? "It's a tie!" : `${top[0].name} wins!`;
+        const tb = s.tiebreak;
+        const st = s.tiebreaker || {};
         subline = fin && fin.response ? `Final response: ${fin.response}` : "";
+        if (tb && tb.outcome === "won" && tb.winner) {
+          headline = `${nameOf(s, tb.winner)} wins!`;
+          subline = `Won the tiebreaker. ${subline}`;
+        } else if (tb && tb.outcome === "still_tied" && tie) {
+          headline = "Still tied";
+          subline = "The tiebreaker didn't settle it — adjust scores in Scores ⋯ (or call co-champions).";
+        } else headline = tie ? "It's a tie!" : `${top[0].name} wins!`;
+        if (tie && !tb) {
+          const b = button("Play tiebreaker", "host-btn-primary py-5 text-2xl", () => send("play_tiebreaker"));
+          b.disabled = !st.can_play;
+          primary.push([b]);
+          if (!st.has_content) subline = "No tiebreaker clue — add one in the Clue Editor (set_tiebreaker).";
+          else subline = `${(st.tied || []).map((t) => nameOf(s, t)).join(" & ")} are tied. One sudden-death clue; no points change.`;
+        }
         finalList = "standings";
         secondary.push(button("Reset game…", "host-btn-danger py-3 text-sm", askReset));
+        break;
+      }
+
+      case "tiebreak_category":
+        headline = "Tiebreaker";
+        subline = `TV shows the category. ${tiedNames(s)} only — first correct response wins.`;
+        clue = true;
+        renderTbClue(s);
+        primary.push([button("Show clue", "host-btn-primary py-5 text-2xl", () => send("show_tiebreaker_clue"))]);
+        secondary.push(button("Cancel tiebreaker", "host-btn-dark py-3 text-sm", () => send("cancel_clue")));
+        break;
+
+      case "tiebreak_reading":
+        headline = "Read the tiebreaker";
+        subline = `Buzzers are locked until you open them. ${tiedNames(s)} only.`;
+        clue = true;
+        renderTbClue(s);
+        primary.push([button("Open buzzers", "host-btn-primary py-5 text-2xl", () => send("open_buzzers"))]);
+        secondary.push(button("Cancel tiebreaker", "host-btn-dark py-3 text-sm", () => send("cancel_clue")));
+        secondary.push(killTbAction());
+        break;
+
+      case "tiebreak_open": {
+        const tb = s.tiebreak;
+        const left = tb.tied.filter((t) => !tb.locked_teams.includes(t));
+        headline = tb.locked_teams.length ? "Buzzers re-opened" : "Buzzers open";
+        subline = `${left.map((t) => nameOf(s, t)).join(" & ")} can buzz. No buzz in time = still tied.`;
+        clue = true;
+        renderTbClue(s);
+        secondary.push(killTbAction());
+        break;
+      }
+
+      case "tiebreak_answering": {
+        const tb = s.tiebreak;
+        const team = nameOf(s, tb.buzzed_team);
+        headline = tb.buzzed_player ? `${tb.buzzed_player} (${team}) buzzed in!` : `${team} buzzed in!`;
+        subline = s.times_up
+          ? "Time's up — mark it."
+          : s.timer && s.timer.kind === "lead_in"
+            ? "Acknowledge them. Right wins the game."
+            : "Right wins the game; wrong locks them out.";
+        clue = true;
+        renderTbClue(s);
+        primary.push([
+          button("✗ Wrong", "host-btn-bad py-6 text-2xl", () => send("judge", { correct: false })),
+          button("✓ Correct", "host-btn-good py-6 text-2xl", () => send("judge", { correct: true })),
+        ]);
+        secondary.push(killTbAction());
+        break;
+      }
+
+      case "tiebreak_done": {
+        const tb = s.tiebreak;
+        if (tb.outcome === "won" && tb.winner) {
+          headline = `${nameOf(s, tb.winner)} wins!`;
+          subline = "TV shows the winner and the response. Scores are unchanged.";
+        } else {
+          headline = "Still tied";
+          subline = "TV shows the response and “Still tied”. Settle it by hand in Scores ⋯.";
+        }
+        clue = true;
+        renderTbClue(s);
+        primary.push([button("Back to standings", "host-btn-primary py-5 text-2xl", () => send("show_standings"))]);
         break;
       }
 

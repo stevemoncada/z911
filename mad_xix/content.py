@@ -2,7 +2,8 @@
 
 Terminology: ``clue`` is the text read aloud (the show's "answer"); ``response`` is what the
 players must say (the show's "question"). ``response`` and ``note`` are host-only until revealed.
-The optional ``tiebreaker`` clue is host-only content (nothing plays it yet).
+The optional ``tiebreaker`` clue is played only if Final ends with a tie for the top score (engine
+``play_tiebreaker``); it needs a clue and a response to be playable.
 
 Clue values are not stored: they are derived from the round and row
 (Single $200-$1,000, Double $400-$2,000), so they can never drift from the rules.
@@ -188,6 +189,11 @@ class TiebreakerClue:
     clue: str = ""
     response: str = ""
     note: str = ""
+
+    @property
+    def playable(self) -> bool:
+        """Has a clue and a response (a blank category shows as "Tiebreaker")."""
+        return bool(self.clue.strip() and self.response.strip())
 
     def to_dict(self) -> dict[str, Any]:
         return {

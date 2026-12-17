@@ -24,7 +24,9 @@ device id is fixed by its first player hello). During ``final_wagers``, ``final_
 ``final_answering`` teams are locked: a player hello naming a different team from the one that
 connection or device id last joined gets ``error`` "teams are locked during Final" (the hub keeps
 each device's last team in memory). Rejoining the same team, or a device id the hub hasn't seen
-joining any team, is fine; switching works again from ``final_reveal`` on. A player ``name`` is
+joining any team, is fine; switching works again from ``final_reveal`` on. Teams are locked the
+same way while the tiebreaker is live (``tiebreak_category`` through ``tiebreak_answering``), so a
+phone can't hop onto a tied team. A player ``name`` is
 required: it is trimmed and runs of spaces collapsed, then must be 1-20 ASCII letters/digits with
 single spaces between words (``content.normalize_player_name``); anything else is an ``error``.
 
@@ -33,8 +35,14 @@ Host authorization is decided once, on the WebSocket upgrade, from the Clerk ses
 host hello on a connection without one gets the public view and its ``HOST_COMMANDS`` are
 rejected (sign in at ``/mad-xix/auth/login``, then reconnect). Players may send
 ``PLAYER_COMMANDS`` and their ``team``/``device``/``name`` always come from their ``hello`` (any in
-the message are ignored; a winning buzz records the name as ``current.buzzed_player``); the
-board sends nothing but ``hello``/``ping``.
+the message are ignored; a winning buzz records the name as ``current.buzzed_player``, or
+``tiebreak.buzzed_player`` in the tiebreaker); the board sends nothing but ``hello``/``ping``.
+
+Tiebreaker: the same ``buzz`` message. Only the tied teams (``tiebreak.tied``) can buzz; any other
+team's buzz gets ``buzz_result`` ``team_locked``. Host commands: ``play_tiebreaker`` (from
+``final_standings``; the host projection's ``tiebreaker.can_play`` says whether it's allowed),
+``show_tiebreaker_clue``, then the usual ``open_buzzers`` / ``judge`` / ``kill_clue`` /
+``cancel_clue`` / ``undo``, and ``show_standings`` to go back from ``tiebreak_done``.
 
 Server -> client
     {"type": "welcome", "role": ..., "team": ..., "authed": bool}
@@ -73,7 +81,18 @@ MAX_DEVICE_ID_CHARS = 64
 MAX_OUTBOX = 256
 
 # Final phases in which a phone can't move to another team (its team shares one wager/response box).
-TEAM_LOCK_PHASES = frozenset({Phase.FINAL_WAGERS, Phase.FINAL_LOCKED, Phase.FINAL_ANSWERING})
+# Also while the tiebreaker is live, so nobody hops onto a tied team.
+TEAM_LOCK_PHASES = frozenset(
+    {
+        Phase.FINAL_WAGERS,
+        Phase.FINAL_LOCKED,
+        Phase.FINAL_ANSWERING,
+        Phase.TIEBREAK_CATEGORY,
+        Phase.TIEBREAK_READING,
+        Phase.TIEBREAK_OPEN,
+        Phase.TIEBREAK_ANSWERING,
+    }
+)
 TEAMS_LOCKED = "teams are locked during Final"
 
 ViewKey = tuple[str, TeamId | None]  # ("host", None) | ("public", None) | ("public", team)

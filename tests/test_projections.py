@@ -161,8 +161,9 @@ def test_final_projection_secrecy(engine: GameEngine, sched: ManualScheduler) ->
     assert [t["score"] for t in pub["teams"]] == [223, 0, 821]
 
 
-def test_tiebreaker_is_never_projected(engine: GameEngine) -> None:
-    """Nothing plays the tiebreaker yet, so no view carries any of it."""
+def test_tiebreaker_not_projected_before_it_starts(engine: GameEngine) -> None:
+    """Until play_tiebreaker, no view carries any of its content (tests/test_tiebreaker.py covers
+    each step after that)."""
     open_clue(engine)
     for team in (None, "left", "center", "right"):
         assert "Tiebreaker" not in public_json(engine, team)

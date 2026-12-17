@@ -96,6 +96,29 @@ and brand-new phones are fine; switching works again once the reveal starts.
 after step 2 it clears the ruling (response still up). Showing a response (step 1) isn't undone on
 its own. After the last team, **Show standings**.
 
+**Tiebreaker.** If two or more teams share the top score in the final standings (even at $0 or
+below), the bottom bar shows **Play tiebreaker**. It needs a tiebreaker clue with a clue and a
+response (MCP `set_tiebreaker`); without one the button is greyed out and says to add one in the
+Clue Editor, which you can do right then: the button wakes up as soon as the clue is saved. There is
+one tiebreaker clue per game and it **never changes any score**.
+1. **Play tiebreaker**: the TV shows "Tiebreaker!", then the category and who's tied.
+2. **Show clue**: the clue goes up; read it. Buzzers are still locked.
+3. **Open buzzers**: only the tied teams can buzz. Everyone else's phone says "Tiebreaker: <teams>
+   only" and their buzzes are refused.
+4. A buzz works like a regular clue: name on the TV, 3 s lead-in, answer clock.
+   **✓ Correct**: that team wins; the TV shows "<Team> wins!" and the response.
+   **✗ Wrong**: that team is locked out and the buzzers reopen for the other tied team(s). If nobody
+   is left, or nobody buzzes before the buzz window runs out, the TV shows the response and
+   **Still tied**: settle it by hand (Scores ⋯ adjust, or call co-champions).
+5. **Back to standings**: the standings show the tiebreaker winner (or "still tied").
+
+**Cancel tiebreaker** (before buzzers open) goes back to the standings without using it up.
+**Kill clue (still tied)** ends it with the response shown. There's no Throw out in the tiebreaker
+(nothing to reverse). **Undo** works like a regular clue: undoing a Correct reopens the buzzers for
+the other tied team(s); undoing a Wrong puts that team back on the answer clock. During the
+tiebreaker Undo only touches tiebreaker judgments; undo from the standings afterwards goes back
+into it. Teams are locked (no switching) while the tiebreaker is live.
+
 Timers (defaults): 10 s buzz window (no buzz = dead clue), 3 s lead-in + 10 s answer clock after a
 buzz, 60 s Final.
 

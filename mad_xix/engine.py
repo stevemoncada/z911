@@ -29,6 +29,15 @@ Phases (``Phase``)::
         --time's up--> final_reveal --show_standings--> final_standings
     final_reveal, per team (lowest score first): show_final_response --judge (ruling only)-->
         --reveal_final_wager (score applied)--> next team
+    final_standings (two or more teams tied for the top score, tiebreaker clue authored)
+        --play_tiebreaker--> tiebreak_category --show_tiebreaker_clue--> tiebreak_reading
+        --open_buzzers--> tiebreak_open --buzz (tied teams only)--> tiebreak_answering
+        --judge right--> tiebreak_done (winner)
+        --judge wrong--> tiebreak_open (remaining tied teams) | tiebreak_done (still tied)
+    tiebreak_open --buzz window, no buzz--> tiebreak_done (still tied)
+    tiebreak_reading/open/answering --kill_clue--> tiebreak_done (still tied)
+    tiebreak_category/reading --cancel_clue--> final_standings (not played; can be started again)
+    tiebreak_done --show_standings--> final_standings (shows the winner; can't be replayed)
 
 Clue content is referenced by (round, category, row) and read at projection time, so editing the
 active game's text mid-game (``set_content``) never disturbs live state. Daily Double placement is
@@ -51,6 +60,20 @@ defaults 10 / 10 / 60, ranges in ``SETTING_LIMITS``), changed by the host with `
 duration. Settings are not game state: undo never reverts them, ``reset_game`` keeps them, and
 ``store.ActiveGame.switch`` carries them into the next game. The 3 s lead-in and the 0.25 s
 early-buzz lockout are constants.
+
+Tiebreaker
+----------
+One sudden-death clue (``Game.tiebreaker``), offered in ``final_standings`` when two or more
+teams share the top score (any score, $0 or below included) and the clue has a clue and a
+response. Only the tied teams (``TiebreakState.tied``, fixed at ``play_tiebreaker``) can buzz;
+others get ``team_locked``. Buzz, 3 s lead-in and answer clock work like a regular clue. Right
+wins; Wrong locks that team and reopens the buzzers for the rest. **It never changes scores**:
+its judgments go on the undo stack with a zero delta (``clue_key == "tiebreaker"``) and undo
+follows the regular-clue rules (undoing a Right reopens the buzzers for the remaining tied teams;
+undoing a Wrong puts that team back to answering with a fresh clock). While a tiebreaker phase is
+up, Undo only applies to tiebreaker judgments. Kill clue ends it "still tied"; Throw out doesn't
+apply (nothing to reverse). ``LiveState.tiebreak`` stays set after ``show_standings`` (the winner
+shows there) and is cleared only by ``cancel_clue`` (before buzzers open) or ``reset_game``.
 
 Restore policy
 --------------
@@ -110,6 +133,24 @@ class Phase(StrEnum):
     FINAL_ANSWERING = "final_answering"
     FINAL_REVEAL = "final_reveal"
     FINAL_STANDINGS = "final_standings"
+    TIEBREAK_CATEGORY = "tiebreak_category"
+    TIEBREAK_READING = "tiebreak_reading"
+    TIEBREAK_OPEN = "tiebreak_open"
+    TIEBREAK_ANSWERING = "tiebreak_answering"
+    TIEBREAK_DONE = "tiebreak_done"
+
+
+TIEBREAK_PHASES = frozenset(
+    {
+        Phase.TIEBREAK_CATEGORY,
+        Phase.TIEBREAK_READING,
+        Phase.TIEBREAK_OPEN,
+        Phase.TIEBREAK_ANSWERING,
+        Phase.TIEBREAK_DONE,
+    }
+)
+TIEBREAK_LIVE = frozenset({Phase.TIEBREAK_READING, Phase.TIEBREAK_OPEN, Phase.TIEBREAK_ANSWERING})
+TIEBREAK_KEY = "tiebreaker"  # Judgment.clue_key of tiebreaker judgments
 
 
 class TimerKind(StrEnum):
@@ -168,6 +209,7 @@ class BuzzResult(StrEnum):
 RoundName = Literal["single", "double", "final"]
 Outcome = Literal["correct", "wrong", "dead", "thrown_out"]
 UndoKind = Literal["judge", "throw_out", "final_ruling"]
+TiebreakOutcome = Literal["won", "still_tied"]
 
 
 # --------------------------------------------------------------------------------------------
@@ -295,6 +337,43 @@ class FinalState:
 
 
 @dataclass
+class TiebreakState:
+    """The tiebreaker clue in play (or played). ``tied`` is fixed when it starts."""
+
+    tied: list[TeamId]
+    locked_teams: list[TeamId] = field(default_factory=list)
+    buzzed_team: TeamId | None = None
+    buzzed_player: str | None = None
+    outcome: TiebreakOutcome | None = None
+    winner: TeamId | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tied": list(self.tied),
+            "locked_teams": list(self.locked_teams),
+            "buzzed_team": self.buzzed_team,
+            "buzzed_player": self.buzzed_player,
+            "outcome": self.outcome,
+            "winner": self.winner,
+        }
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> TiebreakState:
+        outcome = d.get("outcome")
+        if outcome not in (None, "won", "still_tied"):
+            raise ValueError(f"bad tiebreak outcome {outcome!r}")
+        bt, w = d.get("buzzed_team"), d.get("winner")
+        return cls(
+            tied=[as_team(t) for t in d.get("tied", [])],
+            locked_teams=[as_team(t) for t in d.get("locked_teams", [])],
+            buzzed_team=None if bt is None else as_team(bt),
+            buzzed_player=None if d.get("buzzed_player") is None else str(d["buzzed_player"]),
+            outcome=cast("TiebreakOutcome | None", outcome),
+            winner=None if w is None else as_team(w),
+        )
+
+
+@dataclass
 class Judgment:
     """Undo record for one judgment, or (``kind == "throw_out"``) for a Throw out.
 
@@ -371,6 +450,7 @@ class LiveState:
     seq: int = 0
     settings: dict[str, int] = field(default_factory=default_settings)  # timer seconds
     categories_revealed: int = 0  # titles shown so far this round (left to right)
+    tiebreak: TiebreakState | None = None  # set from play_tiebreaker on
 
     def to_dict(self, *, include_undo: bool = True) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -388,6 +468,7 @@ class LiveState:
             "seq": self.seq,
             "settings": dict(self.settings),
             "categories_revealed": self.categories_revealed,
+            "tiebreak": self.tiebreak.to_dict() if self.tiebreak else None,
         }
         if include_undo:
             d["undo"] = [j.to_dict() for j in self.undo]
@@ -420,6 +501,7 @@ class LiveState:
             categories_revealed=min(
                 NUM_CATEGORIES, max(0, int(d.get("categories_revealed", _legacy_revealed(d))))
             ),
+            tiebreak=TiebreakState.from_dict(d["tiebreak"]) if d.get("tiebreak") else None,
         )
         fin = state.final
         missing = [t for t in TEAMS if fin is not None and t not in fin.eligible]
@@ -486,6 +568,8 @@ HOST_COMMANDS = frozenset(
         "show_final_response",
         "reveal_final_wager",
         "show_standings",
+        "play_tiebreaker",
+        "show_tiebreaker_clue",
         "adjust_score",
         "undo",
         "reset_game",
@@ -655,6 +739,10 @@ class GameEngine:
                     return self.reveal_final_wager()
                 case "show_standings":
                     return self.show_standings()
+                case "play_tiebreaker":
+                    return self.play_tiebreaker()
+                case "show_tiebreaker_clue":
+                    return self.show_tiebreaker_clue()
                 case "adjust_score":
                     return self.adjust_score(as_team(a["team"]), _as_int(a["delta"]))
                 case "undo":
@@ -737,8 +825,14 @@ class GameEngine:
 
     def cancel_clue(self) -> None:
         """Undo a mis-tapped pick: the clue goes back on the board. Only before buzzers open
-        (or, for a Daily Double, before its clock starts)."""
+        (or, for a Daily Double, before its clock starts). In the tiebreaker (category or clue up,
+        buzzers not yet opened) it goes back to the standings, not played."""
         s = self._state
+        if s.phase in (Phase.TIEBREAK_CATEGORY, Phase.TIEBREAK_READING):
+            s.tiebreak = None
+            s.phase = Phase.FINAL_STANDINGS
+            self._commit()
+            return
         self._require_phase(Phase.READING, Phase.DD_WAGER)
         assert s.current is not None
         s.played.remove(s.current.key)
@@ -766,8 +860,14 @@ class GameEngine:
     # ---- buzzing ---------------------------------------------------------------------------
 
     def open_buzzers(self) -> None:
-        """Regular clue: open buzzing (buzz window). Daily Double: start the answer clock."""
+        """Regular clue: open buzzing (buzz window). Daily Double: start the answer clock.
+        Tiebreaker: open buzzing for the tied teams."""
         s = self._state
+        if s.phase == Phase.TIEBREAK_READING:
+            s.phase = Phase.TIEBREAK_OPEN
+            self._start_timer(TimerKind.BUZZ_WINDOW)
+            self._commit()
+            return
         cur = s.current
         self._require_phase(Phase.READING)
         assert cur is not None
@@ -788,6 +888,8 @@ class GameEngine:
         s = self._state
         cur = s.current
         now = self._sched.now()
+        if s.phase in TIEBREAK_PHASES:
+            return self._tiebreak_buzz(team, device, player, now)
         if cur is None or cur.daily_double:
             return BuzzResult.IGNORED
         if s.phase == Phase.READING:
@@ -810,6 +912,33 @@ class GameEngine:
         self._commit()
         return BuzzResult.WON
 
+    def _tiebreak_buzz(
+        self, team: TeamId, device: str, player: str | None, now: float
+    ) -> BuzzResult:
+        s = self._state
+        tb = self._tiebreak()
+        if s.phase not in TIEBREAK_LIVE:
+            return BuzzResult.IGNORED
+        if team not in tb.tied:
+            return BuzzResult.TEAM_LOCKED
+        if s.phase == Phase.TIEBREAK_READING:
+            self._device_lockouts = {d: t for d, t in self._device_lockouts.items() if t > now}
+            self._device_lockouts[device] = now + EARLY_BUZZ_LOCKOUT
+            return BuzzResult.EARLY
+        if s.phase == Phase.TIEBREAK_ANSWERING:
+            return BuzzResult.TOO_LATE
+        if self._device_lockouts.get(device, 0.0) > now:
+            return BuzzResult.LOCKED_OUT
+        if team in tb.locked_teams:
+            return BuzzResult.TEAM_LOCKED
+        tb.buzzed_team = team
+        tb.buzzed_player = player
+        s.phase = Phase.TIEBREAK_ANSWERING
+        s.times_up = False
+        self._start_timer(TimerKind.LEAD_IN)
+        self._commit()
+        return BuzzResult.WON
+
     def device_locked_until(self, device: str) -> float:
         return self._device_lockouts.get(device, 0.0)
 
@@ -820,6 +949,9 @@ class GameEngine:
         s = self._state
         if s.phase == Phase.FINAL_REVEAL:
             self._judge_final(correct)
+            return
+        if s.phase == Phase.TIEBREAK_ANSWERING:
+            self._judge_tiebreak(correct)
             return
         cur = s.current
         dd_ready = (
@@ -859,8 +991,13 @@ class GameEngine:
         self._commit()
 
     def kill_clue(self) -> None:
-        """Host gives up on the clue: reveal the response, control unchanged."""
+        """Host gives up on the clue: reveal the response, control unchanged. In the tiebreaker
+        it ends the clue "still tied"."""
         s = self._state
+        if s.phase in TIEBREAK_LIVE:
+            self._finish_tiebreak("still_tied")
+            self._commit()
+            return
         if s.phase not in (Phase.DD_WAGER, Phase.READING, Phase.OPEN, Phase.ANSWERING):
             raise GameError("no live clue to kill")
         self._finish_clue("dead")
@@ -987,6 +1124,10 @@ class GameEngine:
         self._commit()
 
     def show_standings(self) -> None:
+        if self._state.phase == Phase.TIEBREAK_DONE:  # back from the tiebreaker
+            self._state.phase = Phase.FINAL_STANDINGS
+            self._commit()
+            return
         self._require_phase(Phase.FINAL_REVEAL)
         if self._final().current_team is not None:
             raise GameError("reveal, judge and show the wager of every team first")
@@ -1034,6 +1175,97 @@ class GameEngine:
         self._push_undo(record)
         self._commit()
 
+    # ---- tiebreaker ------------------------------------------------------------------------
+
+    def tied_teams(self) -> list[TeamId]:
+        """Teams sharing the top score (podium order), or [] when the top score isn't shared."""
+        scores = self._state.scores
+        top = max(scores[t] for t in TEAMS)
+        tied = [t for t in TEAMS if scores[t] == top]
+        return tied if len(tied) > 1 else []
+
+    @property
+    def can_play_tiebreaker(self) -> bool:
+        s = self._state
+        return (
+            s.phase == Phase.FINAL_STANDINGS
+            and s.tiebreak is None
+            and bool(self.tied_teams())
+            and self._game.tiebreaker.playable
+        )
+
+    def play_tiebreaker(self) -> None:
+        """From the final standings with a tie for first: put the tiebreaker category up."""
+        s = self._state
+        self._require_phase(Phase.FINAL_STANDINGS)
+        if s.tiebreak is not None:
+            raise GameError("the tiebreaker has already been played")
+        tied = self.tied_teams()
+        if not tied:
+            raise GameError("there's no tie for first place")
+        if not self._game.tiebreaker.playable:
+            raise GameError("no tiebreaker clue: add one in the Clue Editor")
+        s.tiebreak = TiebreakState(tied=tied)
+        s.phase = Phase.TIEBREAK_CATEGORY
+        s.times_up = False
+        self._commit()
+
+    def show_tiebreaker_clue(self) -> None:
+        """Put the tiebreaker clue up for reading (buzzers still locked)."""
+        self._require_phase(Phase.TIEBREAK_CATEGORY)
+        self._state.phase = Phase.TIEBREAK_READING
+        self._commit()
+
+    def _judge_tiebreak(self, correct: bool) -> None:
+        """Right: that team wins. Wrong: it's locked and the rest of the tied teams may buzz
+        (none left = still tied). Never changes a score; undoable (zero-delta record)."""
+        tb = self._tiebreak()
+        team = tb.buzzed_team
+        if team is None:
+            raise GameError("no one is answering")
+        record = self._judgment_record(team, 0, TIEBREAK_KEY)
+        record.correct = correct
+        if correct:
+            tb.winner = team
+            self._finish_tiebreak("won")
+        else:
+            self._lock_tiebreak_team(team)
+        self._push_undo(record)
+        self._commit()
+
+    def _lock_tiebreak_team(self, team: TeamId) -> None:
+        """``team`` is out of the tiebreaker: reopen for the rest, or end it still tied."""
+        s = self._state
+        tb = self._tiebreak()
+        if team not in tb.locked_teams:
+            tb.locked_teams.append(team)
+        tb.buzzed_team = None
+        tb.buzzed_player = None
+        s.times_up = False
+        if all(t in tb.locked_teams for t in tb.tied):
+            self._finish_tiebreak("still_tied")
+        else:
+            s.phase = Phase.TIEBREAK_OPEN
+            self._start_timer(TimerKind.BUZZ_WINDOW)
+
+    def _finish_tiebreak(self, outcome: TiebreakOutcome) -> None:
+        s = self._state
+        tb = self._tiebreak()
+        self._cancel_timer()
+        tb.outcome = outcome
+        if outcome == "still_tied":
+            tb.winner = None
+            tb.buzzed_team = None
+            tb.buzzed_player = None
+        s.phase = Phase.TIEBREAK_DONE
+        s.times_up = False
+
+    def _tiebreak(self) -> TiebreakState:
+        tb = self._state.tiebreak
+        if tb is None:
+            raise GameError("the tiebreaker hasn't started")
+        return tb
+
     # ---- host utilities --------------------------------------------------------------------
 
     def adjust_score(self, team: TeamId, delta: int) -> None:
@@ -1062,6 +1294,8 @@ class GameEngine:
         s = self._state
         if not s.undo:
             raise GameError("nothing to undo")
+        if not self.can_undo:
+            raise GameError("only tiebreaker judgments can be undone during the tiebreaker")
         rec = s.undo.pop()
         if rec.kind == "throw_out":
             s.undo.extend(rec.removed)
@@ -1069,7 +1303,15 @@ class GameEngine:
             prev = s.undo[-1].adjustments
             for t, d in rec.adjustments.items():
                 prev[t] = prev.get(t, 0) + d
-        if self._current_clue_key() == rec.clue_key:
+        # The tiebreaker runs inside Final: match its records by key while it exists, and let a
+        # Final record (whose snapshot predates the tiebreaker) restore the reveal exactly.
+        if rec.clue_key == TIEBREAK_KEY and s.tiebreak is not None:
+            self._restore_before(rec)
+            if rec.correct and rec.team is not None:
+                self._lock_tiebreak_team(rec.team)
+            else:
+                self._restart_answer_clock()
+        elif self._current_clue_key() == rec.clue_key:
             self._restore_before(rec)
             cur = self._state.current
             on_regular_clue = (
@@ -1078,11 +1320,8 @@ class GameEngine:
             if rec.kind == "judge" and cur is not None and on_regular_clue:
                 if rec.correct:
                     self._reopen_after_undone_correct(cur, rec)
-                elif self._state.phase == Phase.ANSWERING and (
-                    self._state.timer is None or self._state.timer.kind == TimerKind.ANSWER
-                ):
-                    self._state.times_up = False
-                    self._start_timer(TimerKind.ANSWER)
+                else:
+                    self._restart_answer_clock()
         elif rec.kind == "throw_out":
             for j in rec.removed:
                 if j.team is not None:
@@ -1097,6 +1336,24 @@ class GameEngine:
                 s.control = rec.prev_control
             self._refresh_final_eligibility()
         self._commit()
+
+    @property
+    def can_undo(self) -> bool:
+        """Something to undo. While a tiebreaker phase is up, only its own judgments count."""
+        s = self._state
+        if not s.undo:
+            return False
+        return s.phase not in TIEBREAK_PHASES or s.undo[-1].clue_key == TIEBREAK_KEY
+
+    def _restart_answer_clock(self) -> None:
+        """After undoing a Wrong: the team answering again gets a fresh answer clock (a lead-in
+        still running was re-armed by the restore)."""
+        s = self._state
+        if s.phase in (Phase.ANSWERING, Phase.TIEBREAK_ANSWERING) and (
+            s.timer is None or s.timer.kind == TimerKind.ANSWER
+        ):
+            s.times_up = False
+            self._start_timer(TimerKind.ANSWER)
 
     def _restore_before(self, rec: Judgment) -> None:
         """Put back ``rec.before`` (keeping the undo stack, seq and settings), re-apply the manual
@@ -1304,11 +1561,14 @@ class GameEngine:
         kind = s.timer.kind
         self._timer_handle = None
         s.timer = None
+        answering = s.phase in (Phase.ANSWERING, Phase.TIEBREAK_ANSWERING)
         if kind == TimerKind.BUZZ_WINDOW and s.phase == Phase.OPEN:
             self._finish_clue("dead")
-        elif kind == TimerKind.LEAD_IN and s.phase == Phase.ANSWERING:
+        elif kind == TimerKind.BUZZ_WINDOW and s.phase == Phase.TIEBREAK_OPEN:
+            self._finish_tiebreak("still_tied")
+        elif kind == TimerKind.LEAD_IN and answering:
             self._start_timer(TimerKind.ANSWER)
-        elif kind == TimerKind.ANSWER and s.phase == Phase.ANSWERING:
+        elif kind == TimerKind.ANSWER and answering:
             s.times_up = True
         elif kind == TimerKind.FINAL and s.phase == Phase.FINAL_ANSWERING:
             self._enter_final_reveal()

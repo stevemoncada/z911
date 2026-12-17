@@ -126,12 +126,18 @@
 
   const VIEWS = ["v-grid", "v-clue", "v-dd", "v-splash", "v-final-intro", "v-final-clue", "v-final-reveal", "v-standings"];
   const CLUE_PHASES = ["reading", "open", "answering", "revealed"];
+  // Tiebreaker: category (intro screen), then the clue screen through to the outcome.
+  const TB_CLUE_PHASES = ["tiebreak_reading", "tiebreak_open", "tiebreak_answering", "tiebreak_done"];
+  const isTb = (s) => s.phase.startsWith("tiebreak_") && !!s.tiebreak;
+  const tiedNames = (s) => s.tiebreak.tied.map((id) => nameOf(s, id)).join(" vs ");
 
   function viewFor(s) {
     if (splashText && performance.now() < splashUntil) return "v-splash";
     if (s.phase === "dd_wager") return "v-dd";
     if (CLUE_PHASES.includes(s.phase) && s.current) return "v-clue";
     if (s.phase === "final_wagers" || s.phase === "final_locked") return "v-final-intro";
+    if (s.phase === "tiebreak_category" && s.tiebreak) return "v-final-intro";
+    if (TB_CLUE_PHASES.includes(s.phase) && s.tiebreak) return "v-clue";
     if (s.phase === "final_answering") return "v-final-clue";
     if (s.phase === "final_reveal") return "v-final-reveal";
     if (s.phase === "final_standings") return "v-standings";
@@ -144,13 +150,13 @@
     const view = viewFor(s);
     for (const v of VIEWS) show($(v), v === view);
 
-    const lightsOn = s.phase === "open";
+    const lightsOn = s.phase === "open" || s.phase === "tiebreak_open";
     $("light-l").classList.toggle("on", lightsOn);
     $("light-r").classList.toggle("on", lightsOn);
 
     renderPodiums(s);
     if (view === "v-grid") renderGrid(s);
-    else if (view === "v-clue") renderClue(s);
+    else if (view === "v-clue") (isTb(s) ? renderTbClue(s) : renderClue(s));
     else if (view === "v-dd") renderDD(s);
     else if (view === "v-splash") $("splash-text").textContent = splashText;
     else if (view === "v-final-intro") renderFinalIntro(s);
@@ -228,6 +234,32 @@
     }
   }
 
+  // The tiebreaker on the clue screen: "<Team> wins!" or "Still tied" with the response at the end.
+  function renderTbClue(s) {
+    const tb = s.tiebreak;
+    $("clue-cat").textContent = tb.category;
+    $("clue-val").textContent = `Tiebreaker · ${tiedNames(s)}`;
+    $("clue-text").textContent = tb.clue || "";
+    const done = s.phase === "tiebreak_done";
+    $("v-clue").classList.toggle("revealed", done);
+    fit($("clue-box"), $("clue-text"), done ? 4.4 : 6.2, 1.6);
+    show($("clue-open"), s.phase === "tiebreak_open");
+    show($("clue-clock"), s.phase === "tiebreak_answering");
+    show($("clue-reveal"), done);
+    if (done) {
+      $("reveal-text").textContent = tb.response || "";
+      fit($("reveal-box"), $("reveal-text"), 6, 2.2);
+      const out = $("reveal-outcome");
+      out.className = "outcome tb";
+      if (tb.outcome === "won" && tb.winner) {
+        out.textContent = `${nameOf(s, tb.winner)} wins!`;
+        out.classList.add("good");
+      } else {
+        out.textContent = "Still tied";
+      }
+    }
+  }
+
   function renderDD(s) {
     const cur = s.current;
     const who = s.control ? nameOf(s, s.control) : "";
@@ -237,7 +269,15 @@
   }
 
   function renderFinalIntro(s) {
+    if (s.phase === "tiebreak_category") {
+      $("fi-kicker").textContent = "Tiebreaker";
+      $("fi-cat").textContent = s.tiebreak.category;
+      fit($("fi-box"), $("fi-cat"), 8, 2.5);
+      $("fi-sub").textContent = `${tiedNames(s)} · first correct response wins`;
+      return;
+    }
     const fin = s.final || {};
+    $("fi-kicker").textContent = "Final Jeopardy";
     $("fi-cat").textContent = fin.category || "";
     fit($("fi-box"), $("fi-cat"), 8, 2.5);
     $("fi-sub").textContent = s.phase === "final_locked" ? "Wagers are locked" : "Teams, make your wagers";
@@ -305,13 +345,17 @@
   }
 
   function renderStandings(s) {
-    const ranked = [...s.teams].sort((a, b) => b.score - a.score);
+    const tb = s.tiebreak;
+    const tbWinner = tb && tb.outcome === "won" ? tb.winner : null;
+    // The tiebreaker winner goes first among the tied teams and is the only one marked.
+    const ranked = [...s.teams].sort((a, b) => b.score - a.score || (b.id === tbWinner) - (a.id === tbWinner));
     const top = ranked.length ? ranked[0].score : 0;
     const ol = $("st-rows");
     ol.textContent = "";
     for (const t of ranked) {
       const li = document.createElement("li");
-      li.className = "st-row" + (t.score === top ? " winner" : "");
+      const winner = tbWinner ? t.id === tbWinner : t.score === top;
+      li.className = "st-row" + (winner ? " winner" : "");
       li.innerHTML = '<span class="st-name"></span><span class="st-score"></span>';
       li.querySelector(".st-name").textContent = t.name;
       li.querySelector(".st-score").textContent = money(t.score);
@@ -319,11 +363,24 @@
     }
     const resp = s.final && s.final.response;
     $("st-resp").textContent = resp ? `Final Jeopardy response: ${resp}` : "";
+    let tbText = "";
+    if (tbWinner) tbText = `${nameOf(s, tbWinner)} wins the tiebreaker!`;
+    else if (tb && tb.outcome === "still_tied") tbText = "Tiebreaker: still tied";
+    $("st-tb").textContent = tbText;
+    show($("st-tb"), !!tbText);
   }
 
   function podiumTag(s, id) {
     const cur = s.current;
     const fin = s.final;
+    if (isTb(s)) {
+      const tb = s.tiebreak;
+      if (!tb.tied.includes(id)) return "";
+      if (tb.winner === id) return "Winner!";
+      if (tb.locked_teams.includes(id)) return "Locked out";
+      if (tb.buzzed_team === id && s.phase === "tiebreak_answering") return tb.buzzed_player || "Buzzed in";
+      return "Tiebreaker";
+    }
     if (s.round === "final" && fin) {
       const t = fin.teams[id] || {};
       if (t.correct === true) return "Right";
@@ -345,6 +402,10 @@
   function podiumLit(s, id) {
     const cur = s.current;
     if (s.phase === "final_reveal") return s.final && s.final.current_team === id;
+    if (isTb(s)) {
+      const tb = s.tiebreak;
+      return (s.phase === "tiebreak_answering" && tb.buzzed_team === id) || tb.winner === id;
+    }
     if (!cur) return false;
     if (cur.daily_double) return ["dd_wager", "reading", "answering"].includes(s.phase) && s.control === id;
     return s.phase === "answering" && cur.buzzed_team === id;
@@ -374,7 +435,10 @@
       show(p.tag, !!tag);
       p.root.classList.toggle("lit", podiumLit(s, id));
       p.root.classList.toggle("control", podiumControl(s, id));
-      const locked = !!(s.current && s.current.locked_teams.includes(id) && CLUE_PHASES.includes(s.phase));
+      const tb = isTb(s) ? s.tiebreak : null;
+      const locked = tb
+        ? s.phase !== "tiebreak_done" && (!tb.tied.includes(id) || tb.locked_teams.includes(id))
+        : !!(s.current && s.current.locked_teams.includes(id) && CLUE_PHASES.includes(s.phase));
       p.root.classList.toggle("dim", locked);
     }
   }
@@ -402,6 +466,14 @@
       if (s.times_up) setClock(clueClock, name, "answer", 0, 0, true);
       else if (t && t.kind === "lead_in") setClock(clueClock, name, "lead_in", left, t.duration, false);
       else if (t && t.kind === "answer") setClock(clueClock, name, "answer", left, t.duration, false);
+      else setClock(clueClock, name, "answer", 0, 0, false);
+    }
+    if (s.phase === "tiebreak_answering" && s.tiebreak) {
+      const tb = s.tiebreak;
+      const team = tb.buzzed_team ? nameOf(s, tb.buzzed_team) : "";
+      const name = tb.buzzed_player ? `${tb.buzzed_player} · ${team}` : team;
+      if (s.times_up) setClock(clueClock, name, "answer", 0, 0, true);
+      else if (t && (t.kind === "lead_in" || t.kind === "answer")) setClock(clueClock, name, t.kind, left, t.duration, false);
       else setClock(clueClock, name, "answer", 0, 0, false);
     }
     if (s.phase === "final_answering") {
@@ -434,7 +506,18 @@
       if (s.round === "double") splash("Double Jeopardy!", 3000, "double");
       else if (s.round === "final") splash("Final Jeopardy!", 3000, "final");
     }
+    if (s.phase === "tiebreak_category" && p.phase !== "tiebreak_category") splash("Tiebreaker!", 2500, "tiebreaker");
     if (!started) return;
+    if (s.tiebreak && s.phase.startsWith("tiebreak_")) {
+      const pt = p.tiebreak;
+      const st = s.tiebreak;
+      if (s.phase === "tiebreak_answering" && st.buzzed_team && (p.phase !== "tiebreak_answering" || !pt || pt.buzzed_team !== st.buzzed_team))
+        S.buzz();
+      if (pt && st.locked_teams.length > pt.locked_teams.length) S.wrong();
+      const windowUp = p.phase === "tiebreak_open" && s.phase === "tiebreak_done" && st.outcome === "still_tied" && pt && st.locked_teams.length === pt.locked_teams.length;
+      if ((s.times_up && !p.times_up) || windowUp) S.timesUp();
+      return;
+    }
     const pc = p.current;
     const sc = s.current;
     if (s.phase === "dd_wager" && p.phase !== "dd_wager") S.dailyDouble();

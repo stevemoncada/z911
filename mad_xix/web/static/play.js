@@ -35,7 +35,16 @@
   const SEND_DEBOUNCE_MS = 250;
   const TYPING_MS = 1500; // a phone typed within this long is "typing": keep its local text
   const FLUSH_AT_S = 1.0; // send unsent Final text when this much of the clock is left
-  const LOCKED_PHASES = ["final_wagers", "final_locked", "final_answering"]; // no team switching
+  // No team switching (Final's shared boxes; the live tiebreaker, so nobody hops onto a tied team).
+  const LOCKED_PHASES = [
+    "final_wagers",
+    "final_locked",
+    "final_answering",
+    "tiebreak_category",
+    "tiebreak_reading",
+    "tiebreak_open",
+    "tiebreak_answering",
+  ];
 
   // One shared Final box (wager or response): what this phone last sent, when it was last typed
   // in, and the debounce timer.
@@ -314,11 +323,71 @@
           break;
 
         case "final_standings": {
-          const top = [...s.teams].sort((a, b) => b.score - a.score)[0];
-          headline = top && top.id === t ? "You won!" : "Final standings";
+          const sorted = [...s.teams].sort((a, b) => b.score - a.score);
+          const tied = sorted.filter((x) => x.score === sorted[0].score).map((x) => x.id);
+          const tbWin = s.tiebreak && s.tiebreak.outcome === "won" ? s.tiebreak.winner : null;
+          if (tbWin) headline = tbWin === t ? "You won!" : "Final standings";
+          else if (tied.length > 1) headline = tied.includes(t) ? "Tied for first!" : "Final standings";
+          else headline = tied[0] === t ? "You won!" : "Final standings";
           subline = fin && fin.response ? `Correct response: ${fin.response}` : "";
+          if (tbWin) subline = `${nameOf(tbWin)} won the tiebreaker`;
           buzzer("hidden", "");
           standings = true;
+          break;
+        }
+
+        case "tiebreak_category":
+        case "tiebreak_reading":
+        case "tiebreak_open":
+        case "tiebreak_answering":
+        case "tiebreak_done": {
+          const tb = s.tiebreak;
+          if (!tb) break;
+          const only = `Tiebreaker: ${tb.tied.map(nameOf).join(" & ")} only`;
+          const mine = tb.tied.includes(t);
+          headline = s.phase === "tiebreak_category" ? "Tiebreaker!" : tb.category;
+          if (s.phase === "tiebreak_done") {
+            if (tb.outcome === "won") headline = tb.winner === t ? "You won the tiebreaker!" : `${nameOf(tb.winner)} wins!`;
+            else headline = "Still tied";
+            subline = tb.response ? `Correct response: ${tb.response}` : "";
+            buzzer("hidden", "");
+            standings = true;
+            break;
+          }
+          if (!mine) {
+            subline = only;
+            buzzer("out", "WATCH");
+            if (s.phase === "tiebreak_answering" && tb.buzzed_team)
+              subline = `${only} · ${tb.buzzed_player ? `${tb.buzzed_player} (${nameOf(tb.buzzed_team)})` : nameOf(tb.buzzed_team)} buzzed in`;
+            break;
+          }
+          if (s.phase === "tiebreak_category") {
+            subline = `Category: ${tb.category} — first correct response wins. Get ready!`;
+            buzzer("locked", "LOCKED");
+          } else if (s.phase === "tiebreak_reading") {
+            subline = "Buzzers locked — wait for the host";
+            buzzer(penalty ? "penalty" : "locked", penalty ? "TOO EARLY" : "LOCKED");
+          } else if (s.phase === "tiebreak_open") {
+            timer = left;
+            if (tb.locked_teams.includes(t)) {
+              subline = "Your team already answered this one";
+              buzzer("out", "LOCKED OUT");
+            } else {
+              subline = tb.locked_teams.length ? "Buzzers re-opened!" : "Buzzers open — first correct response wins!";
+              buzzer(penalty ? "penalty" : "open", penalty ? "WAIT" : "BUZZ!");
+            }
+          } else if (tb.buzzed_team === t) {
+            const leadIn = s.timer && s.timer.kind === "lead_in";
+            subline = s.times_up ? "Time's up!" : leadIn ? "You're in — get ready to answer" : "Answer now!";
+            if (!leadIn) timer = left;
+            buzzer("won", "YOU'RE IN!");
+            celebrateKey(`tb:${tb.locked_teams.length}`);
+          } else {
+            subline = tb.buzzed_player
+              ? `${tb.buzzed_player} (${nameOf(tb.buzzed_team)}) buzzed in`
+              : `${nameOf(tb.buzzed_team)} buzzed in`;
+            buzzer("out", nameOf(tb.buzzed_team).toUpperCase());
+          }
           break;
         }
 
@@ -347,7 +416,10 @@
   }
 
   function celebrate(cur) {
-    const key = winKey(cur);
+    celebrateKey(winKey(cur));
+  }
+
+  function celebrateKey(key) {
     if (vibedFor === key) return;
     vibedFor = key;
     vibrate([120, 60, 240]);
@@ -381,6 +453,7 @@
         switch (m.result) {
           case "won":
             if (cur) celebrate(cur);
+            else if (last && last.tiebreak) celebrateKey(`tb:${last.tiebreak.locked_teams.length}`);
             break;
           case "early":
           case "locked_out": {
@@ -395,17 +468,24 @@
             setNote("Too early! Wait for the host to open buzzers.", 1500);
             break;
           }
-          case "team_locked":
-            setNote("Your team is locked out of this clue.", 1500);
+          case "team_locked": {
+            const tb = last && last.tiebreak;
+            if (tb && last.phase.startsWith("tiebreak_") && !tb.tied.includes(team()))
+              setNote(`Tiebreaker: ${tb.tied.map(nameOf).join(" & ")} only`, 1500);
+            else setNote("Your team is locked out of this clue.", 1500);
             break;
-          case "too_late":
+          }
+          case "too_late": {
+            const tb = last && last.phase.startsWith("tiebreak_") ? last.tiebreak : null;
+            const by = tb || cur;
             setNote(
-              cur && cur.buzzed_team
-                ? `Too late — ${cur.buzzed_player ? `${cur.buzzed_player} (${nameOf(cur.buzzed_team)})` : nameOf(cur.buzzed_team)} got it.`
+              by && by.buzzed_team
+                ? `Too late — ${by.buzzed_player ? `${by.buzzed_player} (${nameOf(by.buzzed_team)})` : nameOf(by.buzzed_team)} got it.`
                 : "Too late!",
               1500,
             );
             break;
+          }
           default:
             break;
         }
