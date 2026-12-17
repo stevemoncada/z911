@@ -8,6 +8,7 @@ __pycache__/
 
 # CDK
 infra/cdk.out/
+infra/build/
 cdk.context.json.bak
 
 # Build output / tools

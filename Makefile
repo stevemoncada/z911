@@ -26,7 +26,8 @@ MAD_XIX_DB       ?= mad_xix.db
 GAME_ENV := MAD_XIX_PORT=$(MAD_XIX_PORT) MAD_XIX_DB=$(MAD_XIX_DB)
 
 .PHONY: help install lint format typecheck test check css css-watch game-css game-css-watch \
-	serve dev seed-demo synth diff-site deploy-site site-url
+	serve dev seed-demo synth diff-site deploy-site site-url \
+	game-secrets deploy-game diff-game export-game destroy-game seed-demo-game game-run game-url
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -78,18 +79,54 @@ dev: game-css ## Like serve, with auto-reload on Python changes
 seed-demo: ## Write a fully-populated "Demo" game into $(MAD_XIX_DB) and make it active (restart the server after)
 	MAD_XIX_DB=$(MAD_XIX_DB) uv run python -m mad_xix.demo
 
-synth: css ## Synthesize the CDK app
+synth: css game-css ## Synthesize the CDK app
 	cd infra && $(CDK) synth --profile $(AWS_PROFILE) -c game_origin=$(GAME_ORIGIN) >/dev/null
 
-diff-site: css ## Show pending changes to Z911SiteStack
+diff-site: css game-css ## Show pending changes to Z911SiteStack
 	cd infra && $(CDK) diff Z911SiteStack --profile $(AWS_PROFILE) -c game_origin=$(GAME_ORIGIN)
 
-deploy-site: css ## Build CSS, deploy Z911SiteStack (uploads site + invalidates CloudFront)
+deploy-site: css game-css ## Build CSS, deploy Z911SiteStack (uploads site + invalidates CloudFront)
 	@echo "game_origin=$(if $(GAME_ORIGIN),$(GAME_ORIGIN),<none>)"
 	cd infra && $(CDK) deploy Z911SiteStack --profile $(AWS_PROFILE) \
 		-c game_origin=$(GAME_ORIGIN) --require-approval never
 
 site-url: ## Print the CloudFront distribution id/domain
 	@aws cloudformation describe-stacks --stack-name Z911SiteStack \
+		--profile $(AWS_PROFILE) --region $(AWS_REGION) \
+		--query "Stacks[0].Outputs[].[OutputKey,OutputValue]" --output text
+
+# ---- Z911GameStack (EC2 game server; see CLAUDE.md "Z911GameStack") -------------------------
+GAME_REMOTE := cd infra && uv run python -m z911_infra.game_remote
+
+game-secrets: ## Copy Clerk/OAuth/allowlist secrets from ./.env to SSM /z911/game/* (prod session secret generated once)
+	$(GAME_REMOTE) secrets ../.env
+
+diff-game: game-css ## Show pending changes to Z911GameStack
+	cd infra && $(CDK) diff Z911GameStack --profile $(AWS_PROFILE)
+
+deploy-game: game-css ## Deploy/redeploy the game: cdk deploy Z911GameStack, push code + restart via SSM, then deploy-site
+	cd infra && $(CDK) deploy Z911GameStack --profile $(AWS_PROFILE) --require-approval never
+	$(GAME_REMOTE) deploy
+	@$(MAKE) --no-print-directory deploy-site
+
+export-game: ## Save every game (clues + live state/scores) from the instance into exports/
+	$(GAME_REMOTE) export ../exports
+
+destroy-game: game-css ## export-game, detach the game from CloudFront (deploy-site, no origin), then cdk destroy Z911GameStack. SKIP_EXPORT=1 to skip the export
+	$(if $(SKIP_EXPORT),,@$(MAKE) --no-print-directory export-game)
+	@# Detach first: once the Elastic IP is released, CloudFront must no longer send cookies/tokens to it.
+	@# (cdk deploy waits for the distribution to finish deploying.)
+	@$(MAKE) --no-print-directory deploy-site GAME_ORIGIN=
+	cd infra && $(CDK) destroy Z911GameStack --profile $(AWS_PROFILE) --force
+
+seed-demo-game: ## Reset the instance's DB to a fresh "Demo" game (make seed-demo on prod; restarts the service)
+	$(GAME_REMOTE) run "systemctl stop madxix && cd /opt/z911/current && sudo -u madxix MAD_XIX_DB=/var/lib/madxix/mad_xix.db .venv/bin/python -m mad_xix.demo; systemctl start madxix"
+
+game-run: ## Run a shell command as root on the game instance via SSM: make game-run CMD='journalctl -u madxix -n 50'
+	$(GAME_REMOTE) run "$$GAME_CMD"
+game-run: export GAME_CMD = $(value CMD)
+
+game-url: ## Print Z911GameStack outputs (origin DNS, instance id, Elastic IP)
+	@aws cloudformation describe-stacks --stack-name Z911GameStack \
 		--profile $(AWS_PROFILE) --region $(AWS_REGION) \
 		--query "Stacks[0].Outputs[].[OutputKey,OutputValue]" --output text

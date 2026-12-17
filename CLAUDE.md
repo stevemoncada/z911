@@ -8,7 +8,7 @@ Spec: `docs/superpowers/specs/2026-12-16-z911empire-and-mad-xix-jeopardy-design.
 
 - `site/public/` — static landing page (uploaded to S3 as-is). `styles.css` is built, gitignored.
 - `site/src/styles.css` — Tailwind v4 input (theme tokens + hand CSS). Built with the standalone CLI (`bin/`, gitignored, auto-downloaded).
-- `infra/` — CDK app (Python). `app.py` entry, `z911_infra/site_stack.py` = `Z911SiteStack`. The game-infra ticket adds `Z911GameStack` here.
+- `infra/` — CDK app (Python). `app.py` entry, `z911_infra/site_stack.py` = `Z911SiteStack`, `z911_infra/game_stack.py` = `Z911GameStack`, `z911_infra/game_remote.py` = SSM ops helper (deploy/export/run/secrets), `game/` = instance-side scripts + systemd unit.
 - `mad_xix/` — the game package: engine, `server.py` (Starlette app), `hub.py` (WebSocket protocol), `auth.py` (Clerk: host sign-in + MCP bearer tokens), `editor.py` (MCP clue-editor tools), `web/` (page shells in `pages/`, `static/` served at `/mad-xix/static`, Tailwind input `src/game.css` → built `static/game.css`, gitignored). Tests in `tests/` (pytest; `tests/authkit.py` is a fake Clerk).
 - Python 3.12, managed with `uv` from the root `pyproject.toml` (dependency groups: `dev`, `infra`). Game runtime deps go in `[project].dependencies`.
 
@@ -29,6 +29,14 @@ make seed-demo     # write a full "Demo" game (both rounds + Final, incl. a long
 make diff-site     # cdk diff Z911SiteStack
 make deploy-site   # build CSS + cdk deploy Z911SiteStack (uploads site/public, invalidates CloudFront)
 make site-url      # print stack outputs (distribution id/domain, bucket)
+make game-secrets  # .env -> SSM /z911/game/* SecureStrings (prod session secret generated once)
+make deploy-game   # THE redeploy command: cdk deploy Z911GameStack + push code & restart via SSM + deploy-site
+make diff-game     # cdk diff Z911GameStack
+make export-game   # save every game (clues + live state/scores) from the instance to exports/<ts>.json
+make destroy-game  # export-game, deploy-site with no game origin, then cdk destroy Z911GameStack (SKIP_EXPORT=1 to skip export)
+make seed-demo-game # reset the prod DB to a fresh "Demo" game
+make game-run CMD='journalctl -u madxix -n 50'   # root shell command on the instance via SSM
+make game-url      # GameOriginDomain / InstanceId / ElasticIp
 ```
 
 AWS: `--profile cdk`, account 493931070652, us-east-1 (bootstrapped). CDK CLI runs via `npx aws-cdk@2` (no global install).
@@ -47,10 +55,18 @@ The CloudFront distribution lives only in `Z911SiteStack`. CloudFormation can't 
 1. `Z911GameStack` must emit a `CfnOutput` with the exact key **`GameOriginDomain`** = the EC2 instance's public DNS name (Elastic IP), serving HTTP on port 80.
 2. `make deploy-site` looks up that output (`aws cloudformation describe-stacks --stack-name Z911GameStack`) and passes it as `-c game_origin=<host>`. When set, `SiteStack._add_game_behaviors` adds an HTTP-only origin plus behaviors for `/mad-xix*`, `/ws*`, `/mcp*`, `/.well-known/oauth-*` (all methods, `CachingDisabled`, `AllViewer` origin request policy — WebSocket upgrades pass through).
 3. Bring-up: `cdk deploy Z911GameStack` → `make deploy-site`.
-4. Teardown: `cdk destroy Z911GameStack` → `make deploy-site` (no output found ⇒ game behaviors removed). The landing page is unaffected throughout; between the two steps game paths just 502.
+4. Teardown (`make destroy-game`): `make deploy-site GAME_ORIGIN=` first (detach), then `cdk destroy Z911GameStack`. Don't destroy first: CloudFront would keep sending session cookies / MCP tokens to the released IP until the site redeploys.
 5. Override manually with `make deploy-site GAME_ORIGIN=<host>` (or `GAME_ORIGIN=` to force none).
 
 Keep the game stack's deploy targets (`deploy-game`, `destroy-game`) chaining `deploy-site` so the two never drift.
+
+## Z911GameStack (`infra/z911_infra/game_stack.py`, destroyable)
+
+- EC2 t4g.micro, AL2023 arm64 (AMI pinned in `infra/cdk.context.json` — keep it committed, or a new AMI would replace the instance and its DB), 8 GiB gp3 root, IMDSv2, Elastic IP. The account has **no default VPC**, so the stack owns a tiny VPC (`10.91.0.0/24`, one public subnet in us-east-1a, IGW, no NAT). SG: inbound :80 only from the CloudFront origin-facing prefix list `pl-3b927c52`. No SSH: SSM only (`AmazonSSMManagedInstanceCore`). `GameOriginDomain` = `ec2-<eip-dashed>.compute-1.amazonaws.com`.
+- **Code:** `stage_bundle()` copies `mad_xix/` (needs built `game.css`), `pyproject.toml`, `uv.lock`, `.python-version` and `infra/game/` (as `deploy/`) into `infra/build/game-bundle` (gitignored) → CDK asset; its S3 URL is the stack-managed SSM param `/z911/deploy/game-code-url`. `infra/game/bootstrap.sh` (dnf python3.12, uv 0.11.29 → fetch + unzip into `/opt/z911/releases/<ts>` → `deploy/install.sh`) is both the user data and what `make deploy-game` re-runs via SSM Run Command — so code deploys never touch the instance. Editing `bootstrap.sh` changes user data ⇒ stop/start on the next deploy (disk, DB, EIP survive). `install.sh`: `uv sync --frozen --no-default-groups`, installs the unit + `start-madxix`, flips `/opt/z911/current`, restarts, waits for `/mad-xix/healthz`; on failure rolls `current` back to the previous release and exits 1; prunes to 3 releases only after success.
+- **Service:** systemd `madxix` (enabled; `Restart=always`, `StartLimitIntervalSec=0`), user `madxix`, binds :80 via `CAP_NET_BIND_SERVICE`. Non-secret env in the unit (`MAD_XIX_DB=/var/lib/madxix/mad_xix.db`, bind `0.0.0.0`, port 80, `MAD_XIX_PUBLIC_URL=https://z911empire.com`). `start-madxix` loads `/z911/game/*` SecureStrings (instance role, decrypted in memory, never on disk) as env, then execs `python -m mad_xix`. Logs: `make game-run CMD='journalctl -u madxix -n 100 --no-pager'`.
+- **Secrets** (`make game-secrets`, `infra/z911_infra/game_remote.py`): copies `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `MAD_XIX_OAUTH_CLIENT_ID`, `MAD_XIX_OAUTH_CLIENT_SECRET`, `MAD_XIX_HOST_USERS` from `./.env`; `MAD_XIX_SESSION_SECRET` is prod-only random, generated once (`--rotate-session` to replace). Values never printed. Then restart: `make game-run CMD='systemctl restart madxix'`. These params live outside CloudFormation, so they survive `destroy-game` (delete by hand if wanted).
+- **Export / teardown:** `make export-game` runs `python -m mad_xix.export` on the box (all games: content, live state, named scores) and writes `exports/mad-xix-<ts>.json` (commit it). `make destroy-game` = export → `deploy-site GAME_ORIGIN=` (game behaviors removed first, so CloudFront never forwards cookies/tokens to a released, possibly reassigned Elastic IP) → `cdk destroy Z911GameStack`. Landing page stays throughout. Re-create later with `make deploy-game` (fresh, empty DB; re-seed/import via MCP).
 
 ## Game engine (`mad_xix/`)
 

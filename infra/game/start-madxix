@@ -1,0 +1,9 @@
+#!/bin/bash
+# systemd ExecStart for madxix: load secrets from SSM /z911/game/* (SecureString, decrypted by
+# the instance role) into the environment, then exec the server. Nothing is written to disk.
+set -euo pipefail
+while IFS=$'\t' read -r name value; do
+  export "${name##*/}=$value"
+done < <(aws ssm get-parameters-by-path --path /z911/game/ --with-decryption \
+  --query 'Parameters[].[Name,Value]' --output text)
+exec /opt/z911/current/.venv/bin/python -m mad_xix

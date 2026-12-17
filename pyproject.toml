@@ -43,7 +43,7 @@ python_version = "3.12"
 strict = true
 files = ["infra", "mad_xix", "tests"]
 mypy_path = "infra"
-exclude = ["infra/cdk\\.out/"]
+exclude = ["infra/cdk\\.out/", "infra/build/"]
 
 [[tool.mypy.overrides]]
 # Tests assert on state after calls that mutate it; mypy's literal narrowing can't see that.
