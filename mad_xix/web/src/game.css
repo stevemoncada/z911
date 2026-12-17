@@ -12,6 +12,7 @@
   --color-jeopardy-deep: #01018a;
   --color-jeopardy-gold: #ffcc00;
   --color-jeopardy-ink: #05051f;
+  --color-control: #7fe3ff; /* TV podium outline for the team in control (picks next) */
   --font-display: "Archivo Black", "Arial Black", Impact, system-ui, sans-serif;
   --font-clue: "Korinna", "ITC Korinna", Georgia, serif;
 }
@@ -699,6 +700,27 @@
 }
 .podium.lit .podium-tag {
   background: var(--color-jeopardy-gold);
+}
+/* Control (the team that picks next): a steady, cool soft outline, so it never reads as the
+   bright gold "answering" fill. When the same team is also answering, the cyan ring sits just
+   outside the gold one. */
+.podium.control {
+  box-shadow:
+    inset 0 0 0 calc(var(--u) * 0.2) rgb(255 255 255 / 0.12),
+    0 0 0 calc(var(--u) * 0.25) var(--color-control),
+    0 0 calc(var(--u) * 2) color-mix(in srgb, var(--color-control) 45%, transparent);
+}
+.podium.control .podium-light {
+  background: color-mix(in srgb, var(--color-control) 70%, transparent);
+}
+.podium.lit.control {
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.35) var(--color-jeopardy-gold),
+    0 0 0 calc(var(--u) * 0.7) var(--color-control),
+    0 0 calc(var(--u) * 4) var(--color-jeopardy-gold);
+}
+.podium.lit.control .podium-light {
+  background: #fff;
 }
 .podium.dim {
   opacity: 0.4;

@@ -331,6 +331,11 @@
     return s.phase === "answering" && cur.buzzed_team === id;
   }
 
+  // Control glow: the team that picks next, all through Single and Double (never in Final).
+  function podiumControl(s, id) {
+    return (s.round === "single" || s.round === "double") && s.control === id;
+  }
+
   function renderPodiums(s) {
     for (const id of TEAMS) {
       const p = podiums[id];
@@ -349,6 +354,7 @@
       p.tag.textContent = tag;
       show(p.tag, !!tag);
       p.root.classList.toggle("lit", podiumLit(s, id));
+      p.root.classList.toggle("control", podiumControl(s, id));
       const locked = !!(s.current && s.current.locked_teams.includes(id) && CLUE_PHASES.includes(s.phase));
       const out = !!(s.round === "final" && s.final && !(s.final.eligible || []).includes(id));
       p.root.classList.toggle("dim", locked || out);
@@ -422,6 +428,17 @@
       (p.phase !== "answering" || !pc || pc.buzzed_team !== sc.buzzed_team)
     ) {
       S.buzz();
+    }
+    // Wrong: a regular clue's locked_teams grew (same clue), or a Daily Double became "wrong".
+    // When the last team's wrong also ends the clue, this is still the only sound.
+    const sameClue = pc && sc && pc.round === sc.round && pc.cat === sc.cat && pc.row === sc.row;
+    if (
+      sameClue &&
+      (sc.daily_double
+        ? sc.outcome === "wrong" && pc.outcome !== "wrong"
+        : sc.locked_teams.length > pc.locked_teams.length)
+    ) {
+      S.wrong();
     }
     const answerUp = s.times_up && !p.times_up;
     const buzzWindowUp = p.phase === "open" && s.phase === "revealed" && sc && sc.outcome === "dead";

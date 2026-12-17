@@ -3,7 +3,7 @@
 // file (provenance: mad_xix/web/SOUNDS.md).
 //
 //   MadXixSound.unlock()        // call from the tap handler (iOS only allows audio after a tap)
-//   MadXixSound.buzz() / .timesUp() / .dailyDouble()
+//   MadXixSound.buzz() / .timesUp() / .dailyDouble() / .wrong()
 //   MadXixSound.think(true|false)  // original "thinking" loop for the Final Jeopardy clock
 //   MadXixSound.resume()        // after the page comes back to the foreground
 (function () {
@@ -100,6 +100,14 @@
     tone({ type: "sine", freq: 131, at: 0.48, dur: 0.6, vol: 0.25 });
   }
 
+  // Wrong: a short, low, slightly detuned buzz (two square waves a few Hz apart) that sags.
+  function wrong() {
+    if (!ready()) return;
+    tone({ type: "square", freq: 147, to: 123, dur: 0.42, vol: 0.13, attack: 0.01 });
+    tone({ type: "square", freq: 151, to: 126, dur: 0.42, vol: 0.1, attack: 0.01 });
+    tone({ type: "sine", freq: 73, dur: 0.45, vol: 0.22, attack: 0.01 });
+  }
+
   // Daily Double: a rising whoosh into a sparkling major arpeggio.
   function dailyDouble() {
     if (!ready()) return;
@@ -164,5 +172,5 @@
     }
   }
 
-  window.MadXixSound = { unlock, resume, buzz, timesUp, dailyDouble, think };
+  window.MadXixSound = { unlock, resume, buzz, timesUp, dailyDouble, wrong, think };
 })();
