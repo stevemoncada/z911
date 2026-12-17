@@ -67,7 +67,7 @@ def test_switch_game_persists_under_new_id(tmp_path: Path, sched: ManualSchedule
     assert active.engine.state.seq > saved_b["seq"]
 
 
-# 3. Final eligibility and wagers follow score changes before the clue is shown.
+# 3. Final wager caps follow score changes before the clue is shown; every team stays in.
 
 
 def to_final(e: GameEngine, left: int, center: int, right: int) -> None:
@@ -77,45 +77,91 @@ def to_final(e: GameEngine, left: int, center: int, right: int) -> None:
     e.end_round()
 
 
-def test_final_adjust_drops_and_adds_teams_and_clamps(engine: GameEngine) -> None:
+def test_final_adjust_clamps_wagers_and_keeps_every_team(engine: GameEngine) -> None:
     to_final(engine, 1000, 500, 0)
     engine.submit_final_wager("left", 1000)
     engine.submit_final_wager("center", 500)
     engine.adjust_score("left", -400)  # wager clamped to new score
-    engine.adjust_score("center", -500)  # drops to 0 -> sits out, wager dropped
-    engine.adjust_score("right", 300)  # climbs above 0 -> joins
+    engine.adjust_score("center", -700)  # drops below 0 -> stays in, wager clamped to $0
+    engine.adjust_score("right", 300)  # climbs above 0 -> can now wager up to $300
     fin = engine.state.final
     assert fin is not None
-    assert fin.eligible == ["left", "right"]
-    assert fin.wagers == {"left": 600}
+    assert fin.eligible == ["left", "center", "right"]
+    assert fin.wagers == {"left": 600, "center": 0}
     with pytest.raises(GameError):
-        engine.submit_final_wager("center", 0)
+        engine.submit_final_wager("center", 1)
     engine.submit_final_wager("right", 300)
     engine.lock_wagers()
-    engine.adjust_score("left", -1000)  # still pre-clue: left drops out after lock
-    assert fin.eligible == ["right"] and fin.wagers == {"right": 300}
+    engine.adjust_score("left", -1000)  # still pre-clue: left's wager clamps to $0 after lock
+    assert fin.eligible == ["left", "center", "right"]
+    assert fin.wagers == {"left": 0, "center": 0, "right": 300}
 
 
-def test_final_undo_score_only_refreshes_eligibility(engine: GameEngine) -> None:
+def test_final_undo_score_only_reclamps_wager(engine: GameEngine) -> None:
     play_correct(engine, "center", 0, 0)  # center +200 (only positive score)
     engine.end_round()
     engine.end_round()
     fin = engine.state.final
-    assert fin is not None and fin.eligible == ["center"]
+    assert fin is not None and fin.eligible == ["left", "center", "right"]
     engine.submit_final_wager("center", 200)
     engine.undo()  # reverses center's +200 -> 0
-    assert fin.eligible == [] and fin.wagers == {}
+    assert fin.eligible == ["left", "center", "right"] and fin.wagers == {"center": 0}
 
 
-def test_final_adjust_after_clue_shown_does_not_change_eligibility(
-    engine: GameEngine,
-) -> None:
+def test_final_adjust_after_clue_shown_keeps_wagers(engine: GameEngine) -> None:
     to_final(engine, 1000, 0, 0)
+    engine.submit_final_wager("left", 800)
     engine.lock_wagers()
     engine.reveal_final_clue()
-    engine.adjust_score("center", 500)
+    engine.adjust_score("left", -900)
     fin = engine.state.final
-    assert fin is not None and fin.eligible == ["left"]
+    assert fin is not None and fin.eligible == ["left", "center", "right"]
+    assert fin.wagers["left"] == 800  # no re-clamp once the clue is up
+
+
+def test_old_snapshot_with_sat_out_team_plays_final(engine: GameEngine) -> None:
+    to_final(engine, 1000, 0, -300)
+    engine.submit_final_wager("left", 500)
+    snap = engine.snapshot()
+    snap["final"]["eligible"] = ["left"]  # what the old engine saved
+    restored = GameEngine.restore(engine.game, engine.scheduler, snap)
+    fin = restored.state.final
+    assert fin is not None and fin.eligible == ["left", "center", "right"]
+    restored.submit_final_wager("right", 0)
+    restored.lock_wagers()
+    assert fin.wagers == {"left": 500, "center": 0, "right": 0}
+
+
+def test_old_snapshot_mid_final_answering_brings_teams_back(engine: GameEngine) -> None:
+    to_final(engine, 1000, 0, -300)
+    engine.submit_final_wager("left", 500)
+    engine.lock_wagers()
+    engine.reveal_final_clue()
+    snap = engine.snapshot()
+    snap["final"]["eligible"] = ["left"]
+    snap["final"]["wagers"] = {"left": 500}
+    restored = GameEngine.restore(engine.game, engine.scheduler, snap)
+    fin = restored.state.final
+    assert fin is not None and fin.eligible == ["left", "center", "right"]
+    assert fin.wagers == {"left": 500, "center": 0, "right": 0}
+    restored.submit_final_response("center", "a guess")  # no longer refused
+
+
+def test_old_snapshot_mid_final_reveal_reveals_returned_teams_last(engine: GameEngine) -> None:
+    to_final(engine, 1000, 0, -300)
+    engine.submit_final_wager("left", 500)
+    engine.lock_wagers()
+    engine.reveal_final_clue()
+    engine.scheduler.advance(1000)  # type: ignore[attr-defined]
+    assert engine.state.phase == Phase.FINAL_REVEAL
+    snap = engine.snapshot()
+    snap["final"]["eligible"] = ["left"]
+    snap["final"]["wagers"] = {"left": 500}
+    snap["final"]["order"] = ["left"]
+    restored = GameEngine.restore(engine.game, engine.scheduler, snap)
+    fin = restored.state.final
+    assert fin is not None and fin.order == ["left", "center", "right"]
+    assert fin.wagers["center"] == 0
 
 
 # 4. Exact-restore undo keeps later manual adjustments.

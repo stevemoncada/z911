@@ -8,7 +8,7 @@ import pytest
 
 from mad_xix.clock import ManualScheduler
 from mad_xix.content import Game
-from mad_xix.engine import BuzzResult, GameEngine, GameError, Phase, TimerKind
+from mad_xix.engine import MIN_DD_WAGER, BuzzResult, GameEngine, GameError, Phase, TimerKind
 from tests.helpers import DOUBLE_DDS, SINGLE_DD, play_correct
 
 
@@ -16,6 +16,20 @@ def test_dd_pick_goes_to_wager(engine: GameEngine) -> None:
     engine.pick_clue(*SINGLE_DD)
     assert engine.state.phase == Phase.DD_WAGER
     assert engine.state.current is not None and engine.state.current.daily_double
+
+
+def test_dd_minimum_wager_is_five(engine: GameEngine) -> None:
+    engine.pick_clue(*SINGLE_DD)
+    for bad in (0, 4):
+        with pytest.raises(GameError, match=r"at least \$5"):
+            engine.set_wager(bad)
+    assert engine.state.phase == Phase.DD_WAGER
+    engine.set_wager(MIN_DD_WAGER)
+    assert engine.state.phase == Phase.READING
+    assert engine.state.current is not None and engine.state.current.wager == 5
+    with pytest.raises(GameError, match=r"at least \$5"):  # correcting it is checked too
+        engine.set_wager(4)
+    assert engine.state.current.wager == 5
 
 
 def test_dd_max_wager_is_round_top_when_score_lower(engine: GameEngine) -> None:

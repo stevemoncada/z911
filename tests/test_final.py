@@ -17,20 +17,35 @@ def to_final(e: GameEngine, left: int, center: int, right: int) -> None:
     assert e.state.round == "final"
 
 
-def test_only_positive_scores_play(engine: GameEngine) -> None:
+def test_every_team_plays_whatever_its_score(engine: GameEngine) -> None:
     to_final(engine, 1000, 0, -400)
     fin = engine.state.final
     assert fin is not None
-    assert fin.eligible == ["left"]
-    with pytest.raises(GameError, match="isn't playing"):
-        engine.submit_final_wager("center", 0)
-    with pytest.raises(GameError, match="isn't playing"):
-        engine.submit_final_wager("right", 0)
+    assert engine.state.phase == Phase.FINAL_WAGERS
+    assert fin.eligible == ["left", "center", "right"]
+    for team in ("center", "right"):  # at $0 or below: the only legal wager is $0
+        with pytest.raises(GameError, match=r"between \$0 and \$0"):
+            engine.submit_final_wager(team, 1)
+        engine.submit_final_wager(team, 0)
+    assert fin.wagers == {"center": 0, "right": 0}
 
 
-def test_nobody_eligible_goes_to_standings(engine: GameEngine) -> None:
+def test_everyone_at_or_below_zero_still_plays_final(
+    engine: GameEngine, sched: ManualScheduler
+) -> None:
     to_final(engine, 0, -200, 0)
-    assert engine.state.phase == Phase.FINAL_STANDINGS
+    assert engine.state.phase == Phase.FINAL_WAGERS
+    engine.lock_wagers()
+    engine.reveal_final_clue()
+    engine.submit_final_response("center", "What is something?")
+    sched.advance(60)
+    fin = engine.state.final
+    assert fin is not None
+    assert fin.order == ["center", "left", "right"]  # lowest first, ties in podium order
+    for _ in range(3):
+        engine.judge(True)
+    engine.show_standings()
+    assert engine.state.scores == {"left": 0, "center": -200, "right": 0}
 
 
 def test_wager_limits_and_latest_wins(engine: GameEngine) -> None:

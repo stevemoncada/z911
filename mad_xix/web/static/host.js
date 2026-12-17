@@ -8,6 +8,7 @@
   const TEAM_IDS = ["left", "center", "right"];
   const ROUND_NAMES = { single: "Jeopardy!", double: "Double J!", final: "Final J!" };
   const STEPS = [100, 200, 500, 1000, 2000];
+  const MIN_DD_WAGER = 5; // engine.MIN_DD_WAGER
   const SETTINGS = [
     { key: "buzz_window", label: "Buzz window", hint: "No buzz in time = dead clue" },
     { key: "answer", label: "Answer clock", hint: "After the 3 s lead-in" },
@@ -105,8 +106,7 @@
       if (s.control === t.id && s.round !== "final") c.classList.add("ctrl");
       if (hot === t.id) c.classList.add("hot");
       const lockedOut = cur && ["open", "answering"].includes(s.phase) && cur.locked_teams.includes(t.id);
-      const sitsOut = s.final && !s.final.eligible.includes(t.id);
-      if (lockedOut || sitsOut) c.classList.add("out");
+      if (lockedOut) c.classList.add("out");
       c.append(el("p", "line-clamp-2 break-words text-[11px] font-bold uppercase leading-tight tracking-wide opacity-80", t.name));
       c.append(el("p", "font-display text-xl leading-tight tabular-nums", money(t.score)));
       const n = devices ? devices.teams[t.id] || 0 : null;
@@ -212,7 +212,7 @@
         toFinal ? "Go to Final Jeopardy?" : "End this round?",
         `${left} clue${left === 1 ? "" : "s"} left unplayed. ` +
           (toFinal
-            ? "Teams at $0 or below sit out Final."
+            ? "Every team plays Final; teams at $0 or below can only wager $0."
             : "Double Jeopardy starts; the lowest score picks first."),
         toFinal ? "Go to Final" : "End round",
         () => send("end_round"),
@@ -231,10 +231,15 @@
     const max = cur.max_wager;
     const amt = kpAmount();
     const over = amt != null && amt > max;
+    const under = amt != null && amt < MIN_DD_WAGER;
     $("kp-value").textContent = amt == null ? "$—" : money(amt);
-    $("kp-value").classList.toggle("text-red-300", over);
-    $("kp-value").classList.toggle("text-jeopardy-gold", !over);
-    $("kp-max").textContent = over ? `over the max (${money(max)})` : `max ${money(max)}`;
+    $("kp-value").classList.toggle("text-red-300", over || under);
+    $("kp-value").classList.toggle("text-jeopardy-gold", !over && !under);
+    $("kp-max").textContent = over
+      ? `over the max (${money(max)})`
+      : under
+        ? `minimum ${money(MIN_DD_WAGER)}`
+        : `${money(MIN_DD_WAGER)} – ${money(max)}`;
     $("kp-true").textContent = `True Daily Double · ${money(max)}`;
 
     const quick = $("kp-quick");
@@ -315,7 +320,7 @@
       top.append(el("p", "font-display text-lg tabular-nums text-jeopardy-gold", money(t.score)));
       li.append(top);
       let detail = "";
-      if (!ft) detail = "sits out (score ≤ $0)";
+      if (!ft) detail = "";
       else if (mode === "wagers") detail = ft.wager_submitted ? `wager ${money(ft.wager)}` : "no wager yet ($0 if locked now)";
       else if (mode === "locked") detail = `wager ${money(ft.wager || 0)}`;
       else if (mode === "answering") detail = `wager ${money(ft.wager || 0)} · ${ft.response_submitted ? "response in ✓" : "no response yet"}`;
@@ -612,7 +617,7 @@
         send("set_wager", { amount: amt });
       },
     );
-    b.disabled = amt == null || amt > max;
+    b.disabled = amt == null || amt < MIN_DD_WAGER || amt > max;
     return b;
   }
 

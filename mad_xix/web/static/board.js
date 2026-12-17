@@ -232,12 +232,7 @@
     const fin = s.final || {};
     $("fi-cat").textContent = fin.category || "";
     fit($("fi-box"), $("fi-cat"), 8, 2.5);
-    const none = fin.eligible && fin.eligible.length === 0;
-    $("fi-sub").textContent = none
-      ? "No team qualified for Final Jeopardy"
-      : s.phase === "final_locked"
-        ? "Wagers are locked"
-        : "Teams, make your wagers";
+    $("fi-sub").textContent = s.phase === "final_locked" ? "Wagers are locked" : "Teams, make your wagers";
   }
 
   function renderFinalClue(s) {
@@ -305,7 +300,6 @@
     const cur = s.current;
     const fin = s.final;
     if (s.round === "final" && fin) {
-      if (!(fin.eligible || []).includes(id)) return "Sitting out";
       const t = fin.teams[id] || {};
       if (t.correct === true) return "Right";
       if (t.correct === false) return "Wrong";
@@ -356,8 +350,7 @@
       p.root.classList.toggle("lit", podiumLit(s, id));
       p.root.classList.toggle("control", podiumControl(s, id));
       const locked = !!(s.current && s.current.locked_teams.includes(id) && CLUE_PHASES.includes(s.phase));
-      const out = !!(s.round === "final" && s.final && !(s.final.eligible || []).includes(id));
-      p.root.classList.toggle("dim", locked || out);
+      p.root.classList.toggle("dim", locked);
     }
   }
 

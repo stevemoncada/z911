@@ -58,7 +58,7 @@ the title, then the intro, then tap again. The next title is shown underneath. *
 the rest in one tap. Clues can't be picked until all six are up; you can set who picks any time.
 
 The next likely action is always in the bottom bar: choose the starting team, pick a clue, open
-buzzers, judge right/wrong, back to the board. Daily Double: enter the wager on the keypad ("True
+buzzers, judge right/wrong, back to the board. Daily Double: enter the wager on the keypad ($5 minimum; "True
 Daily Double" bets the max). Rarer actions (cancel pick, kill clue, end round, change who picks) are the
 smaller buttons under the content. **Scores ⋯** has score adjust, undo and reset.
 

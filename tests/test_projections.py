@@ -127,6 +127,9 @@ def test_final_projection_secrecy(engine: GameEngine, sched: ManualScheduler) ->
 
     sched.advance(60)
     pub = engine.projection("public")
+    assert pub["final"]["current_team"] == "center"  # $0 still plays; lowest score first
+    engine.judge(False)  # center wagered $0 (defaulted at lock)
+    pub = engine.projection("public")
     assert pub["final"]["current_team"] == "right"
     assert pub["final"]["teams"]["right"]["response"] is None
     engine.show_final_response()

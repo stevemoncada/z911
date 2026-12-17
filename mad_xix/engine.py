@@ -86,6 +86,7 @@ SNAPSHOT_VERSION = 1
 EARLY_BUZZ_LOCKOUT = 0.25
 MAX_UNDO = 50
 MAX_FINAL_RESPONSE_LEN = 500
+MIN_DD_WAGER = 5
 
 
 class GameError(Exception):
@@ -360,7 +361,7 @@ class LiveState:
         if rnd not in ("single", "double", "final"):
             raise ValueError(f"bad round {rnd!r}")
         control = d.get("control")
-        return cls(
+        state = cls(
             round=cast(RoundName, rnd),
             phase=Phase(d.get("phase", Phase.BOARD)),
             scores={t: int(d.get("scores", {}).get(t, 0)) for t in TEAMS},
@@ -380,6 +381,18 @@ class LiveState:
                 NUM_CATEGORIES, max(0, int(d.get("categories_revealed", _legacy_revealed(d))))
             ),
         )
+        fin = state.final
+        missing = [t for t in TEAMS if fin is not None and t not in fin.eligible]
+        if fin is not None and missing:
+            # Older snapshots let teams at $0 or below sit out; now every team plays Final.
+            # A team brought back after wagers closed plays for $0 (and is revealed last).
+            fin.eligible = list(TEAMS)
+            if state.phase != Phase.FINAL_WAGERS:
+                for t in missing:
+                    fin.wagers.setdefault(t, 0)
+            if state.phase == Phase.FINAL_REVEAL:
+                fin.order.extend(missing)
+        return state
 
 
 def _legacy_revealed(d: Mapping[str, Any]) -> int:
@@ -689,8 +702,10 @@ class GameEngine:
         if cur is None or not cur.daily_double or s.phase not in (Phase.DD_WAGER, Phase.READING):
             raise GameError("no Daily Double wager to set")
         hi = self.max_dd_wager(s.control)
-        if not 0 <= amount <= hi:
-            raise GameError(f"wager must be between $0 and ${hi:,}")
+        if amount < MIN_DD_WAGER:
+            raise GameError(f"Daily Double wager must be at least ${MIN_DD_WAGER}")
+        if amount > hi:
+            raise GameError(f"wager must be between ${MIN_DD_WAGER} and ${hi:,}")
         cur.wager = amount
         s.phase = Phase.READING
         self._commit()
@@ -824,7 +839,7 @@ class GameEngine:
         fin = self._final()
         if team not in fin.eligible:
             raise GameError("your team isn't playing Final Jeopardy")
-        hi = s.scores[team]
+        hi = max(0, s.scores[team])
         if not 0 <= amount <= hi:
             raise GameError(f"wager must be between $0 and ${hi:,}")
         fin.wagers[team] = amount
@@ -1023,20 +1038,20 @@ class GameEngine:
         else:
             s.round = "final"
             s.control = None
-            eligible = [t for t in TEAMS if s.scores[t] > 0]
-            s.final = FinalState(eligible=eligible)
-            s.phase = Phase.FINAL_WAGERS if eligible else Phase.FINAL_STANDINGS
+            # Every team plays Final whatever its score; a team at $0 or below can wager $0.
+            s.final = FinalState(eligible=list(TEAMS))
+            s.phase = Phase.FINAL_WAGERS
 
     def _refresh_final_eligibility(self) -> None:
-        """Before the Final clue is shown, eligibility and wager caps track the live scores:
-        a team that drops to $0 or below sits out (wager dropped), a team that climbs above $0
-        joins, and wagers are clamped to the new score."""
+        """Before the Final clue is shown, wager caps track the live scores: every team stays in
+        (old snapshots that dropped a team get it back) and wagers are clamped to
+        ``$0..max(0, score)``."""
         s = self._state
         fin = s.final
         if fin is None or s.phase not in (Phase.FINAL_WAGERS, Phase.FINAL_LOCKED):
             return
-        fin.eligible = [t for t in TEAMS if s.scores[t] > 0]
-        fin.wagers = {t: min(w, s.scores[t]) for t, w in fin.wagers.items() if t in fin.eligible}
+        fin.eligible = list(TEAMS)
+        fin.wagers = {t: min(w, max(0, s.scores[t])) for t, w in fin.wagers.items()}
         if s.phase == Phase.FINAL_LOCKED:
             for t in fin.eligible:
                 fin.wagers.setdefault(t, 0)

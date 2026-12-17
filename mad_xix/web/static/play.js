@@ -235,11 +235,7 @@
         case "final_answering":
           headline = "Final Jeopardy";
           buzzer("hidden", "");
-          if (!fin || !fin.eligible.includes(t)) {
-            subline = `${fin ? fin.category + " — " : ""}your team sits this one out (score ≤ $0)`;
-            standings = true;
-            break;
-          }
+          if (!fin) break;
           if (s.phase === "final_wagers") {
             subline = `Category: ${fin.category}`;
             wager = true;
