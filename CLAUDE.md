@@ -130,7 +130,6 @@ Runbook: `docs/game-night.md` (URLs, host sign-in, casting, reset, switching gam
 
 Project-level overrides for `/drive-tickets` (Steve, 2026-12-16):
 
-- **Trunk is `master`**, not `main`. Land everything on `master`.
 - **Claude may start and restart the local dev server** (`make dev`, :8911) as a background task for checks, and may run one-off local servers or scripts against it. Only stop servers Claude started.
 - **Claude may seed and reset the local dev DB** (`mad_xix.db`) freely. This is not a migration gate.
 - **Claude may deploy:** `make deploy-site`, plus `cdk deploy`/`destroy` of `Z911SiteStack` and `Z911GameStack` with `--profile cdk`. This includes the EC2 game box and the end-to-end smoke tests on production.
