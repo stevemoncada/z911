@@ -386,6 +386,8 @@ async def _pages(tmp_path: Path) -> None:
         assert r.status_code == 200 and "MadXix" in r.text
         r = await http.get("/mad-xix/static/play.js")
         assert r.status_code == 200 and "pointerdown" in r.text
+        r = await http.get("/mad-xix/static/host.js")
+        assert r.status_code == 200 and "set_wager" in r.text and "confirm(" not in r.text
         r = await http.get("/mad-xix/teams")
         assert [t["id"] for t in r.json()["teams"]] == ["left", "center", "right"]
         assert all(isinstance(t["name"], str) and t["name"] for t in r.json()["teams"])

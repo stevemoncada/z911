@@ -2,61 +2,153 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#01018a" />
     <title>MAD XIX — Host</title>
     <link rel="stylesheet" href="/mad-xix/static/game.css" />
   </head>
-  <body class="min-h-dvh bg-jeopardy-ink text-white">
-    <!-- Shell: the real Host view lands in its own ticket. Sign-in is Clerk (see mad_xix/auth.py). -->
-    <div id="signin" class="hidden flex-col items-start gap-3 p-4">
-      <p id="signin-msg">Host controls need a sign-in.</p>
-      <a id="signin-link" href="/mad-xix/auth/login" class="rounded bg-jeopardy-blue px-4 py-2">Sign in</a>
-    </div>
-    <p id="who" class="hidden p-2 text-sm text-white/60">
-      <span id="who-name"></span> ·
-      <form method="post" action="/mad-xix/auth/logout" class="inline">
-        <button class="underline">Sign out</button>
+  <body class="jeopardy-bg min-h-dvh select-none text-white antialiased">
+    <!-- Gate: checking / signed out / not on the host list. Sign-in is Clerk (mad_xix/auth.py). -->
+    <section id="gate" class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 px-6 py-10">
+      <header class="text-center">
+        <p class="text-sm font-semibold uppercase tracking-[0.3em] text-jeopardy-gold/80">MAD XIX</p>
+        <h1 class="gold-text font-display text-5xl uppercase leading-none">Host</h1>
+      </header>
+      <p id="gate-msg" class="text-center text-lg text-white/85">Checking sign-in…</p>
+      <a
+        id="gate-signin"
+        href="/mad-xix/auth/login?next=/mad-xix/host"
+        class="tile hidden rounded-2xl py-6 text-center font-display text-3xl uppercase text-jeopardy-gold active:scale-[0.98]"
+        >Sign in</a
+      >
+      <form id="gate-signout" method="post" action="/mad-xix/auth/logout" class="hidden">
+        <button class="tile w-full rounded-2xl py-5 font-display text-2xl uppercase active:scale-[0.98]">
+          Sign out
+        </button>
       </form>
-    </p>
-    <p id="status" class="p-2 text-sm text-white/60">checking sign-in…</p>
-    <p id="error" class="p-2 text-sm text-red-400"></p>
-    <pre id="devices" class="p-2 text-xs"></pre>
-    <pre id="state" class="whitespace-pre-wrap p-2 text-xs"></pre>
-    <script src="/mad-xix/static/client.js"></script>
-    <script>
-      const $ = (id) => document.getElementById(id);
-      const show = (id, on) => {
-        $(id).classList.toggle("hidden", !on);
-        if (id === "signin") $(id).classList.toggle("flex", on);
-      };
-      const authError = new URLSearchParams(location.search).get("auth_error");
-      if (authError) $("error").textContent = authError;
+      <p id="gate-who" class="text-center text-sm text-white/60"></p>
+      <p id="gate-error" class="text-center text-sm text-red-300"></p>
+      <a href="/mad-xix" class="text-center text-sm text-white/50 underline">back</a>
+    </section>
 
-      fetch("/mad-xix/auth/me", { cache: "no-store" })
-        .then((r) => r.json())
-        .then((me) => {
-          if (me.signed_in) {
-            $("who-name").textContent = `Signed in as ${me.name || me.email || me.user_id}`;
-            show("who", true);
-          }
-          if (!me.host) {
-            $("signin-msg").textContent = me.signed_in
-              ? "This account isn't on the host list. Sign out and use the host's account."
-              : "Host controls need a sign-in.";
-            show("signin-link", !me.signed_in);
-            show("signin", true);
-            $("status").textContent = "";
-            return;
-          }
-          MadXix.connect(() => ({ type: "hello", role: "host" }), {
-            onStatus: (up) => ($("status").textContent = up ? "connected" : "reconnecting…"),
-            onWelcome: (m) => show("signin", !m.authed), // session expired/revoked mid-game
-            onDevices: (m) => ($("devices").textContent = JSON.stringify(m)),
-            onError: (m) => ($("error").textContent = m.message),
-            onState: (s) => ($("state").textContent = JSON.stringify(s, null, 2)),
-          });
-        })
-        .catch(() => ($("status").textContent = "couldn't check sign-in; reload"));
-    </script>
+    <!-- The host console (allowlisted + connected). Rendered from the host projection by host.js. -->
+    <div id="app" class="mx-auto hidden min-h-dvh max-w-md flex-col">
+      <header class="host-top sticky top-0 z-20 flex items-center gap-2 px-3 pb-2 pt-2">
+        <span id="conn" class="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400" title="connection"></span>
+        <p id="round-label" class="min-w-0 flex-1 truncate font-display text-sm uppercase tracking-wider text-jeopardy-gold">
+          MAD XIX
+        </p>
+        <span id="board-pill" class="rounded-full bg-black/30 px-2 py-1 text-[11px] text-white/60">board</span>
+        <button id="undo" type="button" class="host-chip hidden">Undo</button>
+        <button id="tools-open" type="button" class="host-chip">Scores ⋯</button>
+      </header>
+
+      <!-- podiums: name, score, phones; gold ring = in control / answering -->
+      <div id="teams" class="grid grid-cols-3 gap-2 px-3"></div>
+
+      <main class="flex flex-1 flex-col gap-3 px-3 pb-40 pt-3">
+        <div>
+          <p id="headline" class="font-display text-[1.7rem] uppercase leading-tight text-white"></p>
+          <p id="subline" class="mt-0.5 min-h-5 text-sm text-white/75"></p>
+        </div>
+
+        <!-- countdown: label | bar | seconds -->
+        <div id="clock" class="host-clock hidden" data-kind="">
+          <span id="clock-label" class="host-clock-label"></span>
+          <span class="host-clock-track"><span id="clock-fill" class="host-clock-fill"></span></span>
+          <span id="clock-num" class="host-clock-num"></span>
+        </div>
+
+        <!-- pick the starting team -->
+        <div id="pick-team" class="hidden flex-col gap-3"></div>
+
+        <!-- the board grid -->
+        <div id="grid" class="host-grid hidden"></div>
+
+        <!-- Daily Double wager keypad -->
+        <div id="keypad" class="hidden flex-col gap-2">
+          <div class="flex items-end justify-between rounded-2xl bg-black/30 px-4 py-3">
+            <span id="kp-value" class="font-display text-5xl tabular-nums text-jeopardy-gold">$0</span>
+            <span id="kp-max" class="pb-1 text-right text-xs text-white/60"></span>
+          </div>
+          <button id="kp-true" type="button" class="host-btn host-btn-gold py-4 text-xl">True Daily Double</button>
+          <div id="kp-quick" class="grid grid-cols-3 gap-2"></div>
+          <div class="grid grid-cols-3 gap-2" id="kp-keys"></div>
+        </div>
+
+        <!-- Final: per-team wagers / responses / results -->
+        <ol id="final-list" class="hidden flex-col gap-2"></ol>
+
+        <!-- the clue, private to the host -->
+        <article id="clue" class="tile hidden flex-col gap-3 rounded-2xl p-4">
+          <p id="clue-tag" class="text-xs font-semibold uppercase tracking-widest text-white/70"></p>
+          <p id="clue-text" class="font-clue text-xl leading-snug text-white"></p>
+          <div class="rounded-xl bg-black/35 px-3 py-2">
+            <p class="text-[11px] font-semibold uppercase tracking-widest text-jeopardy-gold/80">Correct response</p>
+            <p id="clue-response" class="font-display text-xl leading-tight text-jeopardy-gold"></p>
+          </div>
+          <p id="clue-note" class="hidden text-sm italic leading-snug text-white/80"></p>
+          <p id="clue-wager" class="hidden text-sm text-white/85"></p>
+        </article>
+
+        <!-- secondary actions (cancel pick, kill clue, end round, ...) -->
+        <div id="secondary" class="grid grid-cols-2 gap-2"></div>
+      </main>
+
+      <!-- primary actions, in thumb reach -->
+      <footer id="actions" class="host-actions fixed inset-x-0 bottom-0 z-20">
+        <div id="actions-inner" class="mx-auto flex max-w-md flex-col gap-2 px-3 pb-3 pt-3"></div>
+      </footer>
+    </div>
+
+    <!-- Tools sheet: score adjust, undo, reset, sign out -->
+    <div id="tools" class="host-overlay hidden">
+      <div class="host-sheet">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="font-display text-xl uppercase text-jeopardy-gold">Scores &amp; tools</h2>
+          <button id="tools-close" type="button" class="host-chip">Done</button>
+        </div>
+        <p class="mb-2 text-xs uppercase tracking-widest text-white/60">Adjust by</p>
+        <div id="step-row" class="mb-2 grid grid-cols-5 gap-1.5"></div>
+        <div class="mb-3 flex items-center gap-2">
+          <label for="step-custom" class="whitespace-nowrap text-sm text-white/70">Other $</label>
+          <input
+            id="step-custom"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            step="1"
+            placeholder="amount"
+            class="w-full select-text rounded-xl bg-white px-3 py-2 text-lg text-jeopardy-deep"
+          />
+        </div>
+        <div id="adjust-rows" class="flex flex-col gap-2"></div>
+        <button id="tools-undo" type="button" class="host-btn host-btn-dark mt-4 w-full py-4 text-lg">Undo last judgment</button>
+        <button id="tools-reset" type="button" class="host-btn host-btn-danger mt-2 w-full py-4 text-lg">Reset game…</button>
+        <div class="mt-4 flex items-center justify-between text-sm text-white/60">
+          <span id="tools-who"></span>
+          <form method="post" action="/mad-xix/auth/logout">
+            <button class="underline">Sign out</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-page confirm (no browser dialogs) -->
+    <div id="confirm" class="host-overlay hidden items-center">
+      <div class="host-sheet host-sheet-center">
+        <p id="confirm-title" class="font-display text-2xl uppercase text-white"></p>
+        <p id="confirm-body" class="mt-2 text-white/80"></p>
+        <div class="mt-5 grid grid-cols-2 gap-2">
+          <button id="confirm-no" type="button" class="host-btn host-btn-dark py-4 text-lg">Cancel</button>
+          <button id="confirm-yes" type="button" class="host-btn host-btn-danger py-4 text-lg">Yes</button>
+        </div>
+      </div>
+    </div>
+
+    <p id="toast" class="host-toast hidden"></p>
+
+    <script src="/mad-xix/static/client.js"></script>
+    <script src="/mad-xix/static/host.js"></script>
   </body>
 </html>

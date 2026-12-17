@@ -771,3 +771,276 @@
     animation: none;
   }
 }
+
+/* ==== Host (phone, /mad-xix/host) ============================================================
+   Big one-tap buttons for one-handed use at ~390px. Primary actions sit in a fixed bottom bar. */
+.host-top {
+  background: linear-gradient(180deg, var(--color-jeopardy-deep) 70%, transparent);
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+.host-chip {
+  min-height: 2.5rem;
+  border-radius: 9999px;
+  padding: 0 0.9rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: rgb(0 0 0 / 0.35);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+  touch-action: manipulation;
+}
+.host-chip:active {
+  transform: scale(0.96);
+}
+.host-chip.undo-hot {
+  background: var(--color-jeopardy-gold);
+  color: var(--color-jeopardy-deep);
+}
+
+/* podium chips */
+.host-team {
+  border-radius: 0.9rem;
+  padding: 0.45rem 0.5rem 0.4rem;
+  background: rgb(0 0 0 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  min-width: 0;
+}
+.host-team.ctrl {
+  box-shadow: inset 0 0 0 2px var(--color-jeopardy-gold);
+}
+.host-team.hot {
+  background: var(--color-jeopardy-gold);
+  color: var(--color-jeopardy-deep);
+}
+.host-team.out {
+  opacity: 0.5;
+}
+
+/* buttons */
+.host-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 1rem;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  line-height: 1.1;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 60ms ease;
+}
+.host-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.host-btn:disabled {
+  opacity: 0.4;
+}
+.host-btn-primary {
+  background: linear-gradient(180deg, #fff3b0, var(--color-jeopardy-gold) 45%, #d9a800);
+  color: var(--color-jeopardy-deep);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+}
+.host-btn-gold {
+  background: color-mix(in srgb, var(--color-jeopardy-gold) 18%, transparent);
+  color: var(--color-jeopardy-gold);
+  box-shadow: inset 0 0 0 2px var(--color-jeopardy-gold);
+}
+.host-btn-good {
+  background: linear-gradient(180deg, #34d399, #059669);
+  color: #fff;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+}
+.host-btn-bad {
+  background: linear-gradient(180deg, #f87171, #c8102e);
+  color: #fff;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+}
+.host-btn-dark {
+  background: rgb(0 0 0 / 0.35);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+.host-btn-danger {
+  background: rgb(200 16 46 / 0.25);
+  color: #fecaca;
+  box-shadow: inset 0 0 0 2px #f87171;
+}
+.host-key {
+  border-radius: 0.9rem;
+  min-height: 3.4rem;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  background: rgb(0 0 0 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15);
+  touch-action: manipulation;
+}
+.host-key:active {
+  background: rgb(255 255 255 / 0.15);
+}
+
+/* bottom action bar */
+.host-actions {
+  background: linear-gradient(0deg, var(--color-jeopardy-deep) 75%, transparent);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* board grid: 6 columns of category + 5 values */
+.host-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.host-cat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.6rem;
+  padding: 2px;
+  border-radius: 0.4rem;
+  background: var(--color-jeopardy-deep);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15);
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  text-transform: uppercase;
+  overflow: hidden;
+}
+.host-cell {
+  position: relative;
+  height: 3.4rem;
+  border-radius: 0.4rem;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: var(--color-jeopardy-gold);
+  background: linear-gradient(180deg, #0a12f0 0%, var(--color-jeopardy-blue) 50%, #0408b8 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-jeopardy-gold) 40%, transparent);
+  touch-action: manipulation;
+}
+.host-cell.big {
+  font-size: 0.8rem;
+  letter-spacing: -0.02em;
+}
+.host-cell:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.host-cell:disabled {
+  background: rgb(0 0 0 / 0.25);
+  box-shadow: none;
+  color: transparent;
+}
+.host-cell .dd {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-family: system-ui, sans-serif;
+  font-size: 0.5rem;
+  font-weight: 800;
+  color: #fff;
+  opacity: 0.7;
+}
+
+/* clock */
+.host-clock {
+  display: grid;
+  grid-template-columns: auto 1fr 3.2rem;
+  align-items: center;
+  gap: 0.6rem;
+}
+.host-clock.hidden,
+.host-grid.hidden {
+  display: none;
+}
+.host-clock-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: rgb(255 255 255 / 0.75);
+}
+.host-clock-track {
+  height: 0.7rem;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.4);
+  overflow: hidden;
+}
+.host-clock-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 9999px;
+  background: var(--color-jeopardy-gold);
+}
+.host-clock-num {
+  text-align: right;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.host-clock[data-kind="lead_in"] .host-clock-fill {
+  background: #93c5fd;
+}
+.host-clock[data-kind="up"] .host-clock-label,
+.host-clock[data-kind="up"] .host-clock-num {
+  color: #fca5a5;
+}
+
+/* overlays */
+.host-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(0 0 20 / 0.7);
+}
+.host-overlay.hidden {
+  display: none;
+}
+.host-overlay.items-center {
+  align-items: center;
+}
+.host-sheet {
+  width: 100%;
+  max-width: 28rem;
+  max-height: 92dvh;
+  overflow-y: auto;
+  border-radius: 1.25rem 1.25rem 0 0;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  background: var(--color-jeopardy-deep);
+  box-shadow: 0 -8px 30px rgb(0 0 0 / 0.5);
+}
+.host-sheet-center {
+  width: calc(100% - 2rem);
+  border-radius: 1.25rem;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--color-jeopardy-gold) 55%, transparent),
+    0 8px 30px rgb(0 0 0 / 0.5);
+}
+.host-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 9.5rem;
+  z-index: 50;
+  transform: translateX(-50%);
+  max-width: calc(100% - 2rem);
+  border-radius: 0.9rem;
+  padding: 0.6rem 1rem;
+  background: #7f1d1d;
+  color: #fff;
+  font-size: 0.9rem;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
+}
+.host-step {
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  font-weight: 700;
+  background: rgb(0 0 0 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15);
+  touch-action: manipulation;
+}
+.host-step.on {
+  background: var(--color-jeopardy-gold);
+  color: var(--color-jeopardy-deep);
+}

@@ -90,6 +90,13 @@ Keep the game stack's deploy targets (`deploy-game`, `destroy-game`) chaining `d
 - All sounds are synthesized in `sounds.js`, nothing from the show: provenance in `web/SOUNDS.md` (update it if you add sounds).
 - `make seed-demo` (`mad_xix/demo.py`) overwrites the game named "Demo", makes it active and clears its live state. The running server keeps its in-memory game, so restart `make serve`/`make dev` afterwards (re-seeding while the server is already playing Demo can be overwritten by its next snapshot; stop it first).
 
+## Host (`/mad-xix/host`, `web/static/host.js`)
+
+- Phone controls for ~390px, one-handed. Gate from `/mad-xix/auth/me`: signed out → "Sign in" (Clerk), signed in but not allowlisted → "Not authorized" + Sign out, host → host WS. A `welcome` with `authed: false` mid-game drops back to the sign-in gate.
+- Renders only from the `host` projection + `devices`. The next likely action sits in the fixed bottom bar; rarer actions (cancel pick, kill clue, end round, change who picks) are smaller buttons under the content. Score adjust, undo and reset live in the "Scores" sheet (Undo is also a header chip whenever `can_undo`).
+- Destructive/skip steps (reset game, end round, lock Final wagers with teams missing) use the in-page confirm, never `confirm()`. The DD keypad blocks wagers over `current.max_wager`; "True Daily Double" sends the max in one tap.
+- Local visual checks: you can't sign in via Clerk headlessly, so mint a `madxix_host` cookie with `auth.sign(MAD_XIX_SESSION_SECRET, {sub: <allowlisted id>, exp: ...}, purpose="session")` into a scratch file (never the repo) and drive the page with Playwright; players can be plain WebSockets.
+
 ## Conventions
 
 - Plain HTML + vanilla JS, Tailwind for styling; theme tokens in `site/src/styles.css` `@theme` so the look is easy to reshape.
