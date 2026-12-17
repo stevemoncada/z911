@@ -1,0 +1,168 @@
+// MAD XIX Board sounds, synthesized live with WebAudio. No audio files, nothing sampled or
+// transcribed from the TV show: every sound here is an original tone pattern written in this
+// file (provenance: mad_xix/web/SOUNDS.md).
+//
+//   MadXixSound.unlock()        // call from the tap handler (iOS only allows audio after a tap)
+//   MadXixSound.buzz() / .timesUp() / .dailyDouble()
+//   MadXixSound.think(true|false)  // original "thinking" loop for the Final Jeopardy clock
+//   MadXixSound.resume()        // after the page comes back to the foreground
+(function () {
+  "use strict";
+
+  let ctx = null;
+  let out = null; // master gain -> compressor -> speakers
+  let thinking = null; // { gain, timer }
+
+  const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
+
+  function unlock() {
+    try {
+      // Safari 16.4+: play through the silent switch like a media app.
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+    } catch (_) {
+      /* unsupported */
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    if (!ctx) {
+      ctx = new AC();
+      const comp = ctx.createDynamicsCompressor();
+      out = ctx.createGain();
+      out.gain.value = 0.9;
+      out.connect(comp);
+      comp.connect(ctx.destination);
+    }
+    resume();
+    // A one-sample silent buffer started inside the gesture fully unlocks older iOS.
+    const buf = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(0);
+    return true;
+  }
+
+  function resume() {
+    if (ctx && ctx.state !== "running" && ctx.resume) ctx.resume().catch(() => {});
+  }
+
+  const ready = () => ctx && ctx.state !== "closed";
+
+  // One enveloped oscillator note. `to` glides the pitch; `dest` defaults to the master bus.
+  function tone({ type = "sine", freq, to, at = 0, dur = 0.2, vol = 0.25, attack = 0.005, dest }) {
+    const t0 = ctx.currentTime + at;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (to) osc.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g);
+    g.connect(dest || out);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
+  // Short filtered noise burst (used as a clock tick).
+  function tick(t0, vol, dest) {
+    const len = Math.floor(ctx.sampleRate * 0.03);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = ctx.createBufferSource();
+    const hp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    src.buffer = buf;
+    hp.type = "highpass";
+    hp.frequency.value = 5000;
+    g.gain.value = vol;
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(dest || out);
+    src.start(t0);
+  }
+
+  // Buzz-in: a bright two-voice "ding" that drops a little.
+  function buzz() {
+    if (!ready()) return;
+    tone({ type: "square", freq: 988, to: 880, dur: 0.32, vol: 0.12 });
+    tone({ type: "triangle", freq: 1480, to: 1320, dur: 0.32, vol: 0.18 });
+  }
+
+  // Time's up: three falling low tones.
+  function timesUp() {
+    if (!ready()) return;
+    [392, 330, 262].forEach((f, i) =>
+      tone({ type: "sawtooth", freq: f, at: i * 0.24, dur: 0.22, vol: 0.12, attack: 0.01 })
+    );
+    tone({ type: "sine", freq: 131, at: 0.48, dur: 0.6, vol: 0.25 });
+  }
+
+  // Daily Double: a rising whoosh into a sparkling major arpeggio.
+  function dailyDouble() {
+    if (!ready()) return;
+    tone({ type: "sine", freq: 180, to: 1400, dur: 0.75, vol: 0.2, attack: 0.3 });
+    tone({ type: "triangle", freq: 90, to: 700, dur: 0.75, vol: 0.12, attack: 0.3 });
+    [72, 76, 79, 84, 88].forEach((n, i) =>
+      tone({ type: "triangle", freq: midi(n), at: 0.7 + i * 0.08, dur: 0.5, vol: 0.16 })
+    );
+    tone({ type: "sine", freq: midi(96), at: 1.1, dur: 0.9, vol: 0.08 });
+  }
+
+  // ---- think loop ------------------------------------------------------------------------
+  // Original 4-bar loop in D minor, 120 bpm, eighth-note grid: a plucked melody over a walking
+  // root/fifth bass, with a clock tick on every beat. 32 steps = 8 s; repeats until stopped.
+  const STEP = 0.25;
+  const MELODY = [
+    62, null, 65, 69, null, 67, 65, null, // Dm
+    64, null, 67, 72, null, 71, 67, null, // C
+    65, null, 70, 74, null, 72, 70, 69, // Bb
+    67, null, 64, 61, null, 64, null, null, // A
+  ];
+  const ROOTS = [38, 36, 34, 33];
+
+  function playStep(step, t, dest) {
+    const at = t - ctx.currentTime;
+    const n = MELODY[step];
+    if (n != null) tone({ type: "triangle", freq: midi(n), at, dur: 0.35, vol: 0.14, dest });
+    const bar = Math.floor(step / 8);
+    const pos = step % 8;
+    if (pos === 0) tone({ type: "sine", freq: midi(ROOTS[bar]), at, dur: 0.9, vol: 0.3, dest });
+    if (pos === 4) tone({ type: "sine", freq: midi(ROOTS[bar] + 7), at, dur: 0.9, vol: 0.22, dest });
+    if (pos % 2 === 0) tick(t, pos === 0 ? 0.18 : 0.09, dest);
+  }
+
+  function think(on) {
+    if (!ready()) return;
+    if (on && !thinking) {
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.8, ctx.currentTime + 0.4);
+      gain.connect(out);
+      let step = 0;
+      let next = ctx.currentTime + 0.1;
+      const timer = setInterval(() => {
+        // Look-ahead scheduler: queue every step due in the next 300 ms.
+        if (next < ctx.currentTime) next = ctx.currentTime + 0.05; // resumed after a stall
+        while (next < ctx.currentTime + 0.3) {
+          playStep(step, next, gain);
+          step = (step + 1) % MELODY.length;
+          next += STEP;
+        }
+      }, 60);
+      thinking = { gain, timer };
+    } else if (!on && thinking) {
+      const { gain, timer } = thinking;
+      thinking = null;
+      clearInterval(timer);
+      gain.gain.cancelScheduledValues(ctx.currentTime);
+      gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.3);
+      setTimeout(() => gain.disconnect(), 1500);
+    }
+  }
+
+  window.MadXixSound = { unlock, resume, buzz, timesUp, dailyDouble, think };
+})();

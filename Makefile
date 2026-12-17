@@ -26,7 +26,7 @@ MAD_XIX_DB       ?= mad_xix.db
 GAME_ENV := MAD_XIX_HOST_PIN=$(MAD_XIX_HOST_PIN) MAD_XIX_PORT=$(MAD_XIX_PORT) MAD_XIX_DB=$(MAD_XIX_DB)
 
 .PHONY: help install lint format typecheck test check css css-watch game-css game-css-watch \
-	serve dev synth diff-site deploy-site site-url
+	serve dev seed-demo synth diff-site deploy-site site-url
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -74,6 +74,9 @@ serve: game-css ## Run the game server locally on :$(MAD_XIX_PORT) (PIN $(MAD_XI
 dev: game-css ## Like serve, with auto-reload on Python changes
 	$(GAME_ENV) uv run uvicorn --factory mad_xix.server:app_from_env \
 		--host 127.0.0.1 --port $(MAD_XIX_PORT) --ws-max-size 65536 --reload --reload-dir mad_xix
+
+seed-demo: ## Write a fully-populated "Demo" game into $(MAD_XIX_DB) and make it active (restart the server after)
+	MAD_XIX_DB=$(MAD_XIX_DB) uv run python -m mad_xix.demo
 
 synth: css ## Synthesize the CDK app
 	cd infra && $(CDK) synth --profile $(AWS_PROFILE) -c game_origin=$(GAME_ORIGIN) >/dev/null

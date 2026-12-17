@@ -2,21 +2,104 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>MAD XIX — Board</title>
     <link rel="stylesheet" href="/mad-xix/static/game.css" />
   </head>
-  <body class="min-h-dvh bg-jeopardy-deep text-white">
-    <!-- Shell: the real Board view lands in its own ticket. -->
-    <p id="status" class="p-2 text-sm text-white/60">connecting…</p>
-    <pre id="state" class="whitespace-pre-wrap p-2 text-xs"></pre>
+  <body class="board-body">
+    <!-- 16:9 stage, scaled to the screen with --u (1% of stage width). Read-only: rendered from state. -->
+    <div id="stage" class="stage">
+      <main class="board-main">
+        <!-- "buzzers open" side lights -->
+        <div id="light-l" class="side-light side-light-l"></div>
+        <div id="light-r" class="side-light side-light-r"></div>
+
+        <!-- the 6x5 board (cells built by board.js) -->
+        <section id="v-grid" class="screen board-grid" hidden></section>
+
+        <!-- full-screen clue -->
+        <section id="v-clue" class="screen clue-screen" hidden>
+          <header class="clue-head">
+            <span id="clue-cat" class="clue-cat"></span>
+            <span id="clue-val" class="clue-val"></span>
+          </header>
+          <div id="clue-box" class="fit-box"><p id="clue-text" class="clue-text"></p></div>
+          <footer class="clue-foot">
+            <p id="clue-open" class="open-pill" hidden>Buzzers open</p>
+            <div id="clue-clock" class="clock" hidden></div>
+            <div id="clue-reveal" class="reveal" hidden>
+              <span class="reveal-label">Correct response</span>
+              <div id="reveal-box" class="fit-box"><p id="reveal-text" class="reveal-text"></p></div>
+              <span id="reveal-outcome" class="outcome"></span>
+            </div>
+          </footer>
+        </section>
+
+        <!-- Daily Double splash -->
+        <section id="v-dd" class="screen dd-screen" hidden>
+          <p class="dd-word">Daily<br />Double</p>
+          <p id="dd-sub" class="dd-sub"></p>
+        </section>
+
+        <!-- round splash (Double / Final) -->
+        <section id="v-splash" class="screen dd-screen" hidden>
+          <p id="splash-text" class="dd-word splash-word"></p>
+        </section>
+
+        <!-- Final: category (wagers) -->
+        <section id="v-final-intro" class="screen clue-screen final-intro" hidden>
+          <p class="final-kicker">Final Jeopardy</p>
+          <div id="fi-box" class="fit-box"><p id="fi-cat" class="final-cat"></p></div>
+          <p id="fi-sub" class="final-sub"></p>
+        </section>
+
+        <!-- Final: clue + 30 s clock -->
+        <section id="v-final-clue" class="screen clue-screen" hidden>
+          <header class="clue-head">
+            <span class="clue-val">Final Jeopardy</span>
+            <span id="fc-cat" class="clue-cat"></span>
+          </header>
+          <div id="fc-box" class="fit-box"><p id="fc-text" class="clue-text"></p></div>
+          <footer class="clue-foot"><div id="final-clock" class="clock"></div></footer>
+        </section>
+
+        <!-- Final: team-by-team reveal -->
+        <section id="v-final-reveal" class="screen clue-screen" hidden>
+          <header class="clue-head">
+            <span class="clue-val">Final Jeopardy</span>
+            <span id="fr-cat" class="clue-cat"></span>
+          </header>
+          <div id="fr-box" class="fit-box fr-clue-box"><p id="fr-clue" class="clue-text"></p></div>
+          <ol id="fr-rows" class="fr-rows"></ol>
+        </section>
+
+        <!-- Final standings -->
+        <section id="v-standings" class="screen clue-screen" hidden>
+          <p class="final-kicker">Final standings</p>
+          <ol id="st-rows" class="st-rows"></ol>
+          <p id="st-resp" class="st-resp"></p>
+        </section>
+      </main>
+
+      <!-- three podiums (built by board.js) -->
+      <footer id="podiums" class="podiums"></footer>
+    </div>
+
+    <p id="conn" class="conn" hidden>reconnecting…</p>
+    <p id="toast" class="toast" hidden></p>
+
+    <!-- one-time start screen: unlocks audio + wake lock. The board's only control. -->
+    <button id="start" type="button" class="start-screen">
+      <span class="start-title">MAD XIX</span>
+      <span class="start-cta">Tap to start</span>
+      <span class="start-hint">Turns on sound and keeps the screen awake</span>
+    </button>
+
     <script src="/mad-xix/static/client.js"></script>
-    <script>
-      const $ = (id) => document.getElementById(id);
-      MadXix.connect(() => ({ type: "hello", role: "board" }), {
-        onStatus: (up) => ($("status").textContent = up ? "connected" : "reconnecting…"),
-        onState: (s) => ($("state").textContent = JSON.stringify(s, null, 2)),
-      });
-    </script>
+    <script src="/mad-xix/static/sounds.js"></script>
+    <script src="/mad-xix/static/board.js"></script>
   </body>
 </html>

@@ -25,6 +25,7 @@ make css           # build site/public/styles.css
 make game-css      # build mad_xix/web/static/game.css
 make serve         # game server on http://127.0.0.1:8911 (PIN 1234, DB ./mad_xix.db)
 make dev           # same, with auto-reload
+make seed-demo     # write a full "Demo" game (both rounds + Final, incl. a long clue) into the DB and make it active; restart the server to pick it up
 make diff-site     # cdk diff Z911SiteStack
 make deploy-site   # build CSS + cdk deploy Z911SiteStack (uploads site/public, invalidates CloudFront)
 make site-url      # print stack outputs (distribution id/domain, bucket)
@@ -71,6 +72,14 @@ Keep the game stack's deploy targets (`deploy-game`, `destroy-game`) chaining `d
 - **WS protocol** (JSON text frames; full doc in `hub.py`). Client → server: `{"type":"hello","role":"board"}`, `{"type":"hello","role":"host","pin":"…"}`, `{"type":"hello","role":"player","team":"left|center|right","device":"<id ≤64>"}` (first; may be re-sent to switch team; the device id is fixed per connection), `{"type":"auth","pin":"…"}`, `{"type":"leave"}` (back to un-greeted, uncounted), `{"type":"ping"}`, and engine commands `{"type":<HOST_COMMANDS|PLAYER_COMMANDS>, …args, "id"?}`. Players' `team`/`device` always come from their hello. Server → client: `welcome {role, team, authed}`, `state {state: <projection>}` (on hello and every transition; coalesced, newest wins; `server_time`/`timer.remaining` stamped at send time), `devices {teams:{left,center,right}, boards, hosts}` (authed hosts only; distinct device ids per team), `buzz_result {result, locked_until, id?}` (buzzing phone only), `error {message, id?}` (sender only), `pong`.
 - Projections: board + un-PINned host → `public`; player → `public` with `team` (own Final wager/response); PIN-verified host → `host`. The PIN is checked per connection (`hmac.compare_digest`); 5 wrong on one socket closes it, 10 wrong across all sockets in 60 s blocks all PIN attempts for 30 s (doubling, max 15 min); no IP-based limits, and uvicorn proxy headers are off; pages keep it in localStorage (`madxix.hostPin`; also `madxix.team`, `madxix.device`). `web/static/client.js` (`MadXix.connect(helloFn, handlers)`) handles reconnect + re-hello.
 - Bad input (non-JSON, non-object, >8 KB, unknown types, bad args, wrong role) → `error` to that socket only; unexpected exceptions → `"server error"` and are logged. uvicorn `ws_max_size` is 64 KB.
+
+## Board (`/mad-xix/board`, `web/static/board.js` + `sounds.js`)
+
+- Read-only TV view for the iPad cast to a 16:9 TV. Renders only from the `public` projection; the one-time "Tap to start" screen (unlocks WebAudio, requests a Screen Wake Lock, re-requested on `visibilitychange`, tries fullscreen) is its only control.
+- Everything is sized in `--u` (1% of a letterboxed 16:9 stage, see the Board section of `web/src/game.css`); variable-length text (categories, clues, responses, podium names) is auto-fitted by `fit()` in `board.js`.
+- Clocks count down locally from `timer.remaining` via `MadXix.timeLeft(state)`. Sounds fire on state transitions (never on the first state after load/reconnect); the Final think loop just follows `phase == final_answering`.
+- All sounds are synthesized in `sounds.js`, nothing from the show: provenance in `web/SOUNDS.md` (update it if you add sounds).
+- `make seed-demo` (`mad_xix/demo.py`) overwrites the game named "Demo", makes it active and clears its live state. The running server keeps its in-memory game, so restart `make serve`/`make dev` afterwards (re-seeding while the server is already playing Demo can be overwritten by its next snapshot; stop it first).
 
 ## Conventions
 

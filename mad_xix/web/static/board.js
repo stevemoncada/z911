@@ -1,0 +1,473 @@
+// MAD XIX Board (/mad-xix/board): the read-only TV view, cast from the iPad.
+// Renders entirely from the server's public state (see hub.py / projections.py). The only control
+// is the one-time "Tap to start" screen, which unlocks audio and asks the iPad to stay awake.
+// Sounds fire on state *transitions* (never on the first state after load/reconnect), except the
+// Final think loop, which simply follows the phase.
+(function () {
+  "use strict";
+
+  const TEAMS = ["left", "center", "right"];
+  const $ = (id) => document.getElementById(id);
+  const S = window.MadXixSound;
+
+  let state = null;
+  let started = false;
+  let splashText = "";
+  let splashUntil = 0;
+  let splashTimer = null;
+  let toastTimer = null;
+  const shownScore = {}; // team -> last rendered score (for the bump animation)
+
+  const money = (n) => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US");
+  const teamOf = (s, id) => s.teams.find((t) => t.id === id) || { id, name: id, score: 0 };
+  const nameOf = (s, id) => teamOf(s, id).name;
+  const show = (el, on) => (el.hidden = !on);
+  const unit = () => $("stage").clientWidth / 100;
+
+  function toast(text, ms = 8000) {
+    const el = $("toast");
+    el.textContent = text;
+    show(el, true);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => show(el, false), ms);
+  }
+
+  // ---- auto-fit ------------------------------------------------------------------------------
+  // Largest font size (in stage units) at which `el` fits inside `box`, between minU and maxU.
+  // Cached on text + box size, so re-renders are free.
+  function fit(box, el, maxU, minU) {
+    const w = box.clientWidth;
+    const h = box.clientHeight;
+    if (!w || !h) return;
+    const key = `${el.textContent}|${w}x${h}`;
+    if (el.dataset.fit === key) return;
+    el.dataset.fit = key;
+    const u = unit();
+    const fits = () => el.offsetHeight <= h && el.scrollWidth <= Math.min(el.clientWidth, w) + 1;
+    let lo = minU * u;
+    let hi = maxU * u;
+    el.style.fontSize = `${hi}px`;
+    if (fits()) return;
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2;
+      el.style.fontSize = `${mid}px`;
+      if (fits()) lo = mid;
+      else hi = mid;
+    }
+    el.style.fontSize = `${lo}px`;
+  }
+
+  // ---- static DOM ----------------------------------------------------------------------------
+
+  const gridCats = [];
+  const gridCells = []; // [cat][row]
+  (function buildGrid() {
+    const grid = $("v-grid");
+    for (let c = 0; c < 6; c++) {
+      const cell = document.createElement("div");
+      cell.className = "cell cell-head";
+      const p = document.createElement("p");
+      p.className = "cell-cat";
+      cell.appendChild(p);
+      grid.appendChild(cell);
+      gridCats.push({ box: cell, text: p });
+      gridCells.push([]);
+    }
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 6; c++) {
+        const cell = document.createElement("div");
+        cell.className = "cell cell-val";
+        grid.appendChild(cell);
+        gridCells[c].push(cell);
+      }
+    }
+  })();
+
+  const podiums = {};
+  (function buildPodiums() {
+    for (const id of TEAMS) {
+      const el = document.createElement("div");
+      el.className = "podium";
+      el.innerHTML =
+        '<span class="podium-tag" hidden></span><div class="podium-light"></div>' +
+        '<div class="podium-score"></div><div class="podium-name"><p></p></div>';
+      $("podiums").appendChild(el);
+      podiums[id] = {
+        root: el,
+        tag: el.querySelector(".podium-tag"),
+        score: el.querySelector(".podium-score"),
+        nameBox: el.querySelector(".podium-name"),
+        name: el.querySelector(".podium-name p"),
+      };
+    }
+  })();
+
+  function makeClock(root) {
+    root.innerHTML =
+      '<span class="clock-label"></span><div class="clock-track"><div class="clock-fill"></div></div>' +
+      '<span class="clock-num"></span>';
+    return {
+      root,
+      label: root.querySelector(".clock-label"),
+      fill: root.querySelector(".clock-fill"),
+      num: root.querySelector(".clock-num"),
+    };
+  }
+  const clueClock = makeClock($("clue-clock"));
+  const finalClock = makeClock($("final-clock"));
+
+  // ---- views ---------------------------------------------------------------------------------
+
+  const VIEWS = ["v-grid", "v-clue", "v-dd", "v-splash", "v-final-intro", "v-final-clue", "v-final-reveal", "v-standings"];
+  const CLUE_PHASES = ["reading", "open", "answering", "revealed"];
+
+  function viewFor(s) {
+    if (splashText && performance.now() < splashUntil) return "v-splash";
+    if (s.phase === "dd_wager") return "v-dd";
+    if (CLUE_PHASES.includes(s.phase) && s.current) return "v-clue";
+    if (s.phase === "final_wagers" || s.phase === "final_locked") return "v-final-intro";
+    if (s.phase === "final_answering") return "v-final-clue";
+    if (s.phase === "final_reveal") return "v-final-reveal";
+    if (s.phase === "final_standings") return "v-standings";
+    return "v-grid";
+  }
+
+  function render() {
+    const s = state;
+    if (!s) return;
+    const view = viewFor(s);
+    for (const v of VIEWS) show($(v), v === view);
+
+    const lightsOn = s.phase === "open";
+    $("light-l").classList.toggle("on", lightsOn);
+    $("light-r").classList.toggle("on", lightsOn);
+
+    renderPodiums(s);
+    if (view === "v-grid") renderGrid(s);
+    else if (view === "v-clue") renderClue(s);
+    else if (view === "v-dd") renderDD(s);
+    else if (view === "v-splash") $("splash-text").textContent = splashText;
+    else if (view === "v-final-intro") renderFinalIntro(s);
+    else if (view === "v-final-clue") renderFinalClue(s);
+    else if (view === "v-final-reveal") renderFinalReveal(s);
+    else if (view === "v-standings") renderStandings(s);
+
+    if (started) S.think(s.phase === "final_answering");
+    tickClocks();
+  }
+
+  function renderGrid(s) {
+    const board = s.board;
+    for (let c = 0; c < 6; c++) {
+      const cat = board && board.categories[c];
+      gridCats[c].text.textContent = cat ? cat.title : "";
+      fit(gridCats[c].box, gridCats[c].text, 2.6, 1);
+      for (let r = 0; r < 5; r++) {
+        const cell = cat && cat.cells[r];
+        const el = gridCells[c][r];
+        el.textContent = cell && cell.available ? money(cell.value) : "";
+        el.classList.toggle("played", !(cell && cell.available));
+      }
+    }
+  }
+
+  function renderClue(s) {
+    const cur = s.current;
+    $("clue-cat").textContent = cur.category;
+    $("clue-val").textContent = cur.daily_double
+      ? `Daily Double${cur.wager != null ? " · " + money(cur.wager) : ""}`
+      : money(cur.value);
+    $("clue-text").textContent = cur.clue || "";
+    const revealed = s.phase === "revealed";
+    // Give the response the room it needs once revealed: the clue gets a smaller budget.
+    $("v-clue").classList.toggle("revealed", revealed);
+    fit($("clue-box"), $("clue-text"), revealed ? 4.4 : 6.2, 1.6);
+    const answering = s.phase === "answering";
+    show($("clue-open"), s.phase === "open");
+    show($("clue-clock"), answering);
+    show($("clue-reveal"), revealed);
+    if (revealed) {
+      $("reveal-text").textContent = cur.response || "";
+      fit($("reveal-box"), $("reveal-text"), 6, 2.2);
+      const out = $("reveal-outcome");
+      const amount = cur.daily_double ? cur.wager || 0 : cur.value;
+      const who = cur.daily_double ? s.control : cur.buzzed_team;
+      out.className = "outcome";
+      if (cur.outcome === "correct" && who) {
+        out.textContent = `${nameOf(s, who)} +${money(amount)}`;
+        out.classList.add("good");
+      } else if (cur.outcome === "wrong" && who) {
+        out.textContent = `${nameOf(s, who)} −${money(amount)}`;
+        out.classList.add("bad");
+      } else {
+        out.textContent = "Nobody got it";
+      }
+    }
+  }
+
+  function renderDD(s) {
+    const cur = s.current;
+    const who = s.control ? nameOf(s, s.control) : "";
+    $("dd-sub").textContent = [cur && cur.category, who && `${who} is wagering`]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  function renderFinalIntro(s) {
+    const fin = s.final || {};
+    $("fi-cat").textContent = fin.category || "";
+    fit($("fi-box"), $("fi-cat"), 8, 2.5);
+    const none = fin.eligible && fin.eligible.length === 0;
+    $("fi-sub").textContent = none
+      ? "No team qualified for Final Jeopardy"
+      : s.phase === "final_locked"
+        ? "Wagers are locked"
+        : "Teams, make your wagers";
+  }
+
+  function renderFinalClue(s) {
+    const fin = s.final || {};
+    $("fc-cat").textContent = fin.category || "";
+    $("fc-text").textContent = fin.clue || "";
+    fit($("fc-box"), $("fc-text"), 6.2, 1.8);
+  }
+
+  function renderFinalReveal(s) {
+    const fin = s.final || { teams: {} };
+    $("fr-cat").textContent = fin.category || "";
+    $("fr-clue").textContent = fin.clue || "";
+    fit($("fr-box"), $("fr-clue"), 3, 1.2);
+    const order = fin.reveal_order && fin.reveal_order.length ? fin.reveal_order : fin.eligible || [];
+    const ol = $("fr-rows");
+    ol.textContent = "";
+    if (!order.length) {
+      const li = document.createElement("li");
+      li.className = "fr-row";
+      li.textContent = "No team played Final Jeopardy";
+      ol.appendChild(li);
+    }
+    for (const id of order) {
+      const t = (fin.teams || {})[id] || {};
+      const li = document.createElement("li");
+      li.className = "fr-row";
+      if (fin.current_team === id) li.classList.add("current");
+      if (t.correct === true) li.classList.add("good");
+      if (t.correct === false) li.classList.add("bad");
+      const cells = [
+        ["fr-name", nameOf(s, id)],
+        ["fr-resp", t.response != null ? t.response || "(no response)" : fin.current_team === id ? "…" : ""],
+        ["fr-wager", t.wager != null ? money(t.wager) : ""],
+        ["fr-mark", t.correct === true ? "Right" : t.correct === false ? "Wrong" : ""],
+      ];
+      for (const [cls, text] of cells) {
+        const span = document.createElement("span");
+        span.className = cls;
+        span.textContent = text;
+        li.appendChild(span);
+      }
+      ol.appendChild(li);
+    }
+  }
+
+  function renderStandings(s) {
+    const ranked = [...s.teams].sort((a, b) => b.score - a.score);
+    const top = ranked.length ? ranked[0].score : 0;
+    const ol = $("st-rows");
+    ol.textContent = "";
+    for (const t of ranked) {
+      const li = document.createElement("li");
+      li.className = "st-row" + (t.score === top ? " winner" : "");
+      li.innerHTML = '<span class="st-name"></span><span class="st-score"></span>';
+      li.querySelector(".st-name").textContent = t.name;
+      li.querySelector(".st-score").textContent = money(t.score);
+      ol.appendChild(li);
+    }
+    const resp = s.final && s.final.response;
+    $("st-resp").textContent = resp ? `Final Jeopardy response: ${resp}` : "";
+  }
+
+  function podiumTag(s, id) {
+    const cur = s.current;
+    const fin = s.final;
+    if (s.round === "final" && fin) {
+      if (!(fin.eligible || []).includes(id)) return "Sitting out";
+      const t = fin.teams[id] || {};
+      if (t.correct === true) return "Right";
+      if (t.correct === false) return "Wrong";
+      if (s.phase === "final_wagers") return t.wager_submitted ? "Wager in" : "Wagering";
+      if (s.phase === "final_answering" && t.response_submitted) return "Response in";
+      return "";
+    }
+    if (cur && CLUE_PHASES.concat("dd_wager").includes(s.phase)) {
+      if (cur.daily_double) return s.control === id ? "Daily Double" : "";
+      if (cur.locked_teams.includes(id)) return "Locked out";
+      if (cur.buzzed_team === id && s.phase === "answering") return "Buzzed in";
+      return "";
+    }
+    if (s.phase === "board" && s.control === id) return "Picks next";
+    return "";
+  }
+
+  function podiumLit(s, id) {
+    const cur = s.current;
+    if (s.phase === "final_reveal") return s.final && s.final.current_team === id;
+    if (!cur) return false;
+    if (cur.daily_double) return ["dd_wager", "reading", "answering"].includes(s.phase) && s.control === id;
+    return s.phase === "answering" && cur.buzzed_team === id;
+  }
+
+  function renderPodiums(s) {
+    for (const id of TEAMS) {
+      const p = podiums[id];
+      const t = teamOf(s, id);
+      p.score.textContent = money(t.score);
+      p.score.classList.toggle("neg", t.score < 0);
+      if (shownScore[id] !== undefined && shownScore[id] !== t.score) {
+        p.score.classList.remove("bump");
+        void p.score.offsetWidth; // restart the animation
+        p.score.classList.add("bump");
+      }
+      shownScore[id] = t.score;
+      p.name.textContent = t.name;
+      fit(p.nameBox, p.name, 2.4, 1);
+      const tag = podiumTag(s, id);
+      p.tag.textContent = tag;
+      show(p.tag, !!tag);
+      p.root.classList.toggle("lit", podiumLit(s, id));
+      const locked = !!(s.current && s.current.locked_teams.includes(id) && CLUE_PHASES.includes(s.phase));
+      const out = !!(s.round === "final" && s.final && !(s.final.eligible || []).includes(id));
+      p.root.classList.toggle("dim", locked || out);
+    }
+  }
+
+  // ---- clocks (every frame; server-time-corrected via MadXix.timeLeft) -----------------------
+
+  function setClock(clock, label, kind, left, total, up) {
+    clock.root.dataset.kind = up ? "up" : kind;
+    clock.label.textContent = up ? "Time's up" : label;
+    const frac = up || !total ? 0 : Math.min(1, left / total);
+    clock.fill.style.transform = `scaleX(${frac})`;
+    clock.num.textContent = up ? "0" : String(Math.ceil(left));
+  }
+
+  function tickClocks() {
+    const s = state;
+    if (!s) return;
+    const t = s.timer;
+    const left = MadXix.timeLeft(s);
+    if (s.phase === "answering" && s.current) {
+      const who = s.current.daily_double ? s.control : s.current.buzzed_team;
+      const name = who ? nameOf(s, who) : "";
+      if (s.times_up) setClock(clueClock, name, "answer", 0, 0, true);
+      else if (t && t.kind === "lead_in") setClock(clueClock, name, "lead_in", left, t.duration, false);
+      else if (t && t.kind === "answer") setClock(clueClock, name, "answer", left, t.duration, false);
+      else setClock(clueClock, name, "answer", 0, 0, false);
+    }
+    if (s.phase === "final_answering") {
+      if (t && t.kind === "final") setClock(finalClock, "Final answers", "final", left, t.duration, false);
+      else setClock(finalClock, "Final answers", "final", 0, 0, true);
+    }
+  }
+
+  function frame() {
+    tickClocks();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---- transitions → sounds + splashes -------------------------------------------------------
+
+  function splash(text, ms) {
+    splashText = text;
+    splashUntil = performance.now() + ms;
+    clearTimeout(splashTimer);
+    splashTimer = setTimeout(() => {
+      splashText = "";
+      render();
+    }, ms + 20);
+  }
+
+  function transitions(p, s) {
+    if (p.round !== s.round) {
+      if (s.round === "double") splash("Double Jeopardy!", 3000);
+      else if (s.round === "final") splash("Final Jeopardy!", 3000);
+    }
+    if (!started) return;
+    const pc = p.current;
+    const sc = s.current;
+    if (s.phase === "dd_wager" && p.phase !== "dd_wager") S.dailyDouble();
+    if (
+      s.phase === "answering" &&
+      sc &&
+      !sc.daily_double &&
+      sc.buzzed_team &&
+      (p.phase !== "answering" || !pc || pc.buzzed_team !== sc.buzzed_team)
+    ) {
+      S.buzz();
+    }
+    const answerUp = s.times_up && !p.times_up;
+    const buzzWindowUp = p.phase === "open" && s.phase === "revealed" && sc && sc.outcome === "dead";
+    const finalUp = p.phase === "final_answering" && s.phase === "final_reveal";
+    if (answerUp || buzzWindowUp || finalUp) S.timesUp();
+  }
+
+  // ---- start screen: audio unlock + wake lock ------------------------------------------------
+
+  let wakeLock = null;
+  async function requestWakeLock() {
+    if (!("wakeLock" in navigator)) return false;
+    if (wakeLock) return true;
+    try {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => (wakeLock = null));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function enterFullscreen() {
+    const el = document.documentElement;
+    const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!fn) return;
+    try {
+      const r = fn.call(el);
+      if (r && r.catch) r.catch(() => {});
+    } catch (_) {
+      /* not allowed here: fine */
+    }
+  }
+
+  $("start").addEventListener("click", async () => {
+    started = true;
+    const audio = S.unlock();
+    show($("start"), false);
+    enterFullscreen();
+    render();
+    const awake = await requestWakeLock();
+    const notes = [];
+    if (!audio) notes.push("sound isn't available in this browser");
+    if (!awake) notes.push("keep-awake isn't available — set Auto-Lock to Never");
+    if (notes.length) toast(notes.join(" · "));
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !started) return;
+    S.resume();
+    requestWakeLock();
+  });
+
+  window.addEventListener("resize", render);
+
+  // ---- connection ----------------------------------------------------------------------------
+
+  MadXix.connect(() => ({ type: "hello", role: "board" }), {
+    onStatus: (up) => show($("conn"), !up),
+    onState: (s) => {
+      const p = state;
+      state = s;
+      if (p) transitions(p, s);
+      render();
+    },
+  });
+})();
