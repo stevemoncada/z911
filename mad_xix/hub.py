@@ -5,24 +5,29 @@ Protocol (JSON text frames; see CLAUDE.md "Game server" for the summary the view
 Client -> server
     {"type": "hello", "role": "board"}
     {"type": "hello", "role": "host"}
-    {"type": "hello", "role": "player", "team": "left", "device": "<stable id>"}
+    {"type": "hello", "role": "player", "team": "left", "device": "<stable id>", "name": "Bob"}
     {"type": "leave"}                               -- back to un-greeted (phone re-picking team)
     {"type": "ping"}
     {"type": <engine command>, ...args, "id": <optional, echoed on errors/results>}
 
-``hello`` must come first and may be re-sent (e.g. a phone switching team; a connection's device
-id is fixed by its first player hello). Host authorization is decided once, on the WebSocket
-upgrade, from the Clerk session cookie (``mad_xix.auth``): the server passes the allowlisted user
-to ``Hub.connect(host_user=...)``. A host hello on a connection without one gets the public view
-and its ``HOST_COMMANDS`` are rejected (sign in at ``/mad-xix/auth/login``, then reconnect).
-Players may send
-``PLAYER_COMMANDS`` and their ``team``/``device`` always come from their ``hello`` (any in the
-message are ignored); the board sends nothing but ``hello``/``ping``.
+``hello`` must come first and may be re-sent (e.g. a phone switching team or name; a connection's
+device id is fixed by its first player hello). A player ``name`` is required: it is trimmed and
+runs of spaces collapsed, then must be 1-20 ASCII letters/digits with single spaces between words
+(``content.normalize_player_name``); anything else is an ``error``.
+
+Host authorization is decided once, on the WebSocket upgrade, from the Clerk session cookie
+(``mad_xix.auth``): the server passes the allowlisted user to ``Hub.connect(host_user=...)``. A
+host hello on a connection without one gets the public view and its ``HOST_COMMANDS`` are
+rejected (sign in at ``/mad-xix/auth/login``, then reconnect). Players may send
+``PLAYER_COMMANDS`` and their ``team``/``device``/``name`` always come from their ``hello`` (any in
+the message are ignored; a winning buzz records the name as ``current.buzzed_player``); the
+board sends nothing but ``hello``/``ping``.
 
 Server -> client
     {"type": "welcome", "role": ..., "team": ..., "authed": bool}
     {"type": "state", "state": <projection>}       -- on hello and after every transition
-    {"type": "devices", "teams": {"left": n, ...}, "boards": n, "hosts": n}   -- authed hosts
+    {"type": "devices", "teams": {"left": n, ...}, "names": {"left": ["Bob", ...], ...},
+     "boards": n, "hosts": n}                       -- authed hosts; names sorted, distinct
     {"type": "buzz_result", "result": "won"|"early"|..., "locked_until": ts|null, "id"?}
     {"type": "error", "message": "...", "id"?}       -- only to the sender
     {"type": "pong"}
@@ -42,7 +47,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from .content import TEAMS, TeamId, is_team
+from .content import PLAYER_NAME_RULE, TEAMS, TeamId, is_team, normalize_player_name
 from .engine import HOST_COMMANDS, PLAYER_COMMANDS, BuzzResult, GameEngine, GameError
 
 log = logging.getLogger("mad_xix.hub")
@@ -66,6 +71,7 @@ class Connection:
     role: Role | None = None
     team: TeamId | None = None
     device: str | None = None  # fixed by the first player hello; never changes afterwards
+    name: str | None = None  # player's validated name (from the latest player hello)
     host_user: str | None = None  # allowlisted Clerk user id from the upgrade's session cookie
     authed: bool = False  # role == "host" and host_user is set
     outbox: asyncio.Queue[str | None] = field(default_factory=asyncio.Queue)
@@ -200,7 +206,7 @@ class Hub:
         if kind in PLAYER_COMMANDS:
             if conn.role != "player" or conn.team is None or conn.device is None:
                 raise GameError("only player phones can do that")
-            cmd = {**msg, "team": conn.team, "device": conn.device}
+            cmd = {**msg, "team": conn.team, "device": conn.device, "player": conn.name}
             result = self._engine().apply(cmd)
             if isinstance(result, BuzzResult):
                 self._buzz_result(conn, result, ref)
@@ -213,6 +219,7 @@ class Hub:
             raise GameError("role must be board, host or player")
         team: TeamId | None = None
         device: str | None = None
+        name: str | None = None
         if role == "player":
             raw_team, raw_device = msg.get("team"), msg.get("device")
             if not is_team(raw_team):
@@ -222,8 +229,11 @@ class Hub:
             if conn.device is not None and raw_device != conn.device:
                 # Keeps early-buzz lockouts and device counts honest on this socket.
                 raise GameError("device id can't change on this connection")
+            name = normalize_player_name(msg.get("name"))
+            if name is None:
+                raise GameError(PLAYER_NAME_RULE)
             team, device = raw_team, raw_device
-        conn.role, conn.team = role, team
+        conn.role, conn.team, conn.name = role, team, name
         conn.authed = role == "host" and conn.host_user is not None
         conn.device = conn.device or device
         self._welcome(conn)
@@ -232,7 +242,7 @@ class Hub:
 
     def _leave(self, conn: Connection) -> None:
         """Back to un-greeted (e.g. a phone choosing a new team): no state, not counted."""
-        conn.role, conn.team, conn.authed = None, None, False
+        conn.role, conn.team, conn.name, conn.authed = None, None, None, False
         self._welcome(conn)
         self._broadcast_devices()
 
@@ -257,15 +267,23 @@ class Hub:
 
     def device_counts(self) -> dict[str, Any]:
         teams: dict[str, set[str]] = {t: set() for t in TEAMS}
+        names: dict[str, set[str]] = {t: set() for t in TEAMS}
         boards = hosts = 0
         for c in self.connections:
             if c.role == "player" and c.team is not None and c.device is not None:
                 teams[c.team].add(c.device)
+                if c.name:
+                    names[c.team].add(c.name)
             elif c.role == "board":
                 boards += 1
             elif c.role == "host":
                 hosts += 1
-        return {"teams": {t: len(d) for t, d in teams.items()}, "boards": boards, "hosts": hosts}
+        return {
+            "teams": {t: len(d) for t, d in teams.items()},
+            "names": {t: sorted(n, key=str.lower) for t, n in names.items()},
+            "boards": boards,
+            "hosts": hosts,
+        }
 
     def _devices_msg(self) -> dict[str, Any]:
         return {"type": "devices", **self.device_counts()}

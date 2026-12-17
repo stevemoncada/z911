@@ -115,6 +115,8 @@
         `text-[11px] ${n === 0 ? "text-red-300" : "opacity-70"}`,
         n == null ? "…" : `${n} phone${n === 1 ? "" : "s"}`,
       );
+      const who = devices && devices.names ? devices.names[t.id] || [] : [];
+      if (who.length) phones.title = who.join(", ");
       if (hot === t.id) phones.className = "text-[11px] opacity-70";
       c.append(phones);
       box.append(c);
@@ -454,7 +456,11 @@
       case "answering": {
         const team = cur.daily_double ? s.control : cur.buzzed_team;
         const amt = cur.daily_double ? cur.wager : cur.value;
-        headline = cur.daily_double ? `${nameOf(s, team)} answers` : `${nameOf(s, team)} buzzed in!`;
+        headline = cur.daily_double
+          ? `${nameOf(s, team)} answers`
+          : cur.buzzed_player
+            ? `${cur.buzzed_player} (${nameOf(s, team)}) buzzed in!`
+            : `${nameOf(s, team)} buzzed in!`;
         subline = s.times_up
           ? "Time's up — mark it."
           : s.timer && s.timer.kind === "lead_in"

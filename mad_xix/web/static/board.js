@@ -316,7 +316,7 @@
     if (cur && CLUE_PHASES.concat("dd_wager").includes(s.phase)) {
       if (cur.daily_double) return s.control === id ? "Daily Double" : "";
       if (cur.locked_teams.includes(id)) return "Locked out";
-      if (cur.buzzed_team === id && s.phase === "answering") return "Buzzed in";
+      if (cur.buzzed_team === id && s.phase === "answering") return cur.buzzed_player || "Buzzed in";
       return "";
     }
     if (s.phase === "board" && s.control === id) return "Picks next";
@@ -372,7 +372,9 @@
     const left = MadXix.timeLeft(s);
     if (s.phase === "answering" && s.current) {
       const who = s.current.daily_double ? s.control : s.current.buzzed_team;
-      const name = who ? nameOf(s, who) : "";
+      const player = s.current.daily_double ? null : s.current.buzzed_player;
+      const team = who ? nameOf(s, who) : "";
+      const name = player ? `${player} · ${team}` : team;
       if (s.times_up) setClock(clueClock, name, "answer", 0, 0, true);
       else if (t && t.kind === "lead_in") setClock(clueClock, name, "lead_in", left, t.duration, false);
       else if (t && t.kind === "answer") setClock(clueClock, name, "answer", left, t.duration, false);

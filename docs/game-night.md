@@ -7,7 +7,7 @@ with the `cdk` AWS profile.
 
 | Who | URL | Notes |
 | --- | --- | --- |
-| **Players** (share this one) | https://z911empire.com/mad-xix/play | Pick Left / Center / Right, then a big buzzer. Any number of phones per team. "switch team" link under the score. |
+| **Players** (share this one) | https://z911empire.com/mad-xix/play | Type a name (letters/numbers, shown on the TV and host phone when that phone buzzes), pick Left / Center / Right, then a big buzzer. Any number of phones per team. "change name / team" link under the score. |
 | **Board** (iPad on the TV) | https://z911empire.com/mad-xix/board | Read-only. One "Tap to start". |
 | **Host** (your phone) | https://z911empire.com/mad-xix/host | Clerk sign-in, allowlisted account only. |
 | Chooser | https://z911empire.com/mad-xix | Links to all three. |

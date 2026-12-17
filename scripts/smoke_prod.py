@@ -348,7 +348,9 @@ class Smoke:
         for name, team in (("L1", "left"), ("L2", "left"), ("C1", "center"), ("R1", "right")):
             dev = f"smoke-{name}-{int(time.time())}"
             players[name], _ = await open_client(
-                self.base, name, {"role": "player", "team": team, "device": dev}
+                self.base,
+                name,
+                {"role": "player", "team": team, "device": dev, "name": f"Smoke {name}"},
             )
             everyone.append(players[name])
         try:
@@ -471,16 +473,26 @@ class Smoke:
         team_of = {"L1": "left", "L2": "left", "C1": "center", "R1": "right"}
         w_team = team_of[winners[0]]
         bs = await board.state(
-            lambda s: s["phase"] == "answering" and s["current"]["buzzed_team"] == w_team,
-            "board shows winner",
+            lambda s: (
+                s["phase"] == "answering"
+                and s["current"]["buzzed_team"] == w_team
+                and s["current"]["buzzed_player"] == f"Smoke {winners[0]}"
+            ),
+            "board shows winner (team + player name)",
         )
-        self.ok("buzz race: exactly one winner", f"{results}")
+        self.ok(
+            "buzz race: exactly one winner", f"{results}, named {bs['current']['buzzed_player']}"
+        )
 
         s = await self.host_cmd(
             h,
             {"type": "judge", "correct": False},
-            lambda s: s["phase"] == "open" and w_team in s["current"]["locked_teams"],
-            "rebound open",
+            lambda s: (
+                s["phase"] == "open"
+                and w_team in s["current"]["locked_teams"]
+                and s["current"]["buzzed_player"] is None
+            ),
+            "rebound open (buzzed player cleared)",
         )
         check(scores(s)[w_team] == -200, f"wrong answer score {scores(s)}")
         same_team = [n for n in p if team_of[n] == w_team]

@@ -679,6 +679,9 @@
   padding: calc(var(--u) * 0.2) calc(var(--u) * 1);
   border-radius: 9999px;
   white-space: nowrap;
+  max-width: 96%; /* a buzzing player's name (up to 20 chars) shows here */
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-display);
   font-size: calc(var(--u) * 1.15);
   text-transform: uppercase;

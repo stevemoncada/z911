@@ -73,6 +73,7 @@ def _current(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
         "daily_double": cur.daily_double,
         "wager": cur.wager,
         "buzzed_team": cur.buzzed_team,
+        "buzzed_player": cur.buzzed_player,
         "locked_teams": list(cur.locked_teams),
         "outcome": cur.outcome,
         "clue": content.clue if (host or s.phase in _CLUE_VISIBLE) else None,

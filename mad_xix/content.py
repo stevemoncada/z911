@@ -9,6 +9,7 @@ Clue values are not stored: they are derived from the round and row
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
@@ -37,6 +38,32 @@ def as_team(value: object) -> TeamId:
     if not is_team(value):
         raise ContentError(f"unknown team {value!r}; expected one of {', '.join(TEAMS)}")
     return cast(TeamId, value)
+
+
+# Player names (typed on the phone, shown on the TV/host when that phone buzzes): plain ASCII
+# letters and digits, single spaces between words, 1-20 characters. No Unicode, no emoji.
+PLAYER_NAME_MAX = 20
+PLAYER_NAME_RE = re.compile(r"[A-Za-z0-9]+( [A-Za-z0-9]+)*")
+PLAYER_NAME_RULE = (
+    f"name must be 1-{PLAYER_NAME_MAX} letters or digits (A-Z, 0-9), single spaces between words"
+)
+
+
+def is_player_name(value: object) -> bool:
+    """The strict rule, applied as-is (no trimming)."""
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= PLAYER_NAME_MAX
+        and PLAYER_NAME_RE.fullmatch(value) is not None
+    )
+
+
+def normalize_player_name(value: object) -> str | None:
+    """Trim and collapse runs of spaces, then apply the strict rule; ``None`` if invalid."""
+    if not isinstance(value, str):
+        return None
+    name = re.sub(r" {2,}", " ", value.strip())
+    return name if is_player_name(name) else None
 
 
 def as_round(value: object) -> RoundId:

@@ -1,10 +1,15 @@
-// MAD XIX player phone (/mad-xix/play): team pick, waiting screen, buzzer, Final wager/response.
-// Renders entirely from the server's state (see hub.py); the only local state is the team choice,
-// the device id (client.js), and short-lived buzz feedback.
+// MAD XIX player phone (/mad-xix/play): name + team pick, waiting screen, buzzer, Final
+// wager/response. Renders entirely from the server's state (see hub.py); the only local state is
+// the name and team choice, the device id (client.js), and short-lived buzz feedback.
 (function () {
   "use strict";
 
   const TEAM_KEY = "madxix.team";
+  const NAME_KEY = "madxix.name";
+  // Same rule as the server (content.normalize_player_name): trim, collapse runs of spaces, then
+  // 1-20 ASCII letters/digits with single spaces between words.
+  const NAME_RE = /^[A-Za-z0-9]+( [A-Za-z0-9]+)*$/;
+  const NAME_MAX = 20;
   const TEAM_IDS = ["left", "center", "right"];
   const DEFAULT_NAMES = { left: "Left", center: "Center", right: "Right" };
   const $ = (id) => document.getElementById(id);
@@ -23,6 +28,17 @@
     const t = localStorage.getItem(TEAM_KEY);
     return TEAM_IDS.includes(t) ? t : null;
   }
+
+  const cleanName = (raw) => String(raw || "").trim().replace(/ {2,}/g, " ");
+  const validName = (n) => n.length > 0 && n.length <= NAME_MAX && NAME_RE.test(n);
+
+  function playerName() {
+    const n = cleanName(localStorage.getItem(NAME_KEY));
+    return validName(n) ? n : null;
+  }
+
+  // Both a valid saved name and a team: returning phones go straight back in.
+  const ready = () => !!(team() && playerName());
 
   const money = (n) => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US");
   const nameOf = (id) => names[id] || DEFAULT_NAMES[id] || id;
@@ -123,13 +139,14 @@
   }
 
   function render() {
-    const t = team();
+    const t = ready() ? team() : null;
     show($("pick"), !t);
     show($("play"), !!t);
     if (!t) return;
 
     const s = last && last.my_team === t ? last : null;
     const me = s && s.teams.find((x) => x.id === t);
+    $("me-name").textContent = playerName();
     $("team-name").textContent = nameOf(t);
     $("team-score").textContent = me ? money(me.score) : "";
 
@@ -186,7 +203,9 @@
             if (!leadIn) timer = left;
             buzzer("won", "YOU'RE IN!");
           } else {
-            subline = `${nameOf(cur.buzzed_team)} buzzed in`;
+            subline = cur.buzzed_player
+              ? `${cur.buzzed_player} (${nameOf(cur.buzzed_team)}) buzzed in`
+              : `${nameOf(cur.buzzed_team)} buzzed in`;
             buzzer("out", nameOf(cur.buzzed_team).toUpperCase());
           }
           break;
@@ -308,7 +327,10 @@
   // ---- connection --------------------------------------------------------------------------
 
   const game = MadXix.connect(
-    () => (team() ? { type: "hello", role: "player", team: team(), device: MadXix.deviceId() } : null),
+    () =>
+      ready()
+        ? { type: "hello", role: "player", team: team(), device: MadXix.deviceId(), name: playerName() }
+        : null,
     {
       onStatus(up) {
         const el = $("status");
@@ -344,7 +366,12 @@
             setNote("Your team is locked out of this clue.", 1500);
             break;
           case "too_late":
-            setNote(cur && cur.buzzed_team ? `Too late — ${nameOf(cur.buzzed_team)} got it.` : "Too late!", 1500);
+            setNote(
+              cur && cur.buzzed_team
+                ? `Too late — ${cur.buzzed_player ? `${cur.buzzed_player} (${nameOf(cur.buzzed_team)})` : nameOf(cur.buzzed_team)} got it.`
+                : "Too late!",
+              1500,
+            );
             break;
           default:
             break;
@@ -353,6 +380,11 @@
       },
       onError(m) {
         if (/^team must be/.test(m.message || "")) localStorage.removeItem(TEAM_KEY);
+        if (/^name must be/.test(m.message || "")) {
+          localStorage.removeItem(NAME_KEY);
+          last = null;
+          prevPhase = null;
+        }
         setMessage(m.message);
         render();
       },
@@ -361,8 +393,45 @@
 
   // ---- input -------------------------------------------------------------------------------
 
+  // Name field: runs of spaces collapse as you type; anything but ASCII letters/digits/spaces is
+  // flagged inline and the team buttons stay disabled until the name is valid.
+  function checkName() {
+    const input = $("player-name");
+    const collapsed = input.value.replace(/^ +/, "").replace(/ {2,}/g, " ");
+    if (collapsed !== input.value) input.value = collapsed;
+    const n = cleanName(input.value);
+    const hint = $("name-hint");
+    let problem = "";
+    if (/[^A-Za-z0-9 ]/.test(input.value)) problem = "Only letters A–Z and numbers 0–9 (no accents, emoji or symbols).";
+    else if (n.length > NAME_MAX) problem = `At most ${NAME_MAX} characters.`;
+    const ok = !problem && validName(n);
+    hint.textContent = problem || (n ? "Now pick your team." : "Letters and numbers, up to 20.");
+    hint.classList.toggle("text-red-300", !!problem);
+    hint.classList.toggle("text-white/60", !problem);
+    input.setAttribute("aria-invalid", problem ? "true" : "false");
+    document.querySelectorAll("[data-team]").forEach((b) => {
+      b.disabled = !ok;
+      b.classList.toggle("opacity-40", !ok);
+    });
+    return ok ? n : null;
+  }
+
+  $("player-name").value = localStorage.getItem(NAME_KEY) || "";
+  $("player-name").addEventListener("input", checkName);
+  $("name-form").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    $("player-name").blur();
+  });
+  checkName();
+
   document.querySelectorAll("[data-team]").forEach((b) =>
     b.addEventListener("click", () => {
+      const n = checkName();
+      if (!n) {
+        $("player-name").focus();
+        return;
+      }
+      localStorage.setItem(NAME_KEY, n);
       localStorage.setItem(TEAM_KEY, b.dataset.team);
       last = null;
       prevPhase = null;
@@ -376,12 +445,14 @@
     localStorage.removeItem(TEAM_KEY);
     last = null;
     prevPhase = null;
+    $("player-name").value = playerName() || "";
+    checkName();
     game.send({ type: "leave" });
     render();
   });
 
   function buzz() {
-    if (!team()) return;
+    if (!ready()) return;
     game.send({ type: "buzz", id: ++buzzSeq });
     const b = $("buzz");
     b.classList.add("pressed");

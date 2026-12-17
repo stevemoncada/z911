@@ -181,6 +181,7 @@ class CurrentClue:
     wager: int | None = None
     locked_teams: list[TeamId] = field(default_factory=list)
     buzzed_team: TeamId | None = None
+    buzzed_player: str | None = None  # name the buzzing phone joined with; clears with buzzed_team
     outcome: Outcome | None = None
 
     @property
@@ -200,6 +201,7 @@ class CurrentClue:
             "wager": self.wager,
             "locked_teams": list(self.locked_teams),
             "buzzed_team": self.buzzed_team,
+            "buzzed_player": self.buzzed_player,
             "outcome": self.outcome,
         }
 
@@ -213,6 +215,7 @@ class CurrentClue:
             wager=None if d.get("wager") is None else int(d["wager"]),
             locked_teams=[as_team(t) for t in d.get("locked_teams", [])],
             buzzed_team=None if d.get("buzzed_team") is None else as_team(d["buzzed_team"]),
+            buzzed_player=None if d.get("buzzed_player") is None else str(d["buzzed_player"]),
             outcome=cast("Outcome | None", d.get("outcome")),
         )
 
@@ -604,7 +607,12 @@ class GameEngine:
                 case "reset_settings":
                     return self.reset_settings()
                 case "buzz":
-                    return self.buzz(as_team(a["team"]), str(a["device"]))
+                    player = a.get("player")
+                    return self.buzz(
+                        as_team(a["team"]),
+                        str(a["device"]),
+                        None if player is None else str(player),
+                    )
                 case "final_wager":
                     return self.submit_final_wager(as_team(a["team"]), _as_int(a["amount"]))
                 case "final_response":
@@ -704,8 +712,11 @@ class GameEngine:
             self._start_timer(TimerKind.BUZZ_WINDOW)
         self._commit()
 
-    def buzz(self, team: TeamId, device: str) -> BuzzResult:
-        """A phone buzzed. Arrival order at this (single-threaded) call decides; no ties."""
+    def buzz(self, team: TeamId, device: str, player: str | None = None) -> BuzzResult:
+        """A phone buzzed. Arrival order at this (single-threaded) call decides; no ties.
+
+        ``player`` is the name that phone joined with (the hub passes the validated one); the
+        winner's is kept as ``buzzed_player`` for the TV and host."""
         s = self._state
         cur = s.current
         now = self._sched.now()
@@ -724,6 +735,7 @@ class GameEngine:
         if team in cur.locked_teams:
             return BuzzResult.TEAM_LOCKED
         cur.buzzed_team = team
+        cur.buzzed_player = player
         s.phase = Phase.ANSWERING
         s.times_up = False
         self._start_timer(TimerKind.LEAD_IN)
@@ -767,6 +779,7 @@ class GameEngine:
         else:
             cur.locked_teams.append(team)
             cur.buzzed_team = None
+            cur.buzzed_player = None
             if all(t in cur.locked_teams for t in TEAMS):
                 self._finish_clue("dead")
             else:

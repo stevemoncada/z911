@@ -122,8 +122,10 @@ async def _clue_open_buzz_judge(tmp_path: Path) -> None:
         game_server(tmp_path) as addr,
         client(addr, {"role": "board"}) as board,
         host_page(addr) as host,
-        client(addr, {"role": "player", "team": "left", "device": "L1"}) as left,
-        client(addr, {"role": "player", "team": "center", "device": "C1"}) as center,
+        client(addr, {"role": "player", "team": "left", "device": "L1", "name": "Pl L1"}) as left,
+        client(
+            addr, {"role": "player", "team": "center", "device": "C1", "name": "Pl C1"}
+        ) as center,
     ):
         for c in (board, host, left, center):
             await c.state(phase("board"))
@@ -217,7 +219,9 @@ async def _host_auth(tmp_path: Path) -> None:
 
         # The same signed-in socket saying hello as a player is just a player.
         async with client(addr, cookie=session_cookie()) as p:
-            await p.send({"type": "hello", "role": "player", "team": "left", "device": "P"})
+            await p.send(
+                {"type": "hello", "role": "player", "team": "left", "device": "P", "name": "Pl P"}
+            )
             assert (await p.expect(lambda m: m["type"] == "welcome"))["authed"] is False
             await p.send({"type": "set_control", "team": "left"})
             assert await p.error() == "that's a host action"
@@ -231,7 +235,9 @@ async def _role_enforcement(tmp_path: Path) -> None:
     async with (
         game_server(tmp_path) as addr,
         client(addr, {"role": "board"}) as board,
-        client(addr, {"role": "player", "team": "right", "device": "R1"}) as player,
+        client(
+            addr, {"role": "player", "team": "right", "device": "R1", "name": "Pl R1"}
+        ) as player,
         client(addr) as anon,
     ):
         await player.send({"type": "set_control", "team": "right"})
@@ -240,7 +246,9 @@ async def _role_enforcement(tmp_path: Path) -> None:
         assert await board.error() == "only player phones can do that"
         await anon.send({"type": "buzz"})
         assert await anon.error() == "say hello first"
-        await anon.send({"type": "hello", "role": "player", "team": "nobody", "device": "x"})
+        await anon.send(
+            {"type": "hello", "role": "player", "team": "nobody", "device": "x", "name": "Pl x"}
+        )
         assert "team must be" in await anon.error()
         await anon.send({"type": "hello", "role": "player", "team": "left"})
         assert await anon.error() == "player needs a device id"
@@ -258,8 +266,10 @@ async def _final_privacy(tmp_path: Path) -> None:
         game_server(tmp_path) as addr,
         host_page(addr) as host,
         client(addr, {"role": "board"}) as board,
-        client(addr, {"role": "player", "team": "left", "device": "L1"}) as left,
-        client(addr, {"role": "player", "team": "center", "device": "C1"}) as center,
+        client(addr, {"role": "player", "team": "left", "device": "L1", "name": "Pl L1"}) as left,
+        client(
+            addr, {"role": "player", "team": "center", "device": "C1", "name": "Pl C1"}
+        ) as center,
     ):
         await host.send({"type": "adjust_score", "team": "left", "delta": 1000})
         await host.send({"type": "adjust_score", "team": "center", "delta": 500})
@@ -339,7 +349,9 @@ async def _abrupt_disconnect(tmp_path: Path) -> None:
     async with game_server(tmp_path) as addr, client(addr, {"role": "board"}) as board:
         for _ in range(3):
             ws = await connect(f"ws://{addr}/ws")
-            await ws.send('{"type": "hello", "role": "player", "team": "left", "device": "x"}')
+            await ws.send(
+                '{"type": "hello", "role": "player", "team": "left", "device": "x", "name": "Pl x"}'
+            )
             ws.transport.abort()
         await board.alive()
 
@@ -359,16 +371,28 @@ async def _device_counts(tmp_path: Path) -> None:
 
         await counts(lambda m: m["hosts"] == 1)
         async with (
-            client(addr, {"role": "player", "team": "left", "device": "L1"}),
-            client(addr, {"role": "player", "team": "left", "device": "L2"}),
-            client(addr, {"role": "player", "team": "left", "device": "L2"}),  # same phone twice
-            client(addr, {"role": "player", "team": "center", "device": "C1"}) as c1,
+            client(addr, {"role": "player", "team": "left", "device": "L1", "name": "Pl L1"}),
+            client(addr, {"role": "player", "team": "left", "device": "L2", "name": "Pl L2"}),
+            client(
+                addr, {"role": "player", "team": "left", "device": "L2", "name": "Pl L2"}
+            ),  # same phone twice
+            client(
+                addr, {"role": "player", "team": "center", "device": "C1", "name": "Pl C1"}
+            ) as c1,
             client(addr, {"role": "board"}),
         ):
             m = await counts(lambda m: m["boards"] == 1 and m["teams"]["center"] == 1)
             assert m["teams"] == {"left": 2, "center": 1, "right": 0}
 
-            await c1.send({"type": "hello", "role": "player", "team": "right", "device": "C1"})
+            await c1.send(
+                {
+                    "type": "hello",
+                    "role": "player",
+                    "team": "right",
+                    "device": "C1",
+                    "name": "Pl C1",
+                }
+            )
             m = await counts(lambda m: m["teams"]["right"] == 1)
             assert m["teams"] == {"left": 2, "center": 0, "right": 1}
         m = await counts(lambda m: sum(m["teams"].values()) == 0 and m["boards"] == 0)
@@ -433,7 +457,7 @@ async def _device_pinned(tmp_path: Path) -> None:
     async with (
         game_server(tmp_path) as addr,
         host_page(addr) as host,
-        client(addr, {"role": "player", "team": "left", "device": "L1"}) as phone,
+        client(addr, {"role": "player", "team": "left", "device": "L1", "name": "Pl L1"}) as phone,
     ):
         await host.send({"type": "set_control", "team": "left"})
         await host.send({"type": "reveal_all_categories"})
@@ -442,11 +466,15 @@ async def _device_pinned(tmp_path: Path) -> None:
         await phone.send({"type": "buzz"})
         assert (await phone.expect(lambda m: m["type"] == "buzz_result"))["result"] == "early"
 
-        await phone.send({"type": "hello", "role": "player", "team": "left", "device": "NEW"})
+        await phone.send(
+            {"type": "hello", "role": "player", "team": "left", "device": "NEW", "name": "Pl NEW"}
+        )
         assert await phone.error() == "device id can't change on this connection"
 
         # Switching team keeps the device (and its lockout) and moves the count.
-        await phone.send({"type": "hello", "role": "player", "team": "right", "device": "L1"})
+        await phone.send(
+            {"type": "hello", "role": "player", "team": "right", "device": "L1", "name": "Pl L1"}
+        )
         await host.expect(lambda m: m["type"] == "devices" and m["teams"]["right"] == 1)
         await host.send({"type": "open_buzzers"})
         await phone.state(phase("open"))
