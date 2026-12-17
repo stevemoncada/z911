@@ -36,6 +36,9 @@ make diff-game     # cdk diff Z911GameStack
 make export-game   # save every game (clues + live state/scores) from the instance to exports/<ts>.json
 make destroy-game  # export-game, deploy-site with no game origin, then cdk destroy Z911GameStack (SKIP_EXPORT=1 to skip export)
 make seed-demo-game # reset the prod DB to a fresh "Demo" game
+make seed-rehearsal-game # load the placeholder "Rehearsal" game on prod via the MCP tool code (mad_xix/rehearsal.py), make it active, restart
+make activate-game GAME='MAD XIX' # fallback for MCP set_active_game (restarts the service; no GAME = list games)
+make smoke-prod    # scripts/smoke_prod.py: play the active Rehearsal game end to end over wss through CloudFront, then reset it (refuses other games)
 make game-run CMD='journalctl -u madxix -n 50'   # root shell command on the instance via SSM
 make game-url      # GameOriginDomain / InstanceId / ElasticIp
 ```
@@ -113,6 +116,10 @@ Keep the game stack's deploy targets (`deploy-game`, `destroy-game`) chaining `d
 - Renders only from the `host` projection + `devices`. The next likely action sits in the fixed bottom bar; rarer actions (cancel pick, kill clue, end round, change who picks) are smaller buttons under the content. Score adjust, undo and reset live in the "Scores" sheet (Undo is also a header chip whenever `can_undo`).
 - Destructive/skip steps (reset game, end round, lock Final wagers with teams missing) use the in-page confirm, never `confirm()`. The DD keypad blocks wagers over `current.max_wager`; "True Daily Double" sends the max in one tap.
 - Local visual checks: you can't sign in via Clerk headlessly, so mint a `madxix_host` cookie with `auth.sign(MAD_XIX_SESSION_SECRET, {sub: <allowlisted id>, exp: ...}, purpose="session")` into a scratch file (never the repo) and drive the page with Playwright; players can be plain WebSockets.
+
+## Game night
+
+Runbook: `docs/game-night.md` (URLs, host sign-in, casting, reset, switching games, loading clues, export/teardown, troubleshooting).
 
 ## Conventions
 

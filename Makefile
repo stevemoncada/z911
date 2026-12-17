@@ -27,7 +27,8 @@ GAME_ENV := MAD_XIX_PORT=$(MAD_XIX_PORT) MAD_XIX_DB=$(MAD_XIX_DB)
 
 .PHONY: help install lint format typecheck test check css css-watch game-css game-css-watch \
 	serve dev seed-demo synth diff-site deploy-site site-url \
-	game-secrets deploy-game diff-game export-game destroy-game seed-demo-game game-run game-url
+	game-secrets deploy-game diff-game export-game destroy-game seed-demo-game seed-rehearsal-game \
+	activate-game smoke-prod game-run game-url
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -125,6 +126,16 @@ destroy-game: game-css ## export-game, detach the game from CloudFront (deploy-s
 
 seed-demo-game: ## Reset the instance's DB to a fresh "Demo" game (make seed-demo on prod; restarts the service)
 	$(GAME_REMOTE) run "systemctl stop madxix && cd /opt/z911/current && sudo -u madxix MAD_XIX_DB=/var/lib/madxix/mad_xix.db .venv/bin/python -m mad_xix.demo; systemctl start madxix"
+
+seed-rehearsal-game: ## Load the placeholder "Rehearsal" game on the instance via the MCP tool code and make it active (restarts the service)
+	$(GAME_REMOTE) run "systemctl stop madxix && cd /opt/z911/current && sudo -u madxix MAD_XIX_DB=/var/lib/madxix/mad_xix.db .venv/bin/python -m mad_xix.rehearsal; rc=\$$?; systemctl start madxix; exit \$$rc"
+
+activate-game: ## Fallback for MCP set_active_game: make activate-game GAME='MAD XIX' (restarts the service; no GAME = list games)
+	$(GAME_REMOTE) run "systemctl stop madxix && cd /opt/z911/current && sudo -u madxix MAD_XIX_DB=/var/lib/madxix/mad_xix.db .venv/bin/python -m mad_xix.activate $$GAME_NAME; rc=\$$?; systemctl start madxix; exit \$$rc"
+activate-game: export GAME_NAME = $(if $(GAME),'$(GAME)')
+
+smoke-prod: ## Play the active Rehearsal game end to end against https://z911empire.com, then reset it (scripts/smoke_prod.py)
+	uv run python scripts/smoke_prod.py
 
 game-run: ## Run a shell command as root on the game instance via SSM: make game-run CMD='journalctl -u madxix -n 50'
 	$(GAME_REMOTE) run "$$GAME_CMD"

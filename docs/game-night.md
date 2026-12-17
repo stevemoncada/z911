@@ -1,0 +1,139 @@
+# MAD XIX game night runbook
+
+Everything you need on Friday (rehearsal) and Saturday (the party). Commands run from the repo root
+with the `cdk` AWS profile.
+
+## URLs
+
+| Who | URL | Notes |
+| --- | --- | --- |
+| **Players** (share this one) | https://z911empire.com/mad-xix/play | Pick Left / Center / Right, then a big buzzer. Any number of phones per team. "switch team" link under the score. |
+| **Board** (iPad on the TV) | https://z911empire.com/mad-xix/board | Read-only. One "Tap to start". |
+| **Host** (your phone) | https://z911empire.com/mad-xix/host | Clerk sign-in, allowlisted account only. |
+| Chooser | https://z911empire.com/mad-xix | Links to all three. |
+| MCP (Claude Desktop) | https://z911empire.com/mcp | Clue editor connector. |
+
+Tip: put the player link on the TV or a QR code before the game starts.
+
+## Host sign-in (Clerk, no PIN)
+
+Host access is your **Clerk account from Ayla** (the "SaaS Apps" production instance). Only Clerk user
+ids in the SSM parameter `/z911/game/MAD_XIX_HOST_USERS` get the host controls.
+
+First time on your phone:
+
+1. Open https://z911empire.com/mad-xix/host and tap **Sign in**.
+2. Sign in on the Clerk page with the same account you use for Ayla (Google or email, whatever Ayla
+   uses).
+3. You come back to the host page with the controls. The session lasts 14 days, so do this on
+   Friday and it still works on Saturday.
+
+If it says **Not authorized**, you signed in with a different account. Tap Sign out and use the Ayla
+account. (The server logs the denied user id: `make game-run CMD='journalctl -u madxix -n 50 --no-pager'`.)
+To add a co-host: add their Clerk user id to `MAD_XIX_HOST_USERS` in `./.env`, then
+`make game-secrets` and `make game-run CMD='systemctl restart madxix'`.
+
+## Cast the board
+
+1. On the iPad, open https://z911empire.com/mad-xix/board in Safari. Add it to the Home Screen if you
+   like: it opens full screen.
+2. Start AirPlay **screen mirroring** to the TV (Control Center → Screen Mirroring). The board letterboxes
+   to 16:9.
+3. Tap **Tap to start**. This turns on sound and asks the iPad to stay awake. If it says keep-awake
+   isn't available, set Settings → Display & Brightness → Auto-Lock → **Never**.
+4. Turn the iPad volume up. Sound plays through the TV when mirroring.
+5. Optional, recommended: **Guided Access** (Settings → Accessibility → Guided Access → on; then
+   triple-click the side/top button on the board page). This stops a stray tap or swipe leaving the
+   page. Triple-click again and enter the passcode to exit.
+
+If the iPad sleeps or the page reloads, tap to start again. The game state lives on the server, so
+nothing is lost.
+
+## Run the game (host phone)
+
+The next likely action is always in the bottom bar: choose the starting team, pick a clue, open
+buzzers, judge right/wrong, back to the board. Daily Double: enter the wager on the keypad ("True
+Daily Double" bets the max). Rarer actions (cancel pick, kill clue, end round, change who picks) are the
+smaller buttons under the content. **Scores ⋯** has score adjust, undo and reset.
+
+Timers: 5 s buzz window (no buzz = dead clue), 3 s lead-in + 15 s answer clock after a buzz, 30 s
+Final.
+
+## Reset the game
+
+Host phone → **Scores ⋯** → **Reset game…** → confirm. Scores go to $0 and a fresh Single Jeopardy board
+comes back. The clues don't change. Do this after the rehearsal.
+
+## Switch the active game
+
+The server plays one active game at a time. Each game keeps its own scores and progress, so switching
+back resumes where it left off.
+
+- **Claude Desktop (preferred, live):** ask "set the active game to MAD XIX". It calls
+  `set_active_game`. The board, host and phones switch at once.
+- **Fallback (no Claude Desktop):** `make activate-game GAME='MAD XIX'`. It restarts the service
+  (phones reconnect on their own in a few seconds). `make activate-game` with no `GAME` lists the games
+  (`*` marks the active one).
+
+Games on production now: `MAD XIX` (empty, for the real clues), `Demo`, `Rehearsal` (placeholder,
+**active**). Reload the Rehearsal game from scratch with `make seed-rehearsal-game`.
+
+## Load the real clues with Claude Desktop
+
+One-time connector setup:
+
+1. Claude Desktop → **Settings → Connectors → Add custom connector**.
+2. Name `MAD XIX`, URL `https://z911empire.com/mcp`. Save, then **Connect**.
+3. A Clerk sign-in page opens. Sign in with the Ayla account. Any other account gets "forbidden".
+4. Check it works: ask "use MAD XIX to run validate_game on Rehearsal". It should say ready, no
+   problems.
+
+Example prompt once the clues are drafted:
+
+> Using the MAD XIX connector, load these into the game "MAD XIX" (not the active game). For each
+> category, call set_category with the round, category number 1-6, title, and the 5 clues top
+> ($200) to bottom. Each clue has `clue` (what I read aloud) and `response` (what players say). Put
+> pronunciation or acceptable alternates in `note`. Then set_daily_doubles: single = category 3
+> $800; double = category 2 $1,200 and category 5 $2,000. Then set_final, set_team_names
+> (left/center/right), and finally validate_game and show me any problems.
+
+When it's ready: "set the active game to MAD XIX", then reset from the host phone if needed. To make a
+rehearsal copy of the real game: "copy_game MAD XIX as Rehearsal 2". Typos can be fixed mid-game with
+`update_clue`; only the text changes.
+
+## Art
+
+Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.md), then
+`make deploy-game` (game art) or `make deploy-site` (landing page only).
+
+## Before guests arrive (checklist)
+
+- [ ] `make smoke-prod` passes. It plays the active game end to end and resets it, so only run it while
+      **Rehearsal** is active. It refuses to run on any other game. **Close every player page (`/mad-xix/play`) first**: it also refuses to run while real phones are connected.
+- [ ] Host phone signed in. Board cast, tapped to start, sound on, Guided Access on.
+- [ ] Active game is the real one (`make activate-game` lists it), reset to $0.
+- [ ] Player link shared.
+
+## Afterwards: export and teardown
+
+1. `make export-game`: saves every game (clues, live state, final scores) to `exports/mad-xix-<ts>.json`.
+   Commit that file.
+2. `make destroy-game`: exports again, detaches the game from CloudFront, then destroys
+   `Z911GameStack` (EC2, Elastic IP, VPC). The landing page stays up. `SKIP_EXPORT=1` skips the export.
+3. Optional: delete the secrets, which live outside CloudFormation and survive the destroy:
+   `aws ssm delete-parameters --profile cdk --region us-east-1 --names /z911/game/CLERK_PUBLISHABLE_KEY /z911/game/CLERK_SECRET_KEY /z911/game/MAD_XIX_OAUTH_CLIENT_ID /z911/game/MAD_XIX_OAUTH_CLIENT_SECRET /z911/game/MAD_XIX_HOST_USERS /z911/game/MAD_XIX_SESSION_SECRET`.
+
+`make deploy-game` brings it all back later, with a fresh, empty DB.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| Phone stops updating (Wi-Fi blip, screen locked) | It reconnects and re-joins its team on its own. If it's stuck, reload the page. Team choice is remembered. |
+| Phone on the wrong team | "switch team" under the score. |
+| Host page back at the Sign in screen | Session expired or cookie cleared: sign in again. The game itself is unaffected. |
+| Wrong judgment | Undo chip in the host header (or Scores ⋯ → Undo). Or adjust a score by hand in Scores ⋯. |
+| Nothing loads / 502 | `make game-run CMD='systemctl status madxix --no-pager; journalctl -u madxix -n 100 --no-pager'`, then `make game-run CMD='systemctl restart madxix'`. State is saved on every change, and timers restart from full on restart. |
+| Need a code fix | Fix, `make check`, `make deploy-game`. A failed health check rolls back to the previous release automatically. |
+| Roll back by hand | `make game-run CMD='ls -1 /opt/z911/releases; readlink /opt/z911/current'`, then `make game-run CMD='ln -sfn /opt/z911/releases/<previous> /opt/z911/current && systemctl restart madxix'`. |
+| Board silent | Tap to start again (iOS needs a tap to unlock audio). Check the iPad's silent switch and volume. |
