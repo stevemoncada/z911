@@ -44,6 +44,19 @@ def test_old_game_without_tiebreaker_loads_empty() -> None:
     assert Game.from_dict({"tiebreaker": None}).tiebreaker == TiebreakerClue()
 
 
+def test_category_intro_roundtrips_and_old_json_loads_blank() -> None:
+    g = make_game()
+    assert g.to_dict()["single"]["categories"][3]["intro"] == "SECRET-INTRO single 3"
+    assert Game.from_dict(g.to_dict()).double.categories[1].intro == "SECRET-INTRO double 1"
+    d = g.to_dict()
+    for rid in ("single", "double"):
+        for cat in d[rid]["categories"]:
+            del cat["intro"]
+    old = Game.from_dict(d)
+    assert all(c.intro == "" for rid in ("single", "double") for c in old.round(rid).categories)
+    assert old.single.clue(0, 0).note == "SECRET-NOTE single 0/0"
+
+
 def test_from_dict_pads_partial_content() -> None:
     g = Game.from_dict({"single": {"categories": [{"title": "Only", "clues": [{"clue": "x"}]}]}})
     assert g.single.categories[0].title == "Only"

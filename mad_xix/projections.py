@@ -104,8 +104,8 @@ def _current(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
 
 
 def _reveal(engine: GameEngine) -> dict[str, Any] | None:
-    """Host cue for the category reveal: the next title to show and the intro line (row-1 clue's
-    ``note``) of the one just shown. ``None`` in Final."""
+    """Host cue for the category reveal: the next title to show and the intro line (the category's
+    own ``intro``, ``None`` when blank) of the one just shown. ``None`` in Final."""
     s = engine.state
     if s.round == "final":
         return None
@@ -119,7 +119,7 @@ def _reveal(engine: GameEngine) -> dict[str, Any] | None:
         "next_title": None if nxt is None else cats[nxt].title,
         "last": last,
         "last_title": None if last is None else cats[last].title,
-        "intro": None if last is None else (cats[last].clues[0].note or None),
+        "intro": None if last is None else (cats[last].intro or None),
     }
 
 

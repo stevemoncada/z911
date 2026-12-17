@@ -5,7 +5,7 @@
 Writes (or overwrites) the game named ``Demo``: 6 categories x 5 clues for Single and Double,
 plus Final and a tiebreaker, with realistic-length text (including one deliberately long clue)
 so the Board's layout and auto-fit can be checked with real content. A few categories carry an
-intro line (the row-1 clue's note). Its live state is cleared, so it starts from a fresh Single
+intro line (the category's ``intro``). Its live state is cleared, so it starts from a fresh Single
 Jeopardy board. A running server keeps its in-memory game: restart it to pick the demo up.
 """
 
@@ -244,7 +244,7 @@ _TIEBREAKER = TiebreakerClue(
 # Authored Daily Doubles: (category, row) per round (1 in Single, 2 in Double).
 _DD: dict[str, list[tuple[int, int]]] = {"single": [(2, 3)], "double": [(1, 4), (4, 2)]}
 
-# Category intro lines (the row-1 clue's host note, shown on the host phone during the category
+# Category intro lines (the category's ``intro``, shown on the host phone during the category
 # reveal), by category index. Left blank for the others, as a real game might.
 _INTROS: dict[str, dict[int, str]] = {
     "single": {
@@ -260,11 +260,11 @@ def _round(cats: list[_Cat], dds: list[tuple[int, int]], intros: dict[int, str])
         categories=[
             Category(
                 title=title,
+                intro=intros.get(ci, ""),
                 clues=[
                     Clue(
                         clue=c,
                         response=r,
-                        note=intros.get(ci, "") if ri == 0 else "",
                         daily_double=(ci, ri) in dds,
                     )
                     for ri, (c, r) in enumerate(clues)

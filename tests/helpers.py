@@ -11,7 +11,7 @@ DOUBLE_DDS = ((0, 4), (3, 2))
 
 
 def make_game() -> Game:
-    """A full game; every response/note contains a SECRET marker to detect leaks."""
+    """A full game; every response/note/category intro contains a SECRET marker to detect leaks."""
     rounds = {}
     for rid in ROUNDS:
         cats = []
@@ -29,7 +29,9 @@ def make_game() -> Game:
                         daily_double=dd,
                     )
                 )
-            cats.append(Category(title=f"{rid} cat {c}", clues=clues))
+            cats.append(
+                Category(title=f"{rid} cat {c}", clues=clues, intro=f"SECRET-INTRO {rid} {c}")
+            )
         rounds[rid] = Round(categories=cats)
     g = Game(single=rounds["single"], double=rounds["double"])
     g.final.category = "Final Category"

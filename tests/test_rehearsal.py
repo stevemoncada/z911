@@ -27,13 +27,15 @@ def test_rehearsal_loads_valid_active_and_idempotent(tmp_path: Path) -> None:
     game = store.get_game(gid)
     assert game.validate() == []
     assert game.tiebreaker.playable
-    assert game.single.clue(0, 0).note.startswith("Intro S1-$200:")
+    assert game.single.categories[0].intro.startswith("Intro S1:")
+    assert all(cat.intro for rid in ("single", "double") for cat in game.round(rid).categories)
+    assert game.single.clue(0, 0).note == "Host-only note S1-$200"
     assert game.single.daily_double_cells() == [(2, 3)]
     assert sorted(game.double.daily_double_cells()) == [(1, 2), (4, 4)]
     assert game.double.clue(5, 4).response == response_text("double", 6, 5)
     asyncio.run(load_rehearsal(active))  # re-run: same game, still one Rehearsal
     assert [g.name for g in store.list_games()] == ["Demo", REHEARSAL_GAME_NAME]
-    assert len(set(all_secrets())) == len(all_secrets()) == 123
+    assert len(set(all_secrets())) == len(all_secrets()) == 135
     store.close()
 
 

@@ -53,7 +53,7 @@ nothing is lost.
 
 **Category reveal.** Single and Double start with the six category titles hidden on the TV. The
 bottom bar says **Reveal next**: each tap flips the next title in, left to right. The phone shows the
-title you just revealed and its intro line (the `note` on that category's $200/$400 clue), so read
+title you just revealed and its intro line (the category's own `intro`, set in the Clue Editor), so read
 the title, then the intro, then tap again. The next title is shown underneath. **Reveal all** shows
 the rest in one tap. Clues can't be picked until all six are up; you can set who picks any time.
 
@@ -146,7 +146,7 @@ back resumes where it left off.
 
 Games on production now: `MAD XIX` (empty, for the real clues), `Demo`, `Rehearsal` (placeholder,
 **active**). Reload the Rehearsal game from scratch with `make seed-rehearsal-game`: it has a
-tiebreaker and a row-1 intro line on every category, so the reveal and a forced tie can be
+tiebreaker and an intro line on every category, so the reveal and a forced tie can be
 rehearsed.
 
 ## Load the real clues with Claude Desktop
@@ -165,8 +165,9 @@ Example prompt once the clues are drafted:
 > Using the MAD XIX connector, load these into the game "MAD XIX" (not the active game). For each
 > category, call set_category with the round, category number 1-6, title, and the 5 clues top
 > ($200) to bottom. Each clue has `clue` (what I read aloud) and `response` (what players say). Put
-> pronunciation or acceptable alternates in `note`. The $200/$400 clue's `note` doubles as the
-> category's intro line, read during the category reveal. Then set_daily_doubles: single = category 3
+> pronunciation or acceptable alternates in `note`. If a category needs an intro line (read aloud
+> as its title is revealed, e.g. "each response is one word"), pass it as `intro`, or set it later
+> with set_category_intro. Then set_daily_doubles: single = category 3
 > $800; double = category 2 $1,200 and category 5 $2,000. Then set_final, set_tiebreaker
 > (category, clue, response, optional note: one sudden-death clue, only played if Final ends with a
 > tie for first), set_team_names (left/center/right), and finally validate_game and show me any

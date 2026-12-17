@@ -12,7 +12,7 @@ Host auth: a ``madxix_host`` session cookie is minted locally from the productio
 printed or written) for the first allowlisted ``MAD_XIX_HOST_USERS`` id; 10-minute expiry.
 
 Covered: HTTP pages + healthz, host sign-in state, MCP 401 + protected-resource metadata, category
-reveal (titles hidden, pick refused, one by one with intro notes; Reveal all in Double), buzz race
+reveal (titles hidden, pick refused, one by one with intro lines; Reveal all in Double), buzz race
 (exactly one winner, buzzer's name on the TV), early-buzz lockout, wrong answer (the board sees
 ``locked_teams`` grow: its wrong-sound cue) + rebound (team lockout), dead clue (buzz window
 setting), undo of a Correct (buzzers reopen, team locked) + Throw out (TV hides the response) + its
@@ -57,6 +57,7 @@ from mad_xix.rehearsal import (  # noqa: E402
     TIEBREAKER_RESPONSE,
     all_secrets,
     category_title,
+    intro_text,
     note_text,
     response_text,
 )
@@ -118,9 +119,12 @@ def host_cookie() -> str:
 # ---- leak checks --------------------------------------------------------------------------------
 
 CLUE_SECRETS = [s for s in all_secrets() if s not in (FINAL_RESPONSE, TIEBREAKER_RESPONSE)]
-NOTES = {
-    note_text(rid, c, r) for rid in ("single", "double") for c in range(1, 7) for r in range(1, 6)
-} | {TIEBREAKER_NOTE}
+# Host-only text the public view must never carry: clue notes, category intros, tiebreaker note.
+NOTES = (
+    {note_text(rid, c, r) for rid in ("single", "double") for c in range(1, 7) for r in range(1, 6)}
+    | {intro_text(rid, c) for rid in ("single", "double") for c in range(1, 7)}
+    | {TIEBREAKER_NOTE}
+)
 
 
 def check_public(state: Msg, viewer: str | None) -> None:
@@ -459,7 +463,7 @@ class Smoke:
                 reveal_count_is(i),
                 f"reveal category {i}",
             )
-            check(hs["reveal"]["intro"] == note_text("single", i, 1), f"intro {i}: {hs['reveal']}")
+            check(hs["reveal"]["intro"] == intro_text("single", i), f"intro {i}: {hs['reveal']}")
             bs = await board.state(
                 title_shown(i - 1),
                 f"board shows category {i}",
@@ -467,7 +471,7 @@ class Smoke:
             titles = [c["title"] for c in bs["board"]["categories"]]
             shown = [category_title("single", c) for c in range(1, i + 1)]
             check(titles == shown + [None] * (NUM_CATEGORIES - i), f"board titles {titles}")
-        self.ok("category reveal: hidden, pick refused, 6 reveals with intro notes")
+        self.ok("category reveal: hidden, pick refused, 6 reveals with intro lines")
 
         # -- Clue A: early buzz, race, wrong + rebound ----------------------------------------
         for c in everyone:

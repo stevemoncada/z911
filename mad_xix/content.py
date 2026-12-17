@@ -1,7 +1,8 @@
 """Content model: what Steve authors (via MCP) and the engine plays.
 
 Terminology: ``clue`` is the text read aloud (the show's "answer"); ``response`` is what the
-players must say (the show's "question"). ``response`` and ``note`` are host-only until revealed.
+players must say (the show's "question"). ``response`` and ``note`` are host-only until revealed;
+a category's optional ``intro`` (read aloud as its title is revealed) is host-only always.
 The optional ``tiebreaker`` clue is played only if Final ends with a tie for the top score (engine
 ``play_tiebreaker``); it needs a clue and a response to be playable.
 
@@ -121,9 +122,15 @@ def _blank_clues() -> list[Clue]:
 class Category:
     title: str = ""
     clues: list[Clue] = field(default_factory=_blank_clues)
+    # Host-only line read aloud when the title is revealed (e.g. "each response is one word").
+    intro: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        return {"title": self.title, "clues": [c.to_dict() for c in self.clues]}
+        return {
+            "title": self.title,
+            "intro": self.intro,
+            "clues": [c.to_dict() for c in self.clues],
+        }
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> Category:
@@ -132,7 +139,7 @@ class Category:
             raise ContentError(f"a category has {NUM_ROWS} clues, got {len(raw)}")
         clues = [Clue.from_dict(c) for c in raw]
         clues += [Clue() for _ in range(NUM_ROWS - len(clues))]
-        return cls(title=_str(d, "title"), clues=clues)
+        return cls(title=_str(d, "title"), clues=clues, intro=_str(d, "intro"))
 
 
 def _blank_categories() -> list[Category]:

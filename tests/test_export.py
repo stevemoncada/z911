@@ -29,4 +29,6 @@ def test_export_includes_content_live_state_and_scores(tmp_path: Path) -> None:
     assert list(demo["scores"].values()) == [1200, 0, -400]
     assert demo["content"]["final"]["category"] == "Inventions"
     assert demo["content"]["tiebreaker"]["clue"] == "Sudden death"
+    intro = demo["content"]["single"]["categories"][0]["intro"]
+    assert intro == "Every response is a capital city."
     assert by_id[other]["live_state"] is None

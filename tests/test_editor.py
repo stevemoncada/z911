@@ -56,6 +56,7 @@ def test_tool_list_and_descriptions_explain_clue_vs_response() -> None:
             "copy_game",
             "set_active_game",
             "set_category",
+            "set_category_intro",
             "update_clue",
             "set_daily_doubles",
             "set_final",
@@ -90,6 +91,7 @@ def test_games_create_copy_list_get_validate_and_switch() -> None:
         assert g["double"][0]["clues"][4]["value"] == 2000
         assert g["single"][5]["clues"][4]["daily_double"] is True  # copied content
         assert g["tiebreaker"]["response"] == "SECRET-TB-RESPONSE"  # tiebreaker copied too
+        assert g["single"][2]["intro"] == "SECRET-INTRO single 2"  # category intros copied too
 
         await call(c, "set_active_game", game="Rehearsal")
         assert active.game_id == made["game_id"]
@@ -220,5 +222,66 @@ def test_set_tiebreaker_get_validate_and_live_reload() -> None:
         await call(c, "set_tiebreaker", clue="Live edit")
         assert active.engine.game.tiebreaker.clue == "Live edit"
         assert active.engine.snapshot()["seq"] > before
+
+    run(body)
+
+
+def test_category_intro_set_keep_clear_and_live_reload() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        gid = (await call(c, "create_game", name="Fresh"))["game_id"]
+        await call(
+            c,
+            "set_category",
+            round="single",
+            category=2,
+            title="Words",
+            clues=five("W"),
+            intro="  Each response is one word.  ",
+            game=gid,
+        )
+        g = await call(c, "get_game", game=gid)
+        assert g["single"][1]["intro"] == "Each response is one word."
+        assert g["single"][0]["intro"] == ""
+
+        # set_category without intro keeps the current one.
+        await call(
+            c, "set_category", round="single", category=2, title="W2", clues=five("X"), game=gid
+        )
+        g = await call(c, "get_game", game=gid)
+        assert g["single"][1]["title"] == "W2"
+        assert g["single"][1]["intro"] == "Each response is one word."
+
+        # set_category_intro sets only the intro; blank clears it.
+        out = await call(
+            c, "set_category_intro", round="double", category=6, intro="Rhymes", game=gid
+        )
+        assert out["ok"] and out["round"] == "double" and out["category"] == 6
+        g = await call(c, "get_game", game=gid)
+        assert g["double"][5]["intro"] == "Rhymes" and g["double"][5]["title"] == ""
+        await call(c, "set_category_intro", round="single", category=2, intro="", game=gid)
+        g = await call(c, "get_game", game=gid)
+        assert g["single"][1]["intro"] == ""
+        assert g["single"][1]["clues"][0]["clue"] == "X clue 1"  # clues untouched
+        await fails(c, "set_category_intro", round="single", category=7, intro="x", game=gid)
+
+        # Copy carries intros; editing the active game reloads the live engine.
+        await call(c, "set_category_intro", round="double", category=6, intro="Rhymes", game=gid)
+        await call(c, "copy_game", source=gid, new_name="Fresh copy")
+        assert (await call(c, "get_game", game="Fresh copy"))["double"][5]["intro"] == "Rhymes"
+        before = active.engine.snapshot()["seq"]
+        await call(c, "set_category_intro", round="single", category=1, intro="Live intro")
+        assert active.engine.game.single.categories[0].intro == "Live intro"
+        assert active.engine.snapshot()["seq"] > before
+
+    run(body)
+
+
+def test_descriptions_no_longer_tie_the_intro_to_row1_notes() -> None:
+    async def body(c: Client, _a: ActiveGame) -> None:
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+        text = " ".join((t.description or "") + str(t.input_schema) for t in tools.values()).lower()
+        assert "row 1 it is" not in text and "row-1" not in text
+        assert "intro" in (tools["set_category_intro"].description or "")
+        assert "intro" in str(tools["set_category"].input_schema)
 
     run(body)

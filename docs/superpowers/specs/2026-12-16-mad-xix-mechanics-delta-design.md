@@ -87,9 +87,11 @@ Names in `code` are suggestions; the builder may choose others.
 - TV: hidden categories show as blank category tiles. Each reveal flips or fades the title in
   (the builder picks the animation; under 1 s, no sound needed).
 - Host view during the reveal: a big "Reveal next" button in the bottom bar, the title that will
-  appear next, and the **category intro line**: the `note` of that category's row-1 ($200/$400)
-  clue. It shows for the most recently revealed category, so Steve reads the title and then the
-  instruction.
+  appear next, and the **category intro line**: the category's own optional `intro` field, set
+  via MCP `set_category` (`intro`, omitted keeps it) or `set_category_intro` (blank clears). It
+  shows for the most recently revealed category, so Steve reads the title and then the
+  instruction. Host-only; never in the public projection.
+  Changed 2026-12-17 (Z91-1018): was the row-1 note.
 - Back-compat: a snapshot without `categories_revealed` loads as 6 (fully revealed), so a game
   already in progress is not blanked.
 

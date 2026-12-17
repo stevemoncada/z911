@@ -30,17 +30,20 @@ from .content import (
 )
 from .store import ActiveGame, StoreError
 
+INTRO_TERM = (
+    "A category's optional `intro` is a line the host reads aloud when that category's title is "
+    "revealed at the start of the round (e.g. 'each response is one word'); it is shown only on "
+    "the host phone, but it is read out, so it must not give away any responses."
+)
+
 TERMS = (
     "Terminology: a `clue` is the text shown on the board and read aloud (the show calls it the "
     "'answer'; most people casually call it the 'question'). A `response` is what players must "
     "say to be right (the show's 'question', casually the 'answer'). If the user says "
     "'question/answer' loosely, the thing read out is the `clue` and the thing players reply is "
     "the `response`; phrasing the response as 'What is ...?' is optional. `note` is a private "
-    "host-only aside (pronunciation, acceptable alternates). Exception: the note on a category's "
-    "row-1 (cheapest) clue doubles as that category's intro line, shown on the host phone during "
-    "the category reveal for the host to read aloud (e.g. 'each clue is one word, name the "
-    "celebrity'), so never put that clue's response or alternates there. Responses and notes "
-    "are never shown to players before the reveal."
+    "host-only aside (pronunciation, acceptable alternates). " + INTRO_TERM + " Responses and "
+    "notes are never shown to players before the reveal."
 )
 
 INSTRUCTIONS = (
@@ -65,6 +68,13 @@ GameArg = Annotated[
     int | str | None,
     Field(description="Game id or exact name. Omit for the active game (the one being played)."),
 ]
+IntroArg = Annotated[
+    str | None,
+    Field(
+        description="Optional line the host reads aloud when this category's title is revealed "
+        "(host phone only; no response hints). Omit to keep the current intro; blank clears it."
+    ),
+]
 
 
 class ClueIn(BaseModel):
@@ -77,8 +87,8 @@ class ClueIn(BaseModel):
     note: str = Field(
         "",
         description=(
-            "Optional host-only note (pronunciation, alternates). On row 1 it is the "
-            "category's intro line, read aloud during the reveal: no response hints there."
+            "Optional host-only note (pronunciation, acceptable alternates). Never shown "
+            "to players."
         ),
     )
     daily_double: bool | None = Field(
@@ -115,6 +125,7 @@ def game_dict(game: Game) -> dict[str, Any]:
             {
                 "category": ci + 1,
                 "title": cat.title,
+                "intro": cat.intro,
                 "clues": [
                     {
                         "row": ri + 1,
@@ -190,9 +201,9 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         }
 
     @mcp.tool(
-        description="The full board of a game: team names, both rounds (category titles and every "
-        "clue with its row, dollar value, clue, response, note, Daily Double flag), the Final and "
-        "the tiebreaker. " + TERMS
+        description="The full board of a game: team names, both rounds (category titles, intros "
+        "and every clue with its row, dollar value, clue, response, note, Daily Double flag), the "
+        "Final and the tiebreaker. " + TERMS
     )
     async def get_game(game: GameArg = None) -> dict[str, Any]:
         active = get_active()
@@ -247,7 +258,8 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         description="Write one whole category: its title and all 5 clues, top ($200/$400) to "
         "bottom ($1,000/$2,000). Replaces what was there. Each clue needs `clue` (read aloud) and "
         "`response` (what players say); `daily_double` is optional and, when omitted, keeps the "
-        "slot's current flag. " + TERMS
+        "slot's current flag; `intro` likewise keeps the category's current intro when omitted. "
+        + TERMS
     )
     async def set_category(
         round: RoundArg,
@@ -257,15 +269,33 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
             list[ClueIn],
             Field(min_length=NUM_ROWS, max_length=NUM_ROWS, description="Exactly 5, top to bottom"),
         ],
+        intro: IntroArg = None,
         game: GameArg = None,
     ) -> dict[str, Any]:
         def fn(g: Game) -> None:
             cat = g.round(round).categories[category - 1]
             cat.title = title.strip()
+            if intro is not None:
+                cat.intro = intro.strip()
             for slot, new in zip(cat.clues, clues, strict=True):
                 slot.clue, slot.response, slot.note = new.clue, new.response, new.note
                 if new.daily_double is not None:
                     slot.daily_double = new.daily_double
+
+        gid, saved, is_active = edit(game, fn)
+        return summary(gid, saved, is_active, round=round, category=category)
+
+    @mcp.tool(
+        description="Set only a category's intro: " + INTRO_TERM + " A blank intro clears it."
+    )
+    async def set_category_intro(
+        round: RoundArg,
+        category: CategoryArg,
+        intro: Annotated[str, Field(description="The intro line; blank clears it")],
+        game: GameArg = None,
+    ) -> dict[str, Any]:
+        def fn(g: Game) -> None:
+            g.round(round).categories[category - 1].intro = intro.strip()
 
         gid, saved, is_active = edit(game, fn)
         return summary(gid, saved, is_active, round=round, category=category)
@@ -283,10 +313,7 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         response: Annotated[str | None, Field(description="New response (players say)")] = None,
         note: Annotated[
             str | None,
-            Field(
-                description="New host-only note. On row 1 it is the category's intro line, read "
-                "aloud during the reveal: no response hints there."
-            ),
+            Field(description="New host-only note (pronunciation, acceptable alternates)."),
         ] = None,
         daily_double: bool | None = None,
         game: GameArg = None,

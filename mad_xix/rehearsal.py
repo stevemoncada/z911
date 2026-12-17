@@ -80,21 +80,26 @@ def response_text(round_id: RoundId, category: int, row: int) -> str:
 
 
 def note_text(round_id: RoundId, category: int, row: int) -> str:
-    """Host-only note. On row 1 it's the category's intro line, read during the category reveal
-    (it says how the category works, never anything about a response)."""
-    if row == 1:
-        return (
-            f"Intro {tag(round_id, category, row)}: every clue here is a placeholder, "
-            "so any answer will do"
-        )
+    """Host-only note (an aside for the host, never shown to players)."""
     return f"Host-only note {tag(round_id, category, row)}"
 
 
+def intro_text(round_id: RoundId, category: int) -> str:
+    """The category's intro line, read aloud during the category reveal (it says how the
+    category works, never anything about a response). Host phone only."""
+    return (
+        f"Intro {_PREFIX[round_id]}{category}: every clue here is a placeholder, "
+        "so any answer will do"
+    )
+
+
 def all_secrets() -> list[str]:
-    """Every response and note in the game (public views must hide them until revealed)."""
+    """Every response, note and category intro in the game (public views must hide responses
+    until revealed, and never carry notes or intros)."""
     out = [FINAL_RESPONSE, TIEBREAKER_RESPONSE, TIEBREAKER_NOTE]
     for rid in ROUNDS:
         for c in range(1, NUM_CATEGORIES + 1):
+            out.append(intro_text(rid, c))
             for r in range(1, NUM_ROWS + 1):
                 out += [response_text(rid, c, r), note_text(rid, c, r)]
     return out
@@ -133,6 +138,7 @@ async def load_rehearsal(active: ActiveGame) -> dict[str, Any]:
                     category=cat,
                     title=category_title(rid, cat),
                     clues=clues,
+                    intro=intro_text(rid, cat),
                     game=name,
                 )
             cells = [{"category": cat, "row": row} for cat, row in DAILY_DOUBLES[rid]]

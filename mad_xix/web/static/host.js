@@ -169,7 +169,7 @@
   function renderReveal(rv) {
     show($("reveal-last"), rv.last != null);
     $("reveal-last-title").textContent = rv.last_title || "";
-    $("reveal-intro").textContent = rv.intro || "(no intro note)";
+    $("reveal-intro").textContent = rv.intro || "(no intro line)";
     $("reveal-intro").classList.toggle("text-white/50", !rv.intro);
     $("reveal-intro").classList.toggle("text-jeopardy-gold", !!rv.intro);
     show($("reveal-next"), rv.next != null);

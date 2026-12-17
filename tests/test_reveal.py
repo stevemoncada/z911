@@ -79,8 +79,8 @@ def test_reveal_sequence_left_to_right(fresh: GameEngine) -> None:
         assert cue["revealed"] == n
         assert cue["last"] == n - 1
         assert cue["last_title"] == f"single cat {n - 1}"
-        # The intro line is the note on the just-revealed category's row-1 clue (host only).
-        assert cue["intro"] == f"SECRET-NOTE single {n - 1}/0"
+        # The intro line is the just-revealed category's own intro (host only).
+        assert cue["intro"] == f"SECRET-INTRO single {n - 1}"
         if n < NUM_CATEGORIES:
             assert cue["next"] == n and cue["next_title"] == f"single cat {n}"
         else:
@@ -100,10 +100,30 @@ def test_reveal_all_shows_the_rest(fresh: GameEngine) -> None:
     assert fresh.projection("host")["reveal"]["last_title"] == "single cat 5"
 
 
-def test_empty_intro_note_is_none(fresh: GameEngine) -> None:
-    fresh.game.single.categories[0].clues[0].note = ""
+def test_empty_intro_is_none(fresh: GameEngine) -> None:
+    fresh.game.single.categories[0].intro = ""
     fresh.reveal_category()
     assert fresh.projection("host")["reveal"]["intro"] is None
+
+
+def test_row1_note_is_not_the_intro(fresh: GameEngine) -> None:
+    """The row-1 clue's note is a plain host aside again; it never feeds the reveal cue."""
+    cat = fresh.game.single.categories[0]
+    cat.intro = ""
+    cat.clues[0].note = "row-1 aside"
+    fresh.reveal_category()
+    assert fresh.projection("host")["reveal"]["intro"] is None
+    cat.intro = "Each response is one word."
+    assert fresh.projection("host")["reveal"]["intro"] == "Each response is one word."
+
+
+def test_intro_is_host_only(fresh: GameEngine) -> None:
+    fresh.reveal_all_categories()
+    for team in (None, "left", "center", "right"):
+        text = json.dumps(fresh.projection("public", team))
+        assert "SECRET-INTRO" not in text
+        assert "intro" not in text
+    assert "SECRET-INTRO single 5" in json.dumps(fresh.projection("host"))
 
 
 def test_pick_refused_until_all_revealed(fresh: GameEngine) -> None:
@@ -148,7 +168,7 @@ def test_double_round_starts_hidden(engine: GameEngine) -> None:
     cue = engine.projection("host")["reveal"]
     assert cue["next_title"] == "double cat 0"
     engine.reveal_category()
-    assert engine.projection("host")["reveal"]["intro"] == "SECRET-NOTE double 0/0"
+    assert engine.projection("host")["reveal"]["intro"] == "SECRET-INTRO double 0"
     assert_hidden_titles_private(engine)
 
 
