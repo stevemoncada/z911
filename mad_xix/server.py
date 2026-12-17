@@ -30,6 +30,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from .clock import AsyncioScheduler, Scheduler
+from .content import TEAMS
 from .hub import Hub
 from .store import ActiveGame, GameStore, open_active_engine
 
@@ -97,6 +98,7 @@ def create_app(
     routes: list[BaseRoute] = [Route(path, _page(name)) for path, name in PAGES.items()]
     routes += [
         Route("/mad-xix/healthz", _healthz),
+        Route("/mad-xix/teams", _teams),
         Mount("/mad-xix/static", app=StaticFiles(directory=STATIC_DIR), name="static"),
         WebSocketRoute("/ws", _ws),
     ]
@@ -126,6 +128,15 @@ def _healthz(request: Request) -> Response:
     return JSONResponse(
         {"ok": True, "game_id": active.game_id, "seq": active.engine.state.seq}
         | {"connections": len(hub.connections)}
+    )
+
+
+def _teams(request: Request) -> Response:
+    """Team ids + display names, for the player page's team picker (before it says hello)."""
+    game = request.app.state.active.engine.game
+    return JSONResponse(
+        {"teams": [{"id": t, "name": game.team_name(t)} for t in TEAMS]},
+        headers={"Cache-Control": "no-cache"},
     )
 
 

@@ -2,16 +2,36 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#01018a" />
     <title>MAD XIX Jeopardy</title>
     <link rel="stylesheet" href="/mad-xix/static/game.css" />
   </head>
-  <body class="min-h-dvh bg-jeopardy-ink text-white antialiased">
-    <main class="mx-auto flex min-h-dvh max-w-md flex-col items-stretch justify-center gap-6 px-6">
-      <h1 class="font-display text-center text-5xl uppercase text-jeopardy-gold">MAD XIX</h1>
-      <a href="/mad-xix/play" class="rounded-xl bg-jeopardy-blue px-6 py-5 text-center text-2xl font-bold">I'm a player</a>
-      <a href="/mad-xix/board" class="rounded-xl bg-jeopardy-deep px-6 py-5 text-center text-xl">Board</a>
-      <a href="/mad-xix/host" class="rounded-xl bg-jeopardy-deep px-6 py-5 text-center text-xl">Host</a>
+  <body class="jeopardy-bg min-h-dvh text-white antialiased">
+    <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 px-6 py-10">
+      <header class="mb-6 text-center">
+        <p class="text-sm font-semibold uppercase tracking-[0.3em] text-jeopardy-gold/80">This is</p>
+        <h1 class="gold-text font-display text-6xl uppercase leading-none">MAD XIX</h1>
+        <p class="font-display mt-1 text-2xl uppercase tracking-widest text-white">Jeopardy!</p>
+      </header>
+      <a
+        href="/mad-xix/play"
+        class="tile rounded-2xl px-6 py-7 text-center font-display text-3xl uppercase text-jeopardy-gold active:scale-[0.98]"
+        >I'm a player</a
+      >
+      <div class="grid grid-cols-2 gap-4">
+        <a
+          href="/mad-xix/board"
+          class="tile rounded-2xl px-4 py-5 text-center font-display text-xl uppercase active:scale-[0.98]"
+          >Board</a
+        >
+        <a
+          href="/mad-xix/host"
+          class="tile rounded-2xl px-4 py-5 text-center font-display text-xl uppercase active:scale-[0.98]"
+          >Host</a
+        >
+      </div>
+      <p class="mt-4 text-center text-sm text-white/50">Guests: tap <b>I'm a player</b> and pick your side of the room.</p>
     </main>
   </body>
 </html>

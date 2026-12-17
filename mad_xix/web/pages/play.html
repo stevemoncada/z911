@@ -2,61 +2,99 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#01018a" />
     <title>MAD XIX — Play</title>
     <link rel="stylesheet" href="/mad-xix/static/game.css" />
   </head>
-  <body class="min-h-dvh bg-jeopardy-ink text-white">
-    <!-- Shell: the real player view lands in its own ticket. -->
-    <div id="pick" class="hidden flex-col gap-3 p-4">
-      <button data-team="left" class="rounded-xl bg-jeopardy-blue py-4 text-xl">Left</button>
-      <button data-team="center" class="rounded-xl bg-jeopardy-blue py-4 text-xl">Center</button>
-      <button data-team="right" class="rounded-xl bg-jeopardy-blue py-4 text-xl">Right</button>
+  <body class="jeopardy-bg min-h-dvh select-none text-white antialiased">
+    <div class="mx-auto flex min-h-dvh max-w-md flex-col px-4 pb-6 pt-3">
+      <!-- connection pill -->
+      <p id="status" class="mb-2 self-end rounded-full bg-black/30 px-3 py-1 text-xs text-white/60">connecting…</p>
+
+      <!-- 1. team pick -->
+      <section id="pick" class="hidden flex-1 flex-col justify-center gap-4">
+        <h1 class="mb-2 text-center font-display text-3xl uppercase text-jeopardy-gold">Pick your team</h1>
+        <p class="-mt-2 mb-2 text-center text-sm text-white/60">Which side of the room are you on?</p>
+        <button data-team="left" class="tile rounded-2xl py-6 font-display text-3xl uppercase active:scale-[0.98]">Left</button>
+        <button data-team="center" class="tile rounded-2xl py-6 font-display text-3xl uppercase active:scale-[0.98]">Center</button>
+        <button data-team="right" class="tile rounded-2xl py-6 font-display text-3xl uppercase active:scale-[0.98]">Right</button>
+        <a href="/mad-xix" class="mt-4 text-center text-sm text-white/50 underline">back</a>
+      </section>
+
+      <!-- 2. playing -->
+      <section id="play" class="hidden flex-1 flex-col gap-4">
+        <header class="tile flex items-center justify-between rounded-2xl px-4 py-3">
+          <div>
+            <p class="text-xs uppercase tracking-widest text-white/60">Team</p>
+            <p id="team-name" class="font-display text-2xl uppercase leading-tight text-white"></p>
+          </div>
+          <div class="text-right">
+            <p id="team-score" class="font-display text-3xl text-jeopardy-gold">$0</p>
+            <a id="switch" href="#" class="text-xs text-white/60 underline">switch team</a>
+          </div>
+        </header>
+
+        <!-- what's happening now -->
+        <div class="text-center">
+          <p id="headline" class="font-display text-2xl uppercase text-jeopardy-gold"></p>
+          <p id="subline" class="mt-1 min-h-6 text-base text-white/80"></p>
+          <p id="countdown" class="mt-1 hidden font-display text-4xl tabular-nums text-white"></p>
+        </div>
+
+        <!-- buzzer -->
+        <div id="buzz-wrap" class="flex flex-1 items-center justify-center py-2">
+          <button id="buzz" type="button" data-mode="idle" class="buzzer" aria-label="Buzz in">
+            <span id="buzz-label">WAIT</span>
+          </button>
+        </div>
+
+        <!-- Final Jeopardy: wager -->
+        <form id="wager-form" class="tile hidden flex-col gap-3 rounded-2xl p-4" autocomplete="off">
+          <label for="wager" class="text-sm text-white/80">Your team's wager ($0 – <span id="wager-max">$0</span>)</label>
+          <input
+            id="wager"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            step="1"
+            class="w-full rounded-xl bg-white px-4 py-3 text-center font-display text-3xl text-jeopardy-deep"
+          />
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-wager="0" class="rounded-xl bg-black/30 py-2 text-sm">$0</button>
+            <button type="button" data-wager="half" class="rounded-xl bg-black/30 py-2 text-sm">Half</button>
+            <button type="button" data-wager="all" class="rounded-xl bg-black/30 py-2 text-sm">All in</button>
+          </div>
+          <button class="rounded-xl bg-jeopardy-gold py-3 font-display text-xl uppercase text-jeopardy-deep active:scale-[0.98]">
+            Submit wager
+          </button>
+          <p id="wager-saved" class="text-center text-sm text-white/80"></p>
+        </form>
+
+        <!-- Final Jeopardy: response -->
+        <form id="response-form" class="tile hidden flex-col gap-3 rounded-2xl p-4" autocomplete="off">
+          <p id="final-clue" class="font-clue text-lg leading-snug text-white"></p>
+          <label for="response" class="text-sm text-white/80">Your team's response</label>
+          <textarea
+            id="response"
+            rows="2"
+            maxlength="500"
+            placeholder="What is…"
+            class="w-full select-text rounded-xl bg-white px-4 py-3 text-lg text-jeopardy-deep"
+          ></textarea>
+          <button class="rounded-xl bg-jeopardy-gold py-3 font-display text-xl uppercase text-jeopardy-deep active:scale-[0.98]">
+            Submit response
+          </button>
+          <p id="response-saved" class="text-center text-sm text-white/80"></p>
+        </form>
+
+        <!-- standings (Final reveal / end) -->
+        <ol id="standings" class="tile hidden flex-col gap-2 rounded-2xl p-4"></ol>
+
+        <p id="message" class="min-h-5 text-center text-sm text-red-300"></p>
+      </section>
     </div>
-    <div id="play" class="hidden flex-col gap-3 p-4">
-      <p>Team <b id="team"></b> · <a id="switch" href="#" class="underline">switch team</a></p>
-      <button id="buzz" class="rounded-full bg-red-600 py-10 text-3xl font-bold">BUZZ</button>
-      <p id="result" class="text-sm"></p>
-    </div>
-    <p id="status" class="p-2 text-sm text-white/60">connecting…</p>
-    <pre id="state" class="whitespace-pre-wrap p-2 text-xs"></pre>
     <script src="/mad-xix/static/client.js"></script>
-    <script>
-      const $ = (id) => document.getElementById(id);
-      const KEY = "madxix.team";
-      const team = () => localStorage.getItem(KEY);
-      function show() {
-        const t = team();
-        $("pick").classList.toggle("hidden", !!t);
-        $("pick").classList.toggle("flex", !t);
-        $("play").classList.toggle("hidden", !t);
-        $("play").classList.toggle("flex", !!t);
-        $("team").textContent = t || "";
-      }
-      const game = MadXix.connect(
-        () => (team() ? { type: "hello", role: "player", team: team(), device: MadXix.deviceId() } : null),
-        {
-          onStatus: (up) => ($("status").textContent = up ? "connected" : "reconnecting…"),
-          onState: (s) => ($("state").textContent = JSON.stringify(s, null, 2)),
-          onBuzz: (m) => ($("result").textContent = m.result),
-          onError: (m) => ($("result").textContent = m.message),
-        },
-      );
-      document.querySelectorAll("[data-team]").forEach((b) =>
-        b.addEventListener("click", () => {
-          localStorage.setItem(KEY, b.dataset.team);
-          show();
-          game.rehello();
-        }),
-      );
-      $("switch").addEventListener("click", (ev) => {
-        ev.preventDefault();
-        localStorage.removeItem(KEY);
-        show();
-        game.send({ type: "leave" });
-      });
-      $("buzz").addEventListener("click", () => game.send({ type: "buzz" }));
-      show();
-    </script>
+    <script src="/mad-xix/static/play.js"></script>
   </body>
 </html>

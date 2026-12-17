@@ -9,6 +9,10 @@
 // `hello` is a function so each reconnect re-reads localStorage (PIN, team, device id); return
 // null to stay connected but silent (e.g. a phone that hasn't picked a team yet).
 // Reconnects automatically with backoff; the server sends full state after every hello.
+//
+// Timers: each state carries `timer.remaining` stamped at send time. `MadXix.timeLeft(state)`
+// gives the seconds left right now (counted down locally from when the state arrived), so views
+// can render a smooth countdown without trusting the device clock.
 (function () {
   "use strict";
 
@@ -24,6 +28,22 @@
       localStorage.setItem("madxix.device", id);
     }
     return id;
+  }
+
+  // Remember when a state arrived (non-enumerable, so JSON dumps stay clean).
+  function stamp(state) {
+    if (state && typeof state === "object") {
+      Object.defineProperty(state, "receivedAt", { value: performance.now() });
+    }
+    return state;
+  }
+
+  // Seconds left on the state's timer right now (0 if none/expired).
+  function timeLeft(state) {
+    const t = state && state.timer;
+    if (!t) return 0;
+    const elapsed = state.receivedAt ? (performance.now() - state.receivedAt) / 1000 : 0;
+    return Math.max(0, t.remaining - elapsed);
   }
 
   function connect(hello, handlers) {
@@ -48,7 +68,7 @@
           return;
         }
         const fn = {
-          state: h.onState && (() => h.onState(msg.state)),
+          state: h.onState && (() => h.onState(stamp(msg.state))),
           welcome: h.onWelcome && (() => h.onWelcome(msg)),
           devices: h.onDevices && (() => h.onDevices(msg)),
           buzz_result: h.onBuzz && (() => h.onBuzz(msg)),
@@ -84,5 +104,5 @@
     };
   }
 
-  window.MadXix = { connect, deviceId };
+  window.MadXix = { connect, deviceId, timeLeft };
 })();
