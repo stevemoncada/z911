@@ -76,3 +76,16 @@ Keep the game stack's deploy targets (`deploy-game`, `destroy-game`) chaining `d
 
 - Plain HTML + vanilla JS, Tailwind for styling; theme tokens in `site/src/styles.css` `@theme` so the look is easy to reshape.
 - Don't commit `bin/`, `site/public/styles.css`, `infra/cdk.out/`.
+
+## drive-tickets exceptions
+
+Project-level overrides for `/drive-tickets` (Steve, 2026-12-16):
+
+- **Trunk is `master`**, not `main`. Land everything on `master`.
+- **Claude may start and restart the local dev server** (`make dev`, :8911) as a background task for checks, and may run one-off local servers or scripts against it. Only stop servers Claude started.
+- **Claude may seed and reset the local dev DB** (`mad_xix.db`) freely. This is not a migration gate.
+- **Claude may deploy:** `make deploy-site`, plus `cdk deploy`/`destroy` of `Z911SiteStack` and `Z911GameStack` with `--profile cdk`. This includes the EC2 game box and the end-to-end smoke tests on production.
+- **Claude may edit `z911empire.com` DNS in Cloudflare** (through Claude in Chrome) as the tickets require. Leave `ayla`, `ayla-mcp`, the TXT records and the ACM validation CNAME alone.
+- **Claude may install browser and test tooling** (Playwright browsers, the MCP Inspector) without asking.
+- **New dependencies and look-and-feel/UX calls** are pre-authorized for the MAD XIX epic (Z91-995).
+- Still absolute: never `git push`, no PRs, no `Co-Authored-By` trailer.
