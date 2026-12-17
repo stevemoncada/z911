@@ -2,6 +2,7 @@
 
 Terminology: ``clue`` is the text read aloud (the show's "answer"); ``response`` is what the
 players must say (the show's "question"). ``response`` and ``note`` are host-only until revealed.
+The optional ``tiebreaker`` clue is host-only content (nothing plays it yet).
 
 Clue values are not stored: they are derived from the round and row
 (Single $200-$1,000, Double $400-$2,000), so they can never drift from the rules.
@@ -180,10 +181,41 @@ class FinalClue:
 
 
 @dataclass
+class TiebreakerClue:
+    """One sudden-death clue, played only if Final ends with a tie for the top score."""
+
+    category: str = ""
+    clue: str = ""
+    response: str = ""
+    note: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "category": self.category,
+            "clue": self.clue,
+            "response": self.response,
+            "note": self.note,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> TiebreakerClue:
+        return cls(
+            category=_str(d, "category"),
+            clue=_str(d, "clue"),
+            response=_str(d, "response"),
+            note=_str(d, "note"),
+        )
+
+
+TIEBREAKER_WARNING = "warning: only needed if Final ends in a tie"
+
+
+@dataclass
 class Game:
     single: Round = field(default_factory=Round)
     double: Round = field(default_factory=Round)
     final: FinalClue = field(default_factory=FinalClue)
+    tiebreaker: TiebreakerClue = field(default_factory=TiebreakerClue)
     team_names: dict[TeamId, str] = field(default_factory=lambda: dict(DEFAULT_TEAM_NAMES))
 
     def round(self, round_id: RoundId) -> Round:
@@ -220,11 +252,20 @@ class Game:
                 problems.append(f"final: missing {key}")
         return problems
 
+    def warnings(self) -> list[str]:
+        """Gaps that don't stop the game from being played (currently: the tiebreaker)."""
+        tb = self.tiebreaker
+        missing = [k for k in ("category", "clue", "response") if not getattr(tb, k).strip()]
+        if len(missing) == 3:
+            return [f"tiebreaker: missing ({TIEBREAKER_WARNING})"]
+        return [f"tiebreaker: missing {k} ({TIEBREAKER_WARNING})" for k in missing]
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "single": self.single.to_dict(),
             "double": self.double.to_dict(),
             "final": self.final.to_dict(),
+            "tiebreaker": self.tiebreaker.to_dict(),
             "team_names": {t: self.team_name(t) for t in TEAMS},
         }
 
@@ -237,5 +278,6 @@ class Game:
             single=Round.from_dict(d.get("single") or {}),
             double=Round.from_dict(d.get("double") or {}),
             final=FinalClue.from_dict(d.get("final") or {}),
+            tiebreaker=TiebreakerClue.from_dict(d.get("tiebreaker") or {}),
             team_names=names,
         )

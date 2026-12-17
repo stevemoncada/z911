@@ -46,7 +46,9 @@ TERMS = (
 INSTRUCTIONS = (
     "Clue editor for MAD XIX, a Jeopardy-style party game. A game has two rounds, 'single' "
     "($200-$1,000) and 'double' ($400-$2,000), each 6 categories x 5 clues, plus one Final "
-    "clue. Categories are numbered 1-6 left to right; rows 1-5 top (cheapest) to bottom; values "
+    "clue and an optional tiebreaker clue (played only if Final ends with a tie for first; set "
+    "it with set_tiebreaker). Categories are numbered 1-6 left to right; rows 1-5 top "
+    "(cheapest) to bottom; values "
     "are derived from the row. Daily Doubles: 1 in single, 2 in double (unset ones are placed "
     "randomly). Tools default to the active game (the one being played) when `game` is omitted; "
     "editing it mid-game is safe and only changes the text. " + TERMS
@@ -133,6 +135,7 @@ def game_dict(game: Game) -> dict[str, Any]:
         "single": round_dict("single"),
         "double": round_dict("double"),
         "final": game.final.to_dict(),
+        "tiebreaker": game.tiebreaker.to_dict(),
     }
 
 
@@ -172,7 +175,8 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
     def summary(gid: int, game: Game, is_active: bool, **extra: Any) -> dict[str, Any]:
         problems = game.validate()
         return {"ok": True, "game_id": gid, "active": is_active, **extra} | {
-            "problems_remaining": len(problems)
+            "problems_remaining": len(problems),
+            "warnings_remaining": len(game.warnings()),
         }
 
     @mcp.tool(description="List all games (id, name, which one is active, last edit time).")
@@ -187,8 +191,8 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
 
     @mcp.tool(
         description="The full board of a game: team names, both rounds (category titles and every "
-        "clue with its row, dollar value, clue, response, note, Daily Double flag) and the Final. "
-        + TERMS
+        "clue with its row, dollar value, clue, response, note, Daily Double flag), the Final and "
+        "the tiebreaker. " + TERMS
     )
     async def get_game(game: GameArg = None) -> dict[str, Any]:
         active = get_active()
@@ -212,8 +216,8 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         return {"ok": True, "game_id": gid, "name": name.strip()}
 
     @mcp.tool(
-        description="Copy a game's content (clues, Daily Doubles, Final, team names) into a new "
-        "game, e.g. a rehearsal copy. Live state (scores) is not copied."
+        description="Copy a game's content (clues, Daily Doubles, Final, tiebreaker, team names) "
+        "into a new game, e.g. a rehearsal copy. Live state (scores) is not copied."
     )
     async def copy_game(
         source: Annotated[int | str, Field(description="Game id or exact name to copy")],
@@ -353,6 +357,36 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         return summary(gid, saved, is_active)
 
     @mcp.tool(
+        description="Set the tiebreaker: one extra clue played only if Final ends with two or "
+        "more teams tied for first (the tied teams buzz in; it never changes scores). Optional, "
+        "but worth having. Only the fields you pass change. " + TERMS
+    )
+    async def set_tiebreaker(
+        category: Annotated[str | None, Field(description="Tiebreaker category")] = None,
+        clue: Annotated[str | None, Field(description="Tiebreaker clue (read aloud)")] = None,
+        response: Annotated[
+            str | None, Field(description="Correct response (what players must say)")
+        ] = None,
+        note: Annotated[
+            str | None, Field(description="Host-only note (pronunciation, alternates)")
+        ] = None,
+        game: GameArg = None,
+    ) -> dict[str, Any]:
+        def fn(g: Game) -> None:
+            tb = g.tiebreaker
+            if category is not None:
+                tb.category = category
+            if clue is not None:
+                tb.clue = clue
+            if response is not None:
+                tb.response = response
+            if note is not None:
+                tb.note = note
+
+        gid, saved, is_active = edit(game, fn)
+        return summary(gid, saved, is_active)
+
+    @mcp.tool(
         description="Rename the three teams (podiums left, center, right as seen on the TV). "
         "Only the names you pass change."
     )
@@ -374,13 +408,16 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         return summary(gid, saved, is_active, team_names={t: saved.team_name(t) for t in TEAMS})
 
     @mcp.tool(
-        description="Check a game is ready to play: lists empty titles, missing clues or "
-        "responses, Daily Double counts and an incomplete Final. Empty list = ready."
+        description="Check a game is ready to play: `problems` lists empty titles, missing clues "
+        "or responses, Daily Double counts and an incomplete Final (empty = ready). `warnings` "
+        "lists gaps that don't block play, e.g. a missing tiebreaker."
     )
     async def validate_game(game: GameArg = None) -> dict[str, Any]:
         active = get_active()
         gid = resolve(game)
-        problems = active.store.get_game(gid).validate()
-        return {"game_id": gid, "ready": not problems, "problems": problems}
+        g = active.store.get_game(gid)
+        problems = g.validate()
+        warnings = g.warnings()
+        return {"game_id": gid, "ready": not problems, "problems": problems, "warnings": warnings}
 
     return mcp

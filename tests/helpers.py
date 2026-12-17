@@ -35,6 +35,10 @@ def make_game() -> Game:
     g.final.category = "Final Category"
     g.final.clue = "Final clue text"
     g.final.response = "SECRET-FINAL-RESPONSE"
+    g.tiebreaker.category = "Tiebreaker category"
+    g.tiebreaker.clue = "Tiebreaker clue text"
+    g.tiebreaker.response = "SECRET-TB-RESPONSE"
+    g.tiebreaker.note = "SECRET-TB-NOTE"
     return g
 
 

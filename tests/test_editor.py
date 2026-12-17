@@ -9,6 +9,7 @@ from typing import Any
 from mcp.client.client import Client
 
 from mad_xix.clock import ManualScheduler
+from mad_xix.content import TiebreakerClue
 from mad_xix.editor import build_editor
 from mad_xix.store import ActiveGame, GameStore, open_active_engine
 from tests.helpers import make_game
@@ -59,9 +60,10 @@ def test_tool_list_and_descriptions_explain_clue_vs_response() -> None:
             "set_daily_doubles",
             "set_final",
             "set_team_names",
+            "set_tiebreaker",
             "validate_game",
         }
-        for name in ("set_category", "update_clue", "set_final", "get_game"):
+        for name in ("set_category", "update_clue", "set_final", "set_tiebreaker", "get_game"):
             desc = tools[name].description or ""
             assert "`clue`" in desc and "`response`" in desc and "question" in desc, name
 
@@ -87,6 +89,7 @@ def test_games_create_copy_list_get_validate_and_switch() -> None:
         assert g["id"] == copied["game_id"] and g["active"] is False
         assert g["double"][0]["clues"][4]["value"] == 2000
         assert g["single"][5]["clues"][4]["daily_double"] is True  # copied content
+        assert g["tiebreaker"]["response"] == "SECRET-TB-RESPONSE"  # tiebreaker copied too
 
         await call(c, "set_active_game", game="Rehearsal")
         assert active.game_id == made["game_id"]
@@ -181,5 +184,41 @@ def test_editing_the_active_game_mid_play_keeps_live_state_and_broadcasts() -> N
         out = await call(c, "set_daily_doubles", round="single", cells=[{"category": 2, "row": 3}])
         assert "won't move" in out["warning"]  # single's DDs were resolved at the first pick
         assert active.store.get_game(active.game_id).single.clue(0, 0).clue == "Fixed typo"
+
+    run(body)
+
+
+def test_set_tiebreaker_get_validate_and_live_reload() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        gid = (await call(c, "create_game", name="Fresh"))["game_id"]
+        fresh = await call(c, "validate_game", game=gid)
+        warning = "tiebreaker: missing (warning: only needed if Final ends in a tie)"
+        assert fresh["warnings"] == [warning]
+        assert warning not in fresh["problems"]
+
+        out = await call(c, "set_tiebreaker", category="Capitals", clue="Of Peru", game=gid)
+        assert out["ok"] and out["active"] is False and out["warnings_remaining"] == 1
+        await call(c, "set_tiebreaker", response="Lima", note="LEE-mah", game=gid)
+        assert (await call(c, "get_game", game=gid))["tiebreaker"] == {
+            "category": "Capitals",
+            "clue": "Of Peru",
+            "response": "Lima",
+            "note": "LEE-mah",
+        }
+        assert (await call(c, "validate_game", game=gid))["warnings"] == []
+
+        # A game whose only gap is the tiebreaker is still ready.
+        party = await call(c, "validate_game")
+        assert party == {"game_id": active.game_id, "ready": True, "problems": [], "warnings": []}
+        blank = TiebreakerClue()
+        active.store.update_game(active.game_id, lambda g: setattr(g, "tiebreaker", blank))
+        party = await call(c, "validate_game")
+        assert party["ready"] is True and party["warnings"] == [warning]
+
+        # Editing the active game reloads the live engine.
+        before = active.engine.snapshot()["seq"]
+        await call(c, "set_tiebreaker", clue="Live edit")
+        assert active.engine.game.tiebreaker.clue == "Live edit"
+        assert active.engine.snapshot()["seq"] > before
 
     run(body)

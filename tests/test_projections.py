@@ -150,6 +150,15 @@ def test_final_projection_secrecy(engine: GameEngine, sched: ManualScheduler) ->
     assert [t["score"] for t in pub["teams"]] == [223, 0, 821]
 
 
+def test_tiebreaker_is_never_projected(engine: GameEngine) -> None:
+    """Nothing plays the tiebreaker yet, so no view carries any of it."""
+    open_clue(engine)
+    for team in (None, "left", "center", "right"):
+        assert "Tiebreaker" not in public_json(engine, team)
+    host = json.dumps(engine.projection("host"))
+    assert "Tiebreaker" not in host and "SECRET-TB" not in host
+
+
 def test_projections_are_json_serializable(engine: GameEngine) -> None:
     open_clue(engine)
     json.dumps(engine.projection("host"))

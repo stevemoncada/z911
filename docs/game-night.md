@@ -111,7 +111,7 @@ One-time connector setup:
 2. Name `MAD XIX`, URL `https://z911empire.com/mcp`. Save, then **Connect**.
 3. A Clerk sign-in page opens. Sign in with the Ayla account. Any other account gets "forbidden".
 4. Check it works: ask "use MAD XIX to run validate_game on Rehearsal". It should say ready, no
-   problems.
+   problems (a "tiebreaker: missing" warning is fine: it never blocks play).
 
 Example prompt once the clues are drafted:
 
@@ -120,8 +120,10 @@ Example prompt once the clues are drafted:
 > ($200) to bottom. Each clue has `clue` (what I read aloud) and `response` (what players say). Put
 > pronunciation or acceptable alternates in `note`. The $200/$400 clue's `note` doubles as the
 > category's intro line, read during the category reveal. Then set_daily_doubles: single = category 3
-> $800; double = category 2 $1,200 and category 5 $2,000. Then set_final, set_team_names
-> (left/center/right), and finally validate_game and show me any problems.
+> $800; double = category 2 $1,200 and category 5 $2,000. Then set_final, set_tiebreaker
+> (category, clue, response, optional note: one sudden-death clue, only played if Final ends with a
+> tie for first), set_team_names (left/center/right), and finally validate_game and show me any
+> problems and warnings.
 
 When it's ready: "set the active game to MAD XIX", then reset from the host phone if needed. To make a
 rehearsal copy of the real game: "copy_game MAD XIX as Rehearsal 2". Typos can be fixed mid-game with

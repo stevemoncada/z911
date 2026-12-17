@@ -7,7 +7,7 @@ import asyncio
 import pytest
 
 from mad_xix.clock import AsyncioScheduler, ManualScheduler
-from mad_xix.content import ContentError, Game, clue_value, top_value
+from mad_xix.content import ContentError, Game, TiebreakerClue, clue_value, top_value
 from tests.helpers import make_game
 
 
@@ -27,7 +27,21 @@ def test_blank_game_shape_and_defaults() -> None:
 def test_roundtrip() -> None:
     g = make_game()
     g.team_names["left"] = "Lefties"
+    assert g.to_dict()["tiebreaker"] == {
+        "category": "Tiebreaker category",
+        "clue": "Tiebreaker clue text",
+        "response": "SECRET-TB-RESPONSE",
+        "note": "SECRET-TB-NOTE",
+    }
     assert Game.from_dict(g.to_dict()) == g
+
+
+def test_old_game_without_tiebreaker_loads_empty() -> None:
+    d = make_game().to_dict()
+    del d["tiebreaker"]
+    g = Game.from_dict(d)
+    assert g.tiebreaker == TiebreakerClue()
+    assert Game.from_dict({"tiebreaker": None}).tiebreaker == TiebreakerClue()
 
 
 def test_from_dict_pads_partial_content() -> None:
@@ -56,6 +70,20 @@ def test_validate() -> None:
     g = make_game()
     g.single.clue(0, 0).daily_double = True
     assert "single: 2 Daily Doubles set, expected 1" in g.validate()
+
+
+def test_missing_tiebreaker_is_only_a_warning() -> None:
+    assert make_game().warnings() == []
+    g = make_game()
+    g.tiebreaker = TiebreakerClue()
+    assert g.validate() == []  # still ready to play
+    assert g.warnings() == ["tiebreaker: missing (warning: only needed if Final ends in a tie)"]
+    g.tiebreaker.clue = "Half done"
+    assert g.warnings() == [
+        "tiebreaker: missing category (warning: only needed if Final ends in a tie)",
+        "tiebreaker: missing response (warning: only needed if Final ends in a tie)",
+    ]
+    assert not any("tiebreaker" in p for p in Game().validate())
 
 
 def test_manual_scheduler_order_and_cancel() -> None:

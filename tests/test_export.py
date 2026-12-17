@@ -14,6 +14,7 @@ def test_export_includes_content_live_state_and_scores(tmp_path: Path) -> None:
     store = GameStore(db)
     other = store.create_game("Main")
     gid = seed_demo(store)
+    store.update_game(gid, lambda g: setattr(g.tiebreaker, "clue", "Sudden death"))
     store.save_live_state(gid, {"seq": 7, "scores": {"left": 1200, "right": -400}})
     store.close()
 
@@ -27,4 +28,5 @@ def test_export_includes_content_live_state_and_scores(tmp_path: Path) -> None:
     assert demo["live_state"]["seq"] == 7
     assert list(demo["scores"].values()) == [1200, 0, -400]
     assert demo["content"]["final"]["category"] == "Inventions"
+    assert demo["content"]["tiebreaker"]["clue"] == "Sudden death"
     assert by_id[other]["live_state"] is None
