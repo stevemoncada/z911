@@ -35,7 +35,7 @@ make deploy-game   # THE redeploy command: cdk deploy Z911GameStack + push code 
 make diff-game     # cdk diff Z911GameStack
 make export-game   # save every game (clues + live state/scores) from the instance to exports/<ts>.json
 make destroy-game  # export-game, deploy-site with no game origin, then cdk destroy Z911GameStack (SKIP_EXPORT=1 to skip export)
-make seed-demo-game # reset the prod DB to a fresh "Demo" game
+make seed-demo-game # overwrite only the prod "Demo" game (fresh live state) and make it active; other games untouched
 make seed-rehearsal-game # load the placeholder "Rehearsal" game on prod via the MCP tool code (mad_xix/rehearsal.py: incl. tiebreaker + category intros; validate_game must be ready with no warnings), make it active, restart
 make activate-game GAME='MAD XIX' # fallback for MCP set_active_game (restarts the service; no GAME = list games)
 make smoke-prod    # scripts/smoke_prod.py: play the active Rehearsal game end to end over wss through CloudFront, then reset it (refuses other games or connected phones). Covers reveal + names, wrong/undo-Correct/Throw out, DD $5 min, Final ($0 wager at ≤ $0, shared boxes, team lock, 3-step reveal) and a forced-tie tiebreaker. Locally: run a server with the prod MAD_XIX_SESSION_SECRET/HOST_USERS in env, then `--base http://127.0.0.1:8911`

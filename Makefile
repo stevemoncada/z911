@@ -124,7 +124,7 @@ destroy-game: game-css ## export-game, detach the game from CloudFront (deploy-s
 	@$(MAKE) --no-print-directory deploy-site GAME_ORIGIN=
 	cd infra && $(CDK) destroy Z911GameStack --profile $(AWS_PROFILE) --force
 
-seed-demo-game: ## Reset the instance's DB to a fresh "Demo" game (make seed-demo on prod; restarts the service)
+seed-demo-game: ## Overwrite only the "Demo" game on the instance + make it active (make seed-demo on prod; other games untouched; restarts the service)
 	$(GAME_REMOTE) run "systemctl stop madxix && cd /opt/z911/current && sudo -u madxix MAD_XIX_DB=/var/lib/madxix/mad_xix.db .venv/bin/python -m mad_xix.demo; systemctl start madxix"
 
 seed-rehearsal-game: ## Load the placeholder "Rehearsal" game on the instance via the MCP tool code and make it active (restarts the service)
