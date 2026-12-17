@@ -8,6 +8,11 @@
   const TEAM_IDS = ["left", "center", "right"];
   const ROUND_NAMES = { single: "Jeopardy!", double: "Double J!", final: "Final J!" };
   const STEPS = [100, 200, 500, 1000, 2000];
+  const SETTINGS = [
+    { key: "buzz_window", label: "Buzz window", hint: "No buzz in time = dead clue" },
+    { key: "answer", label: "Answer clock", hint: "After the 3 s lead-in" },
+    { key: "final", label: "Final clock", hint: "Final Jeopardy! think time" },
+  ];
   const $ = (id) => document.getElementById(id);
 
   let game = null;
@@ -343,6 +348,7 @@
     renderTeams(s);
     renderClock(s);
     renderToolsSheet(s);
+    renderSettingsSheet(s);
 
     let headline = "";
     let subline = "";
@@ -478,7 +484,7 @@
 
       case "final_locked":
         headline = "Wagers locked";
-        subline = `Category: ${fin.category}. Reveal the clue to start the 30 s clock.`;
+        subline = `Category: ${fin.category}. Reveal the clue to start the ${(s.settings || {}).final || 60} s clock.`;
         finalList = "locked";
         clue = true;
         renderFinalClue(fin);
@@ -639,6 +645,64 @@
     });
   }
 
+  // ---- settings sheet ----------------------------------------------------------------------
+
+  // Taps faster than the WebSocket round trip step from the last value sent, not the last render.
+  const pendingSettings = {};
+
+  function stepSetting(def, lim, v, dir) {
+    const base = pendingSettings[def.key] ?? v;
+    const next = Math.min(lim.max, Math.max(lim.min, base + dir * lim.step));
+    if (next === base) return;
+    pendingSettings[def.key] = next;
+    const num = document.querySelector(`[data-setting="${def.key}"]`);
+    if (num) num.textContent = `${next} s`;
+    send("set_setting", { key: def.key, seconds: next });
+  }
+
+  function renderSettingsSheet(s) {
+    const vals = s.settings || {};
+    const limits = s.setting_limits || {};
+    const rows = $("settings-rows");
+    rows.replaceChildren();
+    let allDefault = true;
+    for (const def of SETTINGS) {
+      const lim = limits[def.key];
+      const v = vals[def.key];
+      if (!lim || v == null) continue;
+      if (v !== lim.default) allDefault = false;
+      if (pendingSettings[def.key] === v) delete pendingSettings[def.key];
+      const shown = pendingSettings[def.key] ?? v;
+      const r = el("div", "grid grid-cols-[3.5rem_1fr_3.5rem] items-center gap-2 rounded-2xl bg-black/25 p-2");
+      const down = button("−", "host-btn-dark py-3 text-2xl", () => stepSetting(def, lim, v, -1));
+      down.disabled = shown <= lim.min;
+      down.setAttribute("aria-label", `${def.label} shorter`);
+      const mid = el("div", "min-w-0 text-center");
+      mid.append(el("p", "truncate text-xs font-bold uppercase tracking-wider text-white/70", def.label));
+      const num = el("p", "font-display text-3xl tabular-nums text-jeopardy-gold", `${shown} s`);
+      num.dataset.setting = def.key;
+      mid.append(num);
+      mid.append(el("p", "truncate text-[11px] text-white/50", `${def.hint} · ${lim.min}–${lim.max} s`));
+      const up = button("+", "host-btn-dark py-3 text-2xl", () => stepSetting(def, lim, v, 1));
+      up.disabled = shown >= lim.max;
+      up.setAttribute("aria-label", `${def.label} longer`);
+      r.append(down, mid, up);
+      rows.append(r);
+    }
+    const d = $("settings-defaults");
+    d.disabled = allDefault;
+    d.textContent = allDefault ? "Defaults (in use)" : "Defaults";
+  }
+
+  function buildSettingsSheet() {
+    $("settings-open").addEventListener("click", () => show($("settings"), true, null));
+    $("settings-close").addEventListener("click", () => show($("settings"), false, null));
+    $("settings").addEventListener("click", (ev) => {
+      if (ev.target === $("settings")) show($("settings"), false, null);
+    });
+    $("settings-defaults").addEventListener("click", () => send("reset_settings"));
+  }
+
   function askReset() {
     ask(
       "Reset the game?",
@@ -672,6 +736,7 @@
         render();
       },
       onError(m) {
+        for (const k of Object.keys(pendingSettings)) delete pendingSettings[k];
         toast(m.message || "Something went wrong");
       },
       onState(s) {
@@ -684,6 +749,7 @@
 
   buildKeys();
   buildToolsSheet();
+  buildSettingsSheet();
   setInterval(() => {
     if (last && last.timer) renderClock(last);
   }, 100);

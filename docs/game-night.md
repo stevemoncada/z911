@@ -56,8 +56,14 @@ buzzers, judge right/wrong, back to the board. Daily Double: enter the wager on 
 Daily Double" bets the max). Rarer actions (cancel pick, kill clue, end round, change who picks) are the
 smaller buttons under the content. **Scores ⋯** has score adjust, undo and reset.
 
-Timers: 5 s buzz window (no buzz = dead clue), 3 s lead-in + 15 s answer clock after a buzz, 30 s
-Final.
+Timers (defaults): 10 s buzz window (no buzz = dead clue), 3 s lead-in + 10 s answer clock after a
+buzz, 60 s Final.
+
+**Settings** (header chip, beside **Scores ⋯**) tunes the three timers with − / + steppers: buzz
+window 3–30 s, answer 5–60 s (1 s steps), Final 15–180 s (5 s steps). **Defaults** puts them back.
+A change applies to the next clock started; one already running keeps its time. Settings survive
+restarts, Reset and Undo, and carry over when you switch the active game, so tune them on Rehearsal
+Friday and MAD XIX plays with them Saturday. The 3 s lead-in is fixed.
 
 ## Reset the game
 

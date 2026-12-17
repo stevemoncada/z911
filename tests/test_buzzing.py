@@ -99,7 +99,7 @@ def test_lead_in_then_answer_clock_then_times_up(
     assert engine.state.timer is not None
     assert engine.state.timer.kind == TimerKind.ANSWER
     assert not engine.state.times_up
-    sched.advance(14.9)
+    sched.advance(9.9)
     assert not engine.state.times_up
     sched.advance(0.1)
     # Time's up only signals; it never judges.
@@ -152,13 +152,13 @@ def test_wrong_subtracts_locks_team_and_auto_reopens(
     assert s.control == "center"
 
 
-def test_rebound_gets_fresh_five_second_window(engine: GameEngine, sched: ManualScheduler) -> None:
+def test_rebound_gets_fresh_buzz_window(engine: GameEngine, sched: ManualScheduler) -> None:
     open_clue(engine)
-    sched.advance(4.0)
+    sched.advance(9.0)
     engine.buzz("left", "l1")
     sched.advance(10.0)
     engine.judge(False)
-    sched.advance(4.9)
+    sched.advance(9.9)
     assert engine.state.phase == Phase.OPEN
     sched.advance(0.1)
     assert engine.state.phase == Phase.REVEALED
@@ -177,11 +177,11 @@ def test_all_three_wrong_kills_clue(engine: GameEngine) -> None:
     assert s.control == "left"  # unchanged
 
 
-def test_no_buzz_in_five_seconds_kills_clue_control_unchanged(
+def test_no_buzz_in_buzz_window_kills_clue_control_unchanged(
     engine: GameEngine, sched: ManualScheduler
 ) -> None:
     open_clue(engine)
-    sched.advance(4.99)
+    sched.advance(9.99)
     assert engine.state.phase == Phase.OPEN
     sched.advance(0.01)
     s = engine.state
@@ -193,9 +193,9 @@ def test_no_buzz_in_five_seconds_kills_clue_control_unchanged(
 
 def test_buzz_window_cancelled_by_buzz(engine: GameEngine, sched: ManualScheduler) -> None:
     open_clue(engine)
-    sched.advance(4.0)
+    sched.advance(9.0)
     engine.buzz("right", "r1")
-    sched.advance(2.0)  # past the original 5 s window
+    sched.advance(2.0)  # past the original 10 s window
     assert engine.state.phase == Phase.ANSWERING
 
 
@@ -242,6 +242,6 @@ def test_every_transition_notifies_listeners(engine: GameEngine, sched: ManualSc
     seen: list[int] = []
     engine.subscribe(lambda e: seen.append(e.state.seq))
     open_clue(engine)  # pick + open
-    sched.advance(5)  # timer-driven transition
+    sched.advance(10)  # timer-driven transition
     assert len(seen) == 3
     assert seen == sorted(seen)

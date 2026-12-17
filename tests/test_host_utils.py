@@ -106,7 +106,7 @@ def test_undo_final_judgment(engine: GameEngine, sched: ManualScheduler) -> None
     engine.submit_final_wager("left", 600)
     engine.lock_wagers()
     engine.reveal_final_clue()
-    sched.advance(30)
+    sched.advance(60)
     engine.judge(False)
     engine.show_standings()
     assert engine.state.scores["left"] == 400

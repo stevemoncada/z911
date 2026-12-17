@@ -1,4 +1,4 @@
-"""Final Jeopardy: eligibility, wagers, 30 s clock, responses, reveal order and scoring."""
+"""Final Jeopardy: eligibility, wagers, 60 s clock, responses, reveal order and scoring."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def test_lock_wagers_defaults_missing_to_zero_and_blocks_changes(engine: GameEng
         engine.submit_final_wager("left", 100)
 
 
-def test_responses_only_during_30s_clock(engine: GameEngine, sched: ManualScheduler) -> None:
+def test_responses_only_during_final_clock(engine: GameEngine, sched: ManualScheduler) -> None:
     to_final(engine, 1000, 2000, 300)
     engine.lock_wagers()
     with pytest.raises(GameError):
@@ -67,10 +67,10 @@ def test_responses_only_during_30s_clock(engine: GameEngine, sched: ManualSchedu
     engine.reveal_final_clue()
     s = engine.state
     assert s.phase == Phase.FINAL_ANSWERING
-    assert s.timer is not None and s.timer.kind == TimerKind.FINAL and s.timer.duration == 30
+    assert s.timer is not None and s.timer.kind == TimerKind.FINAL and s.timer.duration == 60
     engine.submit_final_response("left", "  What is X?  ")
     engine.submit_final_response("left", "What is Y?")
-    sched.advance(29.9)
+    sched.advance(59.9)
     engine.submit_final_response("center", "Who is Z?")
     sched.advance(0.1)
     assert s.phase == Phase.FINAL_REVEAL
@@ -88,7 +88,7 @@ def test_reveal_lowest_first_and_scoring(engine: GameEngine, sched: ManualSchedu
     engine.submit_final_wager("right", 300)
     engine.lock_wagers()
     engine.reveal_final_clue()
-    sched.advance(30)
+    sched.advance(60)
     fin = engine.state.final
     assert fin is not None
     assert fin.order == ["right", "left", "center"]
@@ -122,7 +122,7 @@ def test_reveal_order_tie_uses_podium_order(engine: GameEngine, sched: ManualSch
     to_final(engine, 500, 500, 100)
     engine.lock_wagers()
     engine.reveal_final_clue()
-    sched.advance(30)
+    sched.advance(60)
     fin = engine.state.final
     assert fin is not None
     assert fin.order == ["right", "left", "center"]

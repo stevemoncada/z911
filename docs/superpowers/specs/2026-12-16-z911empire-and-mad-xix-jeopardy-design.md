@@ -156,13 +156,13 @@ Any number of phones per team. Scores are per team, can go negative.
 6. **First buzz** after open wins for that team. The server decides by arrival order at the
    server (single process, so no ties). Winner's podium lights up on the Board, winner's phones
    flash/vibrate, everyone else's buzzers lock.
-7. **Clocks (server-run):** a **3 s lead-in** (Steve acknowledges the team), then a **15 s answer
-   clock**, both shown on the Board and Host. Steve can mark right/wrong at any moment; the clock
+7. **Clocks (server-run):** a **3 s lead-in** (Steve acknowledges the team), then a **10 s answer
+   clock** (host-tunable, see the mechanics delta D1), both shown on the Board and Host. Steve can mark right/wrong at any moment; the clock
    expiring does not auto-judge — it just signals time's up (Steve then taps Wrong).
 8. **Correct:** team gains the value, gets control, Board reveals the response, back to the board.
 9. **Wrong:** team loses the value and is locked out for this clue; buzzers re-open for the other
    teams (Steve taps Open again or it reopens automatically — *builder's call*, default: auto-reopen).
-10. **Nobody buzzes within 5 s** of buzzers opening (or after the last rebound): clue dies,
+10. **Nobody buzzes within 10 s** (host-tunable buzz window) of buzzers opening (or after the last rebound): clue dies,
     Board reveals the response, control unchanged.
 11. **Daily Double:** only the team in control plays. Board shows "DAILY DOUBLE". Steve enters the
     wager on Host (numeric keypad + quick buttons like "True Daily Double"). Max wager = the team's
@@ -173,7 +173,7 @@ Any number of phones per team. Scores are per team, can go negative.
 13. **Final Jeopardy:** teams with score ≤ $0 sit out.
     a. Board shows the Final category. Each team's phones show a wager entry (0 to their score);
        any member can submit; the latest submission stands until Steve locks wagers.
-    b. Steve reveals the clue; a **30 s** clock runs with original/royalty-free think music.
+    b. Steve reveals the clue; a **60 s** (host-tunable) clock runs with original/royalty-free think music.
        Phones show a text box for the team's response; latest submission stands until time's up.
     c. Steve reveals team by team on the Board (lowest score first, show convention): response,
        Steve marks right/wrong, wager shown, score updates. Then a final standings screen.

@@ -78,7 +78,7 @@ def test_snapshot_written_on_every_transition(db: Path, sched: ManualScheduler) 
     assert store.load_live_state(gid) == engine.snapshot()
     open_clue(engine)
     assert store.load_live_state(gid) == engine.snapshot()
-    sched.advance(5)  # timer-driven transition
+    sched.advance(10)  # timer-driven transition
     saved = store.load_live_state(gid)
     assert saved is not None and saved["phase"] == "revealed"
 
@@ -117,7 +117,7 @@ def test_restore_mid_game_after_restart(db: Path) -> None:
     # In-flight timer restarted from full duration on the new clock.
     assert s.timer is not None and s.timer.kind == TimerKind.BUZZ_WINDOW
     assert s.timer.started_at == 2_000_000.0
-    sched2.advance(4.9)
+    sched2.advance(9.9)
     assert s.phase == Phase.OPEN
     sched2.advance(0.1)
     assert s.phase == Phase.REVEALED
@@ -138,7 +138,7 @@ def test_restore_answering_restarts_lead_in(sched: ManualScheduler, game: Game) 
     sched2 = ManualScheduler()
     e2 = GameEngine.restore(game, sched2, snap)
     assert e2.state.timer is not None and e2.state.timer.kind == TimerKind.ANSWER
-    sched2.advance(14.9)
+    sched2.advance(9.9)
     assert not e2.state.times_up
     sched2.advance(0.1)
     assert e2.state.times_up
@@ -153,10 +153,10 @@ def test_restore_final_clock(sched: ManualScheduler, game: Game) -> None:
     e1.lock_wagers()
     e1.reveal_final_clue()
     e1.submit_final_response("left", "What is a restore?")
-    sched.advance(25)
+    sched.advance(55)
     sched2 = ManualScheduler()
     e2 = GameEngine.restore(game, sched2, e1.snapshot())
-    sched2.advance(29)
+    sched2.advance(59)
     assert e2.state.phase == Phase.FINAL_ANSWERING
     sched2.advance(1)
     assert e2.state.phase == Phase.FINAL_REVEAL

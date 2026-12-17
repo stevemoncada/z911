@@ -13,9 +13,9 @@ printed or written) for the first allowlisted ``MAD_XIX_HOST_USERS`` id; 10-minu
 
 Covered: HTTP pages + healthz, host sign-in state, MCP 401 + protected-resource metadata, buzz
 race (exactly one winner), early-buzz lockout, wrong answer + rebound (team lockout), dead clue
-(5 s), Daily Double (wager limits + judge), round change to Double (lowest score picks, Double
-DDs as authored), Final (eligibility, wagers, typed responses, 30 s clock, reveal order,
-judging, standings), reset. Every state frame the board and the players receive is checked:
+(buzz window setting), Daily Double (wager limits + judge), round change to Double (lowest score
+picks, Double DDs as authored), Final (eligibility, wagers, typed responses, Final clock, reveal
+order, judging, standings), reset. Every state frame the board and the players receive is checked:
 no response/note/Final response/other team's typed response or wager before its reveal.
 """
 
@@ -473,13 +473,14 @@ class Smoke:
             h, {"type": "pick_clue", "cat": 0, "row": 1}, is_phase("reading"), "pick B"
         )
         t0 = time.monotonic()
-        await self.host_cmd(h, {"type": "open_buzzers"}, is_phase("open"), "open B")
-        s = await h.state(is_phase("revealed"), "dead clue", timeout=9)
+        so = await self.host_cmd(h, {"type": "open_buzzers"}, is_phase("open"), "open B")
+        window = float(so["timer"]["duration"])  # host buzz-window setting
+        s = await h.state(is_phase("revealed"), "dead clue", timeout=window + 4)
         took = time.monotonic() - t0
         check(s["current"]["outcome"] == "dead", f"outcome {s['current']['outcome']}")
         check(scores(s) == before and s["control"] == x_team, "dead clue changed scores/control")
-        check(4.0 < took < 8.0, f"dead after {took:.1f}s")
-        self.ok("dead clue after 5 s, no score change", f"{took:.1f}s")
+        check(window - 1 < took < window + 3, f"dead after {took:.1f}s (window {window:.0f}s)")
+        self.ok(f"dead clue after {window:.0f} s, no score change", f"{took:.1f}s")
         await self.host_cmd(h, {"type": "back_to_board"}, is_phase("board"), "back to board B")
 
         # -- Daily Double -----------------------------------------------------------------------
@@ -598,9 +599,10 @@ class Smoke:
         )
         check(ls["final"]["teams"]["center"]["wager"] is None, "left sees center's wager")
         await self.host_cmd(h, {"type": "lock_wagers"}, is_phase("final_locked"), "locked")
-        await self.host_cmd(
+        sf = await self.host_cmd(
             h, {"type": "reveal_final_clue"}, is_phase("final_answering"), "Final clue"
         )
+        final_secs = float(sf["timer"]["duration"])  # host Final clock setting
         bs = await board.state(
             lambda s: s["phase"] == "final_answering" and s["final"]["clue"],
             "board shows Final clue",
@@ -614,7 +616,7 @@ class Smoke:
         )
         self.ok("Final: eligibility, wager limits, private wagers, typed responses")
 
-        s = await h.state(is_phase("final_reveal"), "Final clock ends", timeout=40)
+        s = await h.state(is_phase("final_reveal"), "Final clock ends", timeout=final_secs + 10)
         took = time.monotonic() - t0
         order = s["final"]["reveal_order"]
         want_order = sorted(TEAMS, key=lambda t: (sc[t], TEAMS.index(t)))
@@ -648,7 +650,7 @@ class Smoke:
         )
         check(scores(bs) == want, "board final scores")
         self.ok(
-            "Final: 30 s clock, reveal lowest-first, judged, standings",
+            f"Final: {final_secs:.0f} s clock, reveal lowest-first, judged, standings",
             f"clock {took:.0f}s, scores {want}",
         )
 

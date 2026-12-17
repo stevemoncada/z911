@@ -85,8 +85,8 @@ def test_timer_projection(engine: GameEngine, sched: ManualScheduler) -> None:
     sched.advance(2)
     t = engine.projection("public")["timer"]
     assert t["kind"] == "buzz_window"
-    assert t["remaining"] == 3.0
-    assert t["deadline"] == engine.projection("public")["server_time"] + 3.0
+    assert t["remaining"] == 8.0
+    assert t["deadline"] == engine.projection("public")["server_time"] + 8.0
 
 
 def test_final_projection_secrecy(engine: GameEngine, sched: ManualScheduler) -> None:
@@ -125,7 +125,7 @@ def test_final_projection_secrecy(engine: GameEngine, sched: ManualScheduler) ->
     assert "What is left?" in public_json(engine, "left")
     assert_no_secrets(engine)
 
-    sched.advance(30)
+    sched.advance(60)
     pub = engine.projection("public")
     assert pub["final"]["current_team"] == "right"
     assert pub["final"]["teams"]["right"]["response"] is None

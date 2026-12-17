@@ -18,10 +18,10 @@ Phases (``Phase``)::
     board -> pick_clue -> reading --open_buzzers--> open --buzz--> answering --judge--> revealed
                   \\-(DD)-> dd_wager --set_wager--> reading --open_buzzers (clock)--> answering
     answering --wrong--> open (auto-reopen for remaining teams) | revealed (all teams locked)
-    open --5 s, no buzz--> revealed (dead clue, control unchanged)
+    open --buzz window (10 s), no buzz--> revealed (dead clue, control unchanged)
     revealed --back_to_board--> board (cleared board advances the round automatically)
     board/revealed --end_round--> next round
-    final_wagers --lock_wagers--> final_locked --reveal_final_clue--> final_answering (30 s)
+    final_wagers --lock_wagers--> final_locked --reveal_final_clue--> final_answering (60 s)
         --time's up--> final_reveal (lowest score first) --show_standings--> final_standings
 
 Clue content is referenced by (round, category, row) and read at projection time, so editing the
@@ -29,12 +29,21 @@ active game's text mid-game (``set_content``) never disturbs live state. Daily D
 resolved once per round, at the round's first pick (authored flags, filled in randomly when fewer
 than required), and stored in live state.
 
+Timer settings
+--------------
+The buzz window, answer clock and Final clock are live settings (``LiveState.settings``, seconds;
+defaults 10 / 10 / 60, ranges in ``SETTING_LIMITS``), changed by the host with ``set_setting``
+/ ``reset_settings``. A change applies to the next timer started; a running timer keeps its
+duration. Settings are not game state: undo never reverts them, ``reset_game`` keeps them, and
+``store.ActiveGame.switch`` carries them into the next game. The 3 s lead-in and the 0.25 s
+early-buzz lockout are constants.
+
 Restore policy
 --------------
 ``GameEngine.restore`` rebuilds from a snapshot. **In-flight timers restart from their full
-duration** (buzz window 5 s, lead-in 3 s, answer 15 s, Final 30 s) — a restart never kills a clue
-or skips a Final response window. The 0.25 s early-buzz device lockouts are transient and are not
-persisted.
+duration** (the current setting for the buzz window, answer and Final clocks; 3 s for the lead-in)
+— a restart never kills a clue or skips a Final response window. The 0.25 s early-buzz device
+lockouts are transient and are not persisted.
 """
 
 from __future__ import annotations
@@ -95,12 +104,41 @@ class TimerKind(StrEnum):
     FINAL = "final"
 
 
-TIMER_DURATIONS: dict[TimerKind, float] = {
-    TimerKind.BUZZ_WINDOW: 5.0,
-    TimerKind.LEAD_IN: 3.0,
-    TimerKind.ANSWER: 15.0,
-    TimerKind.FINAL: 30.0,
+LEAD_IN_SECONDS = 3.0
+
+
+@dataclass(frozen=True)
+class SettingLimit:
+    default: int
+    min: int
+    max: int
+    step: int  # host stepper increment
+
+    def to_dict(self) -> dict[str, int]:
+        return {"default": self.default, "min": self.min, "max": self.max, "step": self.step}
+
+
+# Host-tunable timer settings (whole seconds), keyed by the timer they drive.
+SETTING_LIMITS: dict[str, SettingLimit] = {
+    str(TimerKind.BUZZ_WINDOW): SettingLimit(default=10, min=3, max=30, step=1),
+    str(TimerKind.ANSWER): SettingLimit(default=10, min=5, max=60, step=1),
+    str(TimerKind.FINAL): SettingLimit(default=60, min=15, max=180, step=5),
 }
+
+
+def default_settings() -> dict[str, int]:
+    return {k: lim.default for k, lim in SETTING_LIMITS.items()}
+
+
+def _settings_from(raw: object) -> dict[str, int]:
+    """Settings from a snapshot: missing or out-of-range values fall back to the default."""
+    out = default_settings()
+    if isinstance(raw, Mapping):
+        for k, lim in SETTING_LIMITS.items():
+            v = raw.get(k)
+            if isinstance(v, int) and not isinstance(v, bool) and lim.min <= v <= lim.max:
+                out[k] = v
+    return out
 
 
 class BuzzResult(StrEnum):
@@ -278,6 +316,7 @@ class LiveState:
     final: FinalState | None = None
     undo: list[Judgment] = field(default_factory=list)
     seq: int = 0
+    settings: dict[str, int] = field(default_factory=default_settings)  # timer seconds
 
     def to_dict(self, *, include_undo: bool = True) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -293,6 +332,7 @@ class LiveState:
             "times_up": self.times_up,
             "final": self.final.to_dict() if self.final else None,
             "seq": self.seq,
+            "settings": dict(self.settings),
         }
         if include_undo:
             d["undo"] = [j.to_dict() for j in self.undo]
@@ -321,6 +361,7 @@ class LiveState:
             final=FinalState.from_dict(d["final"]) if d.get("final") else None,
             undo=[Judgment.from_dict(j) for j in d.get("undo", [])],
             seq=int(d.get("seq", 0)),
+            settings=_settings_from(d.get("settings")),
         )
 
 
@@ -359,6 +400,8 @@ HOST_COMMANDS = frozenset(
         "adjust_score",
         "undo",
         "reset_game",
+        "set_setting",
+        "reset_settings",
     }
 )
 PLAYER_COMMANDS = frozenset({"buzz", "final_wager", "final_response"})
@@ -455,11 +498,18 @@ class GameEngine:
         self._game = game
         self._commit()
 
-    def load_game(self, game: Game, snapshot: Mapping[str, Any] | None = None) -> None:
+    def load_game(
+        self,
+        game: Game,
+        snapshot: Mapping[str, Any] | None = None,
+        *,
+        settings: Mapping[str, int] | None = None,
+    ) -> None:
         """Switch to a different game: new content, plus its saved live state (or a fresh one).
+        ``settings`` (timer seconds) replace the loaded state's settings when given.
 
         Use ``store.ActiveGame.switch`` rather than calling this directly, so persistence follows
-        the new game's id.
+        the new game's id (and the outgoing game's settings carry over).
         """
         self._cancel_timer()
         self._device_lockouts.clear()
@@ -467,6 +517,8 @@ class GameEngine:
         self._game = game
         self._state = LiveState() if snapshot is None else LiveState.from_dict(snapshot)
         self._state.seq = max(seq, self._state.seq)
+        if settings is not None:
+            self._state.settings = _settings_from(settings)
         self._rearm_timer()
         self._commit()
 
@@ -512,6 +564,10 @@ class GameEngine:
                     return self.undo()
                 case "reset_game":
                     return self.reset_game()
+                case "set_setting":
+                    return self.set_setting(str(a["key"]), _as_int(a["seconds"]))
+                case "reset_settings":
+                    return self.reset_settings()
                 case "buzz":
                     return self.buzz(as_team(a["team"]), str(a["device"]))
                 case "final_wager":
@@ -579,7 +635,7 @@ class GameEngine:
     # ---- buzzing ---------------------------------------------------------------------------
 
     def open_buzzers(self) -> None:
-        """Regular clue: open buzzing (5 s window). Daily Double: start the answer clock."""
+        """Regular clue: open buzzing (buzz window). Daily Double: start the answer clock."""
         s = self._state
         cur = s.current
         self._require_phase(Phase.READING)
@@ -789,8 +845,10 @@ class GameEngine:
         if self._current_clue_key() == rec.clue_key:
             remaining, seq = s.undo, s.seq
             self._cancel_timer()
+            settings = s.settings  # settings aren't game state: undo never reverts them
             self._state = LiveState.from_dict(rec.before)
             self._state.undo, self._state.seq = remaining, seq
+            self._state.settings = settings
             for t, d in rec.adjustments.items():
                 self._state.scores[t] += d
             self._rearm_timer()
@@ -802,12 +860,33 @@ class GameEngine:
         self._commit()
 
     def reset_game(self) -> None:
-        """Back to a fresh Single Jeopardy board, scores zero (content untouched)."""
+        """Back to a fresh Single Jeopardy board, scores zero (content and settings kept)."""
         self._cancel_timer()
-        seq = self._state.seq
-        self._state = LiveState(seq=seq)
+        s = self._state
+        self._state = LiveState(seq=s.seq, settings=dict(s.settings))
         self._device_lockouts.clear()
         self._commit()
+
+    def set_setting(self, key: str, seconds: int) -> None:
+        """Host tunes a timer (whole seconds). Applies to the next timer started."""
+        lim = SETTING_LIMITS.get(key)
+        if lim is None:
+            raise GameError(f"unknown setting {key!r}")
+        if not lim.min <= seconds <= lim.max:
+            raise GameError(f"{key.replace('_', ' ')} must be {lim.min}-{lim.max} seconds")
+        self._state.settings[key] = seconds
+        self._commit()
+
+    def reset_settings(self) -> None:
+        """Host puts every timer setting back to its default."""
+        self._state.settings = default_settings()
+        self._commit()
+
+    def timer_duration(self, kind: TimerKind) -> float:
+        """Seconds the next timer of this kind will run for."""
+        if kind == TimerKind.LEAD_IN:
+            return LEAD_IN_SECONDS
+        return float(self._state.settings[kind])
 
     # ---- internals -------------------------------------------------------------------------
 
@@ -922,7 +1001,7 @@ class GameEngine:
 
     def _start_timer(self, kind: TimerKind) -> None:
         self._cancel_timer()
-        duration = TIMER_DURATIONS[kind]
+        duration = self.timer_duration(kind)
         self._state.timer = TimerState(kind, duration, self._sched.now())
         token = self._timer_token
         self._timer_handle = self._sched.call_later(duration, lambda: self._on_timer(token))

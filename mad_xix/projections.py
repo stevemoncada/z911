@@ -1,7 +1,7 @@
 """Views of the live state, as JSON-ready dicts.
 
 - ``host_view``: everything, including the current clue's ``response`` and ``note``, DD locations,
-  Final wagers/responses and the correct Final response.
+  Final wagers/responses, the correct Final response and the timer settings.
 - ``public_view``: what the Board and players' phones may see. Never contains a ``response``
   (or ``note``) before it is revealed. Pass ``team`` for a player's phone to also include that
   team's own Final wager/response back to them.
@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from .content import NUM_CATEGORIES, NUM_ROWS, ROUNDS, TEAMS, TeamId, clue_value, top_value
-from .engine import GameEngine, Phase, cell_key
+from .engine import SETTING_LIMITS, GameEngine, Phase, cell_key
 
 _CLUE_VISIBLE = (Phase.READING, Phase.OPEN, Phase.ANSWERING, Phase.REVEALED)
 _FINAL_CLUE_VISIBLE = (Phase.FINAL_ANSWERING, Phase.FINAL_REVEAL, Phase.FINAL_STANDINGS)
@@ -149,4 +149,6 @@ def host_view(engine: GameEngine) -> dict[str, Any]:
     view["role"] = "host"
     view["can_undo"] = bool(engine.state.undo)
     view["rounds"] = list(ROUNDS)
+    view["settings"] = dict(engine.state.settings)  # timer seconds (host Settings sheet)
+    view["setting_limits"] = {k: lim.to_dict() for k, lim in SETTING_LIMITS.items()}
     return view

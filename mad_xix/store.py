@@ -31,7 +31,7 @@ from typing import Any
 
 from .clock import Scheduler
 from .content import Game
-from .engine import GameEngine
+from .engine import GameEngine, LiveState
 
 SCHEMA_VERSION = 1
 DEFAULT_GAME_NAME = "MAD XIX"
@@ -223,17 +223,38 @@ class ActiveGame:
         engine.subscribe(lambda e: store.save_live_state(self.game_id, e.snapshot()))
 
     def switch(self, game_id: int) -> None:
-        """Make ``game_id`` the active game and resume its saved live state (or start fresh)."""
+        """Make ``game_id`` the active game and resume its saved live state (or start fresh),
+        carrying the outgoing game's timer settings over."""
         if game_id == self.game_id:
             return
         game = self.store.get_game(game_id)
         self.store.set_active_game(game_id)
         self.game_id = game_id  # rebind before the engine commits (and persists)
-        self.engine.load_game(game, self.store.load_live_state(game_id))
+        # Timer settings carry into the incoming game (tuned on Rehearsal -> played on MAD XIX).
+        settings = dict(self.engine.state.settings)
+        self.engine.load_game(game, self.store.load_live_state(game_id), settings=settings)
 
     def reload_content(self) -> None:
         """Pick up content edits to the active game (live state untouched)."""
         self.engine.set_content(self.store.get_game(self.game_id))
+
+
+def activate_offline(store: GameStore, game_id: int) -> None:
+    """Make ``game_id`` active without a running engine (``make activate-game``), carrying the
+    outgoing game's timer settings into the incoming game's saved live state, like
+    ``ActiveGame.switch``."""
+    prev = store.active_game_id()
+    store.set_active_game(game_id)
+    if prev is None or prev == game_id:
+        return
+    old = store.load_live_state(prev)
+    if old is None:
+        return
+    settings = LiveState.from_dict(old).settings
+    snap = store.load_live_state(game_id)
+    state = LiveState() if snap is None else LiveState.from_dict(snap)
+    state.settings = settings
+    store.save_live_state(game_id, state.to_dict())
 
 
 def open_active_engine(
