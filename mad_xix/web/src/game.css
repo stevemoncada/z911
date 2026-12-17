@@ -570,6 +570,23 @@
   font-size: calc(var(--u) * 1.8);
   text-align: right;
 }
+.fr-wager.pop,
+.fr-mark.pop {
+  animation: fr-pop 0.9s ease-out both;
+}
+@keyframes fr-pop {
+  0% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+  35% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
 .fr-row.good .fr-mark {
   color: #7dff9a;
 }
@@ -819,6 +836,8 @@
   .dd-word,
   .start-cta,
   .podium-score.bump,
+  .fr-wager.pop,
+  .fr-mark.pop,
   .cell-cat.cat-in,
   .clock[data-kind="up"] .clock-label,
   .clock[data-kind="up"] .clock-num {

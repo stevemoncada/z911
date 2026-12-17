@@ -111,17 +111,25 @@ def test_undo_final_judgment(engine: GameEngine, sched: ManualScheduler) -> None
     engine.lock_wagers()
     engine.reveal_final_clue()
     sched.advance(60)
-    engine.judge(False)  # center ($0, wager $0) reveals first
-    engine.judge(False)  # then right ($0)
-    engine.judge(False)  # then left
+    for _ in range(3):  # center ($0, wager $0) reveals first, then right ($0), then left
+        engine.show_final_response()
+        engine.judge(False)
+        engine.reveal_final_wager()
     engine.show_standings()
     assert engine.state.scores["left"] == 400
-    engine.undo()
+    engine.undo()  # the wager reveal: back to "ruled wrong, wager hidden"
     fin = engine.state.final
     assert fin is not None
     assert engine.state.phase == Phase.FINAL_REVEAL
-    assert fin.current_team == "left"
+    assert fin.current_team == "left" and fin.ruling is False
+    assert engine.state.scores["left"] == 1000
+    engine.undo()  # the ruling: back to "response shown"
+    fin = engine.state.final
+    assert fin is not None
+    assert fin.current_team == "left" and fin.ruling is None and fin.shown
+    assert engine.state.scores["left"] == 1000
     engine.judge(True)
+    engine.reveal_final_wager()
     assert engine.state.scores["left"] == 1600
 
 

@@ -17,8 +17,9 @@ race (exactly one winner), early-buzz lockout, wrong answer + rebound (team lock
 (buzz window setting), undo of a Correct (buzzers reopen, team locked) + Throw out (TV hides the
 response) + its undo, Daily Double (wager limits + judge), round change to Double (lowest score
 picks, Double DDs as authored), Final (eligibility, team switch refused, two left phones sharing
-one live wager and response box, wagers, typed responses, Final clock, reveal order, judging,
-standings), reset. Every state frame the board and the players receive is checked:
+one live wager and response box, wagers, typed responses, Final clock, reveal order, the
+three-step reveal per team (response, ruling with wager hidden and score unchanged, wager +
+score), standings), reset. Every state frame the board and the players receive is checked:
 no response/note/hidden category title/Final response/other team's typed response or wager before
 its reveal.
 """
@@ -151,7 +152,8 @@ def check_public(state: Msg, viewer: str | None) -> None:
             if TYPED[team] in text:
                 check(own or row["shown"], f"{team}'s typed Final response leaked to {where}")
             if row["wager"] is not None:
-                check(own or row["correct"] is not None, f"{team}'s wager leaked to {where}")
+                # Final reveal step 3 shows the wager; the ruling (step 2) alone must not.
+                check(own or row.get("wager_shown"), f"{team}'s wager leaked to {where}")
 
 
 # ---- clients ------------------------------------------------------------------------------------
@@ -784,12 +786,38 @@ class Smoke:
             await board.state(
                 final_is(rteam, "response", TYPED[rteam]), f"board shows {rteam}'s response"
             )
-            await self.host_cmd(
+            # Step 2: the ruling goes public; the wager stays hidden and no score moves.
+            before = scores(s)
+            board.mark()
+            s = await self.host_cmd(
                 h,
                 {"type": "judge", "correct": verdict[rteam]},
                 final_is(rteam, "correct", verdict[rteam]),
-                f"judge {rteam}",
+                f"rule {rteam}",
             )
+            check(scores(s) == before, f"score moved at {rteam}'s ruling: {scores(s)} != {before}")
+            bs = await board.state(
+                final_is(rteam, "correct", verdict[rteam]), f"board {rteam} ruled"
+            )
+            check(bs["final"]["teams"][rteam]["wager"] is None, f"{rteam}'s wager shown at ruling")
+            check(scores(bs) == before, f"board score moved at {rteam}'s ruling")
+            check(bs["final"]["current_team"] == rteam, f"reveal moved on at {rteam}'s ruling")
+            # Step 3: the wager shows and the score moves; then on to the next team.
+            delta = wagers[rteam] if verdict[rteam] else -wagers[rteam]
+            board.mark()
+            s = await self.host_cmd(
+                h,
+                {"type": "reveal_final_wager"},
+                final_is(rteam, "wager_shown", True),
+                f"show {rteam}'s wager",
+            )
+            check(
+                scores(s) == {**before, rteam: before[rteam] + delta},
+                f"{rteam}'s score after wager {scores(s)}",
+            )
+            bs = await board.state(final_is(rteam, "wager_shown", True), f"board {rteam} wager")
+            check(bs["final"]["teams"][rteam]["wager"] == wagers[rteam], f"board {rteam} wager")
+            check(scores(bs)[rteam] == before[rteam] + delta, f"board {rteam} score after wager")
         s = await self.host_cmd(
             h, {"type": "show_standings"}, is_phase("final_standings"), "standings"
         )
@@ -801,7 +829,8 @@ class Smoke:
         )
         check(scores(bs) == want, "board final scores")
         self.ok(
-            f"Final: {final_secs:.0f} s clock, reveal lowest-first, judged, standings",
+            f"Final: {final_secs:.0f} s clock, reveal lowest-first in 3 steps (response, ruling"
+            " with score unchanged, wager + score), standings",
             f"clock {took:.0f}s, scores {want}",
         )
 

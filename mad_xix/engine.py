@@ -26,7 +26,9 @@ Phases (``Phase``)::
     revealed --back_to_board--> board (cleared board advances the round automatically)
     board/revealed --end_round--> next round
     final_wagers --lock_wagers--> final_locked --reveal_final_clue--> final_answering (60 s)
-        --time's up--> final_reveal (lowest score first) --show_standings--> final_standings
+        --time's up--> final_reveal --show_standings--> final_standings
+    final_reveal, per team (lowest score first): show_final_response --judge (ruling only)-->
+        --reveal_final_wager (score applied)--> next team
 
 Clue content is referenced by (round, category, row) and read at projection time, so editing the
 active game's text mid-game (``set_content``) never disturbs live state. Daily Double placement is
@@ -165,7 +167,7 @@ class BuzzResult(StrEnum):
 
 RoundName = Literal["single", "double", "final"]
 Outcome = Literal["correct", "wrong", "dead", "thrown_out"]
-UndoKind = Literal["judge", "throw_out"]
+UndoKind = Literal["judge", "throw_out", "final_ruling"]
 
 
 # --------------------------------------------------------------------------------------------
@@ -258,7 +260,9 @@ class FinalState:
     order: list[TeamId] = field(default_factory=list)  # reveal order, set at final_reveal
     reveal_index: int = 0
     shown: bool = False  # current reveal team's response is on the Board
-    results: dict[TeamId, bool] = field(default_factory=dict)  # judged teams -> correct
+    # Current reveal team's Right/Wrong (step 2), before its wager is shown and scored (step 3).
+    ruling: bool | None = None
+    results: dict[TeamId, bool] = field(default_factory=dict)  # scored teams -> correct
 
     @property
     def current_team(self) -> TeamId | None:
@@ -272,6 +276,7 @@ class FinalState:
             "order": list(self.order),
             "reveal_index": self.reveal_index,
             "shown": self.shown,
+            "ruling": self.ruling,
             "results": dict(self.results),
         }
 
@@ -284,6 +289,7 @@ class FinalState:
             order=[as_team(t) for t in d.get("order", [])],
             reveal_index=int(d.get("reveal_index", 0)),
             shown=bool(d.get("shown", False)),
+            ruling=None if d.get("ruling") is None else bool(d["ruling"]),
             results={as_team(t): bool(v) for t, v in d.get("results", {}).items()},
         )
 
@@ -294,7 +300,10 @@ class Judgment:
 
     A throw-out record holds the judgments it removed from the stack (``removed``, oldest first)
     so undoing it can put them back; its ``team`` is the control it restored (the control at pick)
-    and its ``delta`` is 0 (each removed judgment keeps its own delta)."""
+    and its ``delta`` is 0 (each removed judgment keeps its own delta).
+
+    A ``final_ruling`` record is the Final reveal's step 2 (Right/Wrong, no score change yet,
+    ``delta`` 0); the step-3 ``reveal_final_wager`` pushes an ordinary ``judge`` record."""
 
     team: TeamId | None
     delta: int
@@ -328,7 +337,7 @@ class Judgment:
     def from_dict(cls, d: Mapping[str, Any]) -> Judgment:
         pc = d.get("prev_control")
         kind = d.get("kind", "judge")
-        if kind not in ("judge", "throw_out"):
+        if kind not in ("judge", "throw_out", "final_ruling"):
             raise ValueError(f"bad undo kind {kind!r}")
         delta = int(d["delta"])
         return cls(
@@ -475,6 +484,7 @@ HOST_COMMANDS = frozenset(
         "lock_wagers",
         "reveal_final_clue",
         "show_final_response",
+        "reveal_final_wager",
         "show_standings",
         "adjust_score",
         "undo",
@@ -641,6 +651,8 @@ class GameEngine:
                     return self.reveal_final_clue()
                 case "show_final_response":
                     return self.show_final_response()
+                case "reveal_final_wager":
+                    return self.reveal_final_wager()
                 case "show_standings":
                     return self.show_standings()
                 case "adjust_score":
@@ -960,8 +972,13 @@ class GameEngine:
             fin.responses.pop(team, None)
         self._commit()
 
+    # Final reveal, per team (lowest score first): show_final_response (step 1) -> judge
+    # (step 2: the ruling, ``fin.ruling``; score untouched, wager still hidden) ->
+    # reveal_final_wager (step 3: wager shown, score changes, next team). Step 1 isn't undoable;
+    # undoing step 3 goes back to "ruled, wager hidden", undoing step 2 back to "response shown".
+
     def show_final_response(self) -> None:
-        """Put the current reveal team's response on the Board."""
+        """Step 1: put the current reveal team's response on the Board."""
         self._require_phase(Phase.FINAL_REVEAL)
         fin = self._final()
         if fin.current_team is None:
@@ -972,16 +989,39 @@ class GameEngine:
     def show_standings(self) -> None:
         self._require_phase(Phase.FINAL_REVEAL)
         if self._final().current_team is not None:
-            raise GameError("reveal and judge every team first")
+            raise GameError("reveal, judge and show the wager of every team first")
         self._state.phase = Phase.FINAL_STANDINGS
         self._commit()
 
     def _judge_final(self, correct: bool) -> None:
-        s = self._state
+        """Step 2: rule the current team Right/Wrong. Its wager stays hidden and no score moves
+        until ``reveal_final_wager``. Undo (a ``final_ruling`` record) clears the ruling."""
         fin = self._final()
         team = fin.current_team
         if team is None:
             raise GameError("every team has been judged")
+        if fin.ruling is not None:
+            raise GameError("already ruled: show the wager (or Undo to change the ruling)")
+        record = self._judgment_record(team, 0, "final")
+        record.kind = "final_ruling"
+        record.correct = correct
+        fin.shown = True  # ruling an unshown response shows it too (undo hides it again)
+        fin.ruling = correct
+        self._push_undo(record)
+        self._commit()
+
+    def reveal_final_wager(self) -> None:
+        """Step 3: show the current team's wager and apply it (+ if ruled right, - if wrong), then
+        move on to the next team. Undo goes back to "ruled, wager hidden"."""
+        s = self._state
+        self._require_phase(Phase.FINAL_REVEAL)
+        fin = self._final()
+        team = fin.current_team
+        if team is None:
+            raise GameError("every team has been revealed")
+        if fin.ruling is None:
+            raise GameError("rule the response right or wrong first")
+        correct = fin.ruling
         wager = fin.wagers.get(team, 0)
         delta = wager if correct else -wager
         record = self._judgment_record(team, delta, "final")
@@ -990,6 +1030,7 @@ class GameEngine:
         fin.results[team] = correct
         fin.reveal_index += 1
         fin.shown = False
+        fin.ruling = None
         self._push_undo(record)
         self._commit()
 
@@ -1012,8 +1053,9 @@ class GameEngine:
         ends dead if every team is now locked). Undoing a Wrong restores the state just before it:
         that team answering again, with a fresh answer clock.
         Daily Double or Final, still current: restore the exact pre-judgment state so the host can
-        re-judge. Already moved on: reverse only the score change (and control, if that judgment
-        gave control and nobody has changed it since).
+        re-judge (Final: undoing a wager reveal goes back to "ruled, wager hidden", undoing a
+        ruling back to "response shown"). Already moved on: reverse only the score change (and
+        control, if that judgment gave control and nobody has changed it since).
         A Throw out, still current: the clue comes back exactly as it was, judgments included.
         Manual adjustments made after the undone record are carried forward; settings are kept.
         """
@@ -1214,6 +1256,7 @@ class GameEngine:
         fin.order = sorted(fin.eligible, key=lambda t: (s.scores[t], TEAMS.index(t)))
         fin.reveal_index = 0
         fin.shown = False
+        fin.ruling = None
         s.phase = Phase.FINAL_REVEAL
 
     def _judgment_record(self, team: TeamId, delta: int, clue_key: str) -> Judgment:

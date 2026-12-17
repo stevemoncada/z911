@@ -304,7 +304,11 @@
 
         case "final_reveal":
           headline = "Final Jeopardy";
-          subline = fin && fin.current_team ? `Revealing ${nameOf(fin.current_team)}…` : "All revealed";
+          if (fin && fin.current_team) {
+            const cf = fin.teams[fin.current_team] || {};
+            const ruled = cf.correct === true ? " — ✓ right! Wager next…" : cf.correct === false ? " — ✗ wrong. Wager next…" : "…";
+            subline = `Revealing ${nameOf(fin.current_team)}${ruled}`;
+          } else subline = "All revealed";
           buzzer("hidden", "");
           standings = true;
           break;

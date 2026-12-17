@@ -17,6 +17,11 @@
   let splashTimer = null;
   let toastTimer = null;
   const shownScore = {}; // team -> last rendered score (for the bump animation)
+  // Final reveal: last rendered ruling / wager per team, and when each one popped in, so a
+  // re-render mid-animation keeps its place (rows are rebuilt on every render).
+  const frSeen = {};
+  const frPopAt = {};
+  const FR_POP_MS = 900;
 
   const money = (n) => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US");
   const teamOf = (s, id) => s.teams.find((t) => t.id === id) || { id, name: id, score: 0 };
@@ -266,19 +271,36 @@
       if (fin.current_team === id) li.classList.add("current");
       if (t.correct === true) li.classList.add("good");
       if (t.correct === false) li.classList.add("bad");
+      // Step 2 shows the ruling (mark) with the wager still hidden; step 3 shows the signed
+      // wager (the podium score bumps at the same time).
+      const wager = t.wager != null ? (t.correct === true ? "+" : t.correct === false ? "−" : "") + money(t.wager) : "";
       const cells = [
         ["fr-name", nameOf(s, id)],
         ["fr-resp", t.response != null ? t.response || "(no response)" : fin.current_team === id ? "…" : ""],
-        ["fr-wager", t.wager != null ? money(t.wager) : ""],
+        ["fr-wager", wager],
         ["fr-mark", t.correct === true ? "Right" : t.correct === false ? "Wrong" : ""],
       ];
       for (const [cls, text] of cells) {
         const span = document.createElement("span");
         span.className = cls;
         span.textContent = text;
+        if (cls === "fr-wager" || cls === "fr-mark") popIn(span, `${id}:${cls}`, text);
         li.appendChild(span);
       }
       ol.appendChild(li);
+    }
+  }
+
+  // Pop a Final reveal cell in when it goes from blank to filled (never on first render).
+  function popIn(span, key, text) {
+    const now = performance.now();
+    if (key in frSeen && !frSeen[key] && text) frPopAt[key] = now;
+    else if (!text) delete frPopAt[key];
+    frSeen[key] = text;
+    const at = frPopAt[key];
+    if (at != null && now - at < FR_POP_MS) {
+      span.classList.add("pop");
+      span.style.animationDelay = `${-(now - at)}ms`;
     }
   }
 

@@ -6,7 +6,9 @@
 - ``public_view``: what the Board and players' phones may see. Never contains a ``response``
   (or ``note``) before it is revealed, nor ever for a clue thrown out (``outcome: thrown_out``).
   Pass ``team`` for a player's phone to also include that team's own Final wager/response back
-  to them. Category titles not yet revealed are ``null``.
+  to them. In the Final reveal another team's wager stays hidden until its step 3
+  (``wager_shown``), even after its ruling (``correct``) is public. Category titles not yet
+  revealed are ``null``.
 
 Both start with the same shared shape so clients can render from either.
 """
@@ -127,8 +129,10 @@ def _final(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str, 
     content = engine.game.final
     teams: dict[str, Any] = {}
     for t in fin.eligible:
-        judged = t in fin.results
-        shown = judged or (fin.current_team == t and fin.shown)
+        judged = t in fin.results  # step 3 done: wager shown, score applied
+        current = fin.current_team == t and s.phase == Phase.FINAL_REVEAL
+        shown = judged or (current and fin.shown)
+        ruling = fin.results[t] if judged else (fin.ruling if current else None)
         see_all = host or t == team
         teams[t] = {
             "wager_submitted": t in fin.wagers,
@@ -138,7 +142,9 @@ def _final(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str, 
             if (see_all or shown)
             else None,
             "shown": shown,
-            "correct": fin.results.get(t),
+            # The Right/Wrong ruling, public from step 2; the wager (and score) only from step 3.
+            "correct": ruling,
+            "wager_shown": judged,
         }
     out: dict[str, Any] = {
         "category": content.category,

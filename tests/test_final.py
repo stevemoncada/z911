@@ -43,7 +43,9 @@ def test_everyone_at_or_below_zero_still_plays_final(
     assert fin is not None
     assert fin.order == ["center", "left", "right"]  # lowest first, ties in podium order
     for _ in range(3):
+        engine.show_final_response()
         engine.judge(True)
+        engine.reveal_final_wager()
     engine.show_standings()
     assert engine.state.scores == {"left": 0, "center": -200, "right": 0}
 
@@ -112,16 +114,22 @@ def test_reveal_lowest_first_and_scoring(engine: GameEngine, sched: ManualSchedu
     engine.show_final_response()
     assert fin.shown
     engine.judge(True)
+    assert engine.state.scores["right"] == 300  # ruled, not scored yet
+    assert fin.ruling is True and fin.current_team == "right"
+    engine.reveal_final_wager()
     assert engine.state.scores["right"] == 600
-    assert fin.current_team == "left" and not fin.shown
+    assert fin.current_team == "left" and not fin.shown and fin.ruling is None
 
     with pytest.raises(GameError):
         engine.show_standings()
 
-    engine.judge(False)  # judging without showing first is allowed
+    engine.judge(False)  # ruling without showing first shows the response too
+    assert fin.shown and engine.state.scores["left"] == 1000
+    engine.reveal_final_wager()
     assert engine.state.scores["left"] == 0
     engine.show_final_response()
     engine.judge(False)
+    engine.reveal_final_wager()
     assert engine.state.scores["center"] == 500
     assert fin.results == {"right": True, "left": False, "center": False}
 
@@ -129,6 +137,8 @@ def test_reveal_lowest_first_and_scoring(engine: GameEngine, sched: ManualSchedu
         engine.judge(True)
     with pytest.raises(GameError):
         engine.show_final_response()
+    with pytest.raises(GameError):
+        engine.reveal_final_wager()
     engine.show_standings()
     assert engine.state.phase == Phase.FINAL_STANDINGS
 

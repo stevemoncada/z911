@@ -343,7 +343,8 @@
       else if (mode === "answering") detail = `wager ${money(ft.wager || 0)} · ${ft.response_submitted ? "response in ✓" : "no response yet"}`;
       else {
         const res = ft.correct === true ? " · ✓ correct" : ft.correct === false ? " · ✗ wrong" : "";
-        detail = `wager ${money(ft.wager || 0)}${res}`;
+        const pending = mode === "reveal" && ft.correct != null && !ft.wager_shown ? " · wager not shown yet" : "";
+        detail = `wager ${money(ft.wager || 0)}${res}${pending}`;
       }
       li.append(el("p", "text-sm text-white/75", detail));
       if (ft && (mode === "reveal" || mode === "standings")) {
@@ -578,11 +579,21 @@
           primary.push([
             button(`Show ${nameOf(s, ct)}'s response`, "host-btn-primary py-5 text-xl", () => send("show_final_response")),
           ]);
-        } else {
-          subline = `Correct response: ${fin.response} — judge for ±${money(ft.wager || 0)}`;
+        } else if (ft.correct == null) {
+          subline = `Correct response: ${fin.response} — rule it. The TV shows Right/Wrong; the wager and score wait for the next tap.`;
           primary.push([
             button("✗ Wrong", "host-btn-bad py-6 text-2xl", () => send("judge", { correct: false })),
             button("✓ Correct", "host-btn-good py-6 text-2xl", () => send("judge", { correct: true })),
+          ]);
+        } else {
+          const w = ft.wager || 0;
+          const score = teamOf(s, ct).score;
+          const after = ft.correct ? score + w : score - w;
+          subline =
+            `Ruled ${ft.correct ? "✓ correct" : "✗ wrong"}. ` +
+            `Show the wager: ${ft.correct ? "+" : "−"}${money(w)} → ${money(after)}. Undo changes the ruling.`;
+          primary.push([
+            button(`Show wager ${ft.correct ? "+" : "−"}${money(w)}`, "host-btn-primary py-5 text-xl", () => send("reveal_final_wager")),
           ]);
         }
         break;

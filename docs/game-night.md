@@ -86,6 +86,16 @@ other teams only see "wager in" / "answer in" until the reveal. **Teams are lock
 different team gets "teams are locked during Final". Rejoining its own team (reload, reconnect)
 and brand-new phones are fine; switching works again once the reveal starts.
 
+**Final reveal** (lowest score first), three taps per team in the bottom bar:
+1. **Show response**: the team's response goes up on the TV.
+2. **✓ Correct / ✗ Wrong**: the TV shows Right/Wrong. The wager stays hidden and the score doesn't
+   move yet, so you can milk it.
+3. **Show wager**: the TV shows the wager (+ or −) and the podium score changes. Then the next team.
+
+**Undo** steps back one tap: after step 3 it hides the wager and puts the score back (still ruled);
+after step 2 it clears the ruling (response still up). Showing a response (step 1) isn't undone on
+its own. After the last team, **Show standings**.
+
 Timers (defaults): 10 s buzz window (no buzz = dead clue), 3 s lead-in + 10 s answer clock after a
 buzz, 60 s Final.
 

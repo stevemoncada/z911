@@ -109,6 +109,7 @@ def test_final_projection_secrecy(engine: GameEngine, sched: ManualScheduler) ->
         "response": None,
         "shown": False,
         "correct": None,
+        "wager_shown": False,
     }
     own = engine.projection("public", "left")
     assert own["final"]["teams"]["left"]["wager"] == 777
@@ -129,6 +130,7 @@ def test_final_projection_secrecy(engine: GameEngine, sched: ManualScheduler) ->
     pub = engine.projection("public")
     assert pub["final"]["current_team"] == "center"  # $0 still plays; lowest score first
     engine.judge(False)  # center wagered $0 (defaulted at lock)
+    engine.reveal_final_wager()
     pub = engine.projection("public")
     assert pub["final"]["current_team"] == "right"
     assert pub["final"]["teams"]["right"]["response"] is None
@@ -137,13 +139,22 @@ def test_final_projection_secrecy(engine: GameEngine, sched: ManualScheduler) ->
     assert pub["final"]["teams"]["right"]["response"] == "What is right?"
     assert pub["final"]["teams"]["right"]["wager"] is None  # wager shown after judging
     engine.judge(True)
+    for team in (None, "left", "center"):  # ruled: the ruling is public, the wager isn't
+        ft = engine.projection("public", team)["final"]["teams"]["right"]
+        assert ft["correct"] is True and ft["wager"] is None and not ft["wager_shown"]
+        assert "321" not in public_json(engine, team)
+    assert engine.projection("public", "right")["final"]["teams"]["right"]["wager"] == 321
+    assert engine.projection("host")["final"]["teams"]["right"]["wager"] == 321
+    engine.reveal_final_wager()
     pub = engine.projection("public")
+    assert pub["final"]["teams"]["right"]["wager_shown"] is True
     assert pub["final"]["teams"]["right"]["wager"] == 321
     assert pub["final"]["teams"]["right"]["correct"] is True
     assert pub["final"]["teams"]["left"]["response"] is None
     assert_no_secrets(engine)
 
     engine.judge(False)
+    engine.reveal_final_wager()
     engine.show_standings()
     pub = engine.projection("public")
     assert pub["final"]["response"] == "SECRET-FINAL-RESPONSE"
