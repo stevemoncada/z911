@@ -95,12 +95,14 @@ Names in `code` are suggestions; the builder may choose others.
 
 ### D3. Player names
 
-- The player pick screen asks for **team and name**. The name is required, 1–20 characters
-  after trimming, and saved in localStorage (`madxix.name`). Returning phones skip straight back
-  in, with a way to change name and team.
-- The player `hello` carries `name` (validated server-side: trimmed, 1–20 chars, no control
-  characters). The hub keeps it on the `Connection`. A hello without a valid name is an `error`.
-  Update the protocol doc in `hub.py` and CLAUDE.md.
+- The player pick screen asks for **team and name**. The name is required: 1–20 characters
+  after trimming, **plain ASCII letters and digits only, plus single spaces between words**
+  (`^[A-Za-z0-9]+( [A-Za-z0-9]+)*$`; Steve, 2026-12-16: no Unicode or emoji). The input rejects
+  anything else inline. The name is saved in localStorage (`madxix.name`). Returning phones skip
+  straight back in, with a way to change name and team.
+- The player `hello` carries `name`. The server validates it with the same rule, after trimming
+  and collapsing runs of spaces. The hub keeps it on the `Connection`. A hello without a valid
+  name is an `error`. Update the protocol doc in `hub.py` and CLAUDE.md.
 - `buzz()` takes the buzzing player's name. `CurrentClue` stores `buzzed_player` next to
   `buzzed_team`, and it clears whenever `buzzed_team` clears.
 - Public and host projections carry `buzzed_player`. The TV shows the name with the team on the
