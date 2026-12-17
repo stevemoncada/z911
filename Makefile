@@ -19,11 +19,11 @@ GAME_ORIGIN ?= $(shell aws cloudformation describe-stacks --stack-name Z911GameS
 	--query "Stacks[0].Outputs[?OutputKey=='GameOriginDomain'].OutputValue" \
 	--output text 2>/dev/null | grep -v '^None$$')
 
-# Local game server (see CLAUDE.md "Game server").
-MAD_XIX_HOST_PIN ?= 1234
+# Local game server (see CLAUDE.md "Game server"). Clerk keys, the host allowlist and the session
+# secret come from ./.env (gitignored), which the server loads itself.
 MAD_XIX_PORT     ?= 8911
 MAD_XIX_DB       ?= mad_xix.db
-GAME_ENV := MAD_XIX_HOST_PIN=$(MAD_XIX_HOST_PIN) MAD_XIX_PORT=$(MAD_XIX_PORT) MAD_XIX_DB=$(MAD_XIX_DB)
+GAME_ENV := MAD_XIX_PORT=$(MAD_XIX_PORT) MAD_XIX_DB=$(MAD_XIX_DB)
 
 .PHONY: help install lint format typecheck test check css css-watch game-css game-css-watch \
 	serve dev seed-demo synth diff-site deploy-site site-url
@@ -68,7 +68,7 @@ game-css: $(TAILWIND) ## Build game CSS (minified) into mad_xix/web/static/game.
 game-css-watch: $(TAILWIND) ## Rebuild game CSS on change
 	$(TAILWIND) -i mad_xix/web/src/game.css -o mad_xix/web/static/game.css --watch
 
-serve: game-css ## Run the game server locally on :$(MAD_XIX_PORT) (PIN $(MAD_XIX_HOST_PIN))
+serve: game-css ## Run the game server locally on :$(MAD_XIX_PORT) (needs ./.env, see CLAUDE.md)
 	$(GAME_ENV) uv run python -m mad_xix
 
 dev: game-css ## Like serve, with auto-reload on Python changes

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator, Callable, Coroutine
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -15,9 +15,9 @@ from websockets.asyncio.client import ClientConnection, connect
 
 from mad_xix.server import Config, create_app
 from mad_xix.store import GameStore
+from tests.authkit import STEVE, STRANGER, FakeClerk, auth_config, session_cookie
 from tests.helpers import make_game
 
-PIN = "4242"
 Msg = dict[str, Any]
 
 
@@ -26,15 +26,17 @@ def run(coro_fn: Callable[[Path], Coroutine[Any, Any, None]], tmp_path: Path) ->
 
 
 @asynccontextmanager
-async def game_server(tmp_path: Path) -> AsyncIterator[str]:
-    """Seed a game, run the real app in this loop, yield ``host:port``."""
+async def game_server(tmp_path: Path, clerk: FakeClerk | None = None) -> AsyncIterator[str]:
+    """Seed a game, run the real app in this loop (Clerk faked), yield ``host:port``."""
     db = tmp_path / "game.db"
-    store = GameStore(db)
-    store.set_active_game(store.create_game("Test", make_game()))
-    store.close()
+    if not db.exists():
+        store = GameStore(db)
+        store.set_active_game(store.create_game("Test", make_game()))
+        store.close()
 
+    fake = clerk or FakeClerk()
     config = uvicorn.Config(
-        create_app(Config(host_pin=PIN, db_path=str(db))),
+        create_app(Config(auth=auth_config(), db_path=str(db)), http_factory=fake.client),
         host="127.0.0.1",
         port=0,
         log_level="warning",
@@ -87,13 +89,25 @@ class Client:
 
 
 @asynccontextmanager
-async def client(addr: str, hello: Msg | None = None) -> AsyncIterator[Client]:
-    async with connect(f"ws://{addr}/ws") as ws:
+async def client(
+    addr: str, hello: Msg | None = None, *, cookie: str | None = None, origin: str | None = None
+) -> AsyncIterator[Client]:
+    headers = {}
+    if cookie is not None:
+        headers["Cookie"] = f"madxix_host={cookie}"
+    if origin is not None:
+        headers["Origin"] = origin
+    async with connect(f"ws://{addr}/ws", additional_headers=headers) as ws:
         c = Client(ws)
         if hello is not None:
             await c.send({"type": "hello", **hello})
             await c.expect(lambda m: m["type"] == "welcome")
         yield c
+
+
+def host_page(addr: str, user: str = STEVE) -> AbstractAsyncContextManager[Client]:
+    """A host page signed in (session cookie) as ``user``."""
+    return client(addr, {"role": "host"}, cookie=session_cookie(user))
 
 
 def phase(p: str) -> Callable[[Msg], bool]:
@@ -107,7 +121,7 @@ async def _clue_open_buzz_judge(tmp_path: Path) -> None:
     async with (
         game_server(tmp_path) as addr,
         client(addr, {"role": "board"}) as board,
-        client(addr, {"role": "host", "pin": PIN}) as host,
+        host_page(addr) as host,
         client(addr, {"role": "player", "team": "left", "device": "L1"}) as left,
         client(addr, {"role": "player", "team": "center", "device": "C1"}) as center,
     ):
@@ -153,38 +167,57 @@ def test_clue_open_buzz_judge_over_websockets(tmp_path: Path) -> None:
     run(_clue_open_buzz_judge, tmp_path)
 
 
-# ---- host PIN --------------------------------------------------------------------------------
+# ---- host authorization (Clerk session cookie) -----------------------------------------------
 
 
-async def _host_pin(tmp_path: Path) -> None:
-    async with game_server(tmp_path) as addr, client(addr) as host:
-        await host.send({"type": "hello", "role": "host", "pin": "0000"})
-        welcome = await host.expect(lambda m: m["type"] == "welcome")
-        assert welcome["authed"] is False
-        assert await host.error() == "wrong host PIN"
-        public = await host.state()
-        assert public["role"] == "public"
+async def _host_auth(tmp_path: Path) -> None:
+    async with game_server(tmp_path) as addr:
+        # No cookie: a host hello gets the public view, host commands are refused.
+        async with client(addr, {"role": "host"}) as anon:
+            assert anon.seen[-1] == {
+                "type": "welcome",
+                "role": "host",
+                "team": None,
+                "authed": False,
+            }
+            assert (await anon.state())["role"] == "public"
+            await anon.send({"type": "set_control", "team": "left"})
+            assert await anon.error() == "sign in as the host first"
+            await anon.send({"type": "auth", "pin": "1234"})  # the old PIN message is gone
+            assert "unknown message type" in await anon.error()
 
-        await host.send({"type": "set_control", "team": "left"})
-        assert await host.error() == "enter the host PIN first"
-        await host.send({"type": "pick_clue", "cat": 0, "row": 0})
-        assert await host.error() == "enter the host PIN first"
+        # Signed in but not allowlisted, a forged cookie, or a cross-site page: same as anon.
+        bad = [
+            {"cookie": session_cookie(STRANGER)},
+            {"cookie": session_cookie(STEVE)[:-2] + "xx"},
+            {"cookie": session_cookie(STEVE), "origin": "https://evil.example"},
+        ]
+        for kw in bad:
+            async with client(addr, {"role": "host"}, **kw) as c:
+                assert c.seen[-1]["authed"] is False, kw
+                await c.send({"type": "pick_clue", "cat": 0, "row": 0})
+                assert await c.error() == "sign in as the host first"
 
-        await host.send({"type": "auth", "pin": PIN})
-        assert (await host.expect(lambda m: m["type"] == "welcome"))["authed"] is True
-        assert (await host.state(lambda s: s["role"] == "host"))["can_undo"] is False
-        await host.expect(lambda m: m["type"] == "devices")
-        await host.send({"type": "set_control", "team": "center"})
-        assert (await host.state(lambda s: s["control"] == "center"))["role"] == "host"
+        # Allowlisted session (same-origin page): the host projection and host commands.
+        async with client(
+            addr, {"role": "host"}, cookie=session_cookie(), origin=f"http://{addr}"
+        ) as h:
+            assert h.seen[-1]["authed"] is True
+            assert (await h.state())["role"] == "host"
+            await h.expect(lambda m: m["type"] == "devices")
+            await h.send({"type": "set_control", "team": "center"})
+            assert (await h.state(lambda s: s["control"] == "center"))["role"] == "host"
 
-        # A fresh connection must verify again: the PIN is per connection.
-        async with client(addr, {"role": "host"}) as other:
-            await other.send({"type": "set_control", "team": "left"})
-            assert await other.error() == "enter the host PIN first"
+        # The same signed-in socket saying hello as a player is just a player.
+        async with client(addr, cookie=session_cookie()) as p:
+            await p.send({"type": "hello", "role": "player", "team": "left", "device": "P"})
+            assert (await p.expect(lambda m: m["type"] == "welcome"))["authed"] is False
+            await p.send({"type": "set_control", "team": "left"})
+            assert await p.error() == "that's a host action"
 
 
-def test_host_actions_need_pin_on_that_connection(tmp_path: Path) -> None:
-    run(_host_pin, tmp_path)
+def test_host_role_needs_an_allowlisted_session_cookie(tmp_path: Path) -> None:
+    run(_host_auth, tmp_path)
 
 
 async def _role_enforcement(tmp_path: Path) -> None:
@@ -198,8 +231,6 @@ async def _role_enforcement(tmp_path: Path) -> None:
         assert await player.error() == "that's a host action"
         await board.send({"type": "buzz"})
         assert await board.error() == "only player phones can do that"
-        await board.send({"type": "auth", "pin": PIN})
-        assert await board.error() == "only the host page authenticates"
         await anon.send({"type": "buzz"})
         assert await anon.error() == "say hello first"
         await anon.send({"type": "hello", "role": "player", "team": "nobody", "device": "x"})
@@ -218,7 +249,7 @@ def test_roles_are_enforced(tmp_path: Path) -> None:
 async def _final_privacy(tmp_path: Path) -> None:
     async with (
         game_server(tmp_path) as addr,
-        client(addr, {"role": "host", "pin": PIN}) as host,
+        host_page(addr) as host,
         client(addr, {"role": "board"}) as board,
         client(addr, {"role": "player", "team": "left", "device": "L1"}) as left,
         client(addr, {"role": "player", "team": "center", "device": "C1"}) as center,
@@ -257,7 +288,7 @@ def test_projections_hide_responses_and_other_teams_final(tmp_path: Path) -> Non
 async def _malformed(tmp_path: Path) -> None:
     async with (
         game_server(tmp_path) as addr,
-        client(addr, {"role": "host", "pin": PIN}) as host,
+        host_page(addr) as host,
         client(addr, {"role": "board"}) as bystander,
     ):
         await bystander.state()
@@ -314,7 +345,7 @@ def test_abrupt_disconnects_are_harmless(tmp_path: Path) -> None:
 
 
 async def _device_counts(tmp_path: Path) -> None:
-    async with game_server(tmp_path) as addr, client(addr, {"role": "host", "pin": PIN}) as host:
+    async with game_server(tmp_path) as addr, host_page(addr) as host:
 
         async def counts(pred: Callable[[Msg], bool]) -> Msg:
             return await host.expect(lambda m: m["type"] == "devices" and pred(m))
@@ -371,7 +402,7 @@ def test_pages_and_static_are_served(tmp_path: Path) -> None:
 
 
 async def _fresh_clock_fields(tmp_path: Path) -> None:
-    async with game_server(tmp_path) as addr, client(addr, {"role": "host", "pin": PIN}) as host:
+    async with game_server(tmp_path) as addr, host_page(addr) as host:
         await host.send({"type": "set_control", "team": "left"})
         await host.send({"type": "pick_clue", "cat": 0, "row": 0})
         await host.send({"type": "open_buzzers"})
@@ -388,80 +419,10 @@ def test_reconnect_mid_timer_gets_fresh_clock_fields(tmp_path: Path) -> None:
     run(_fresh_clock_fields, tmp_path)
 
 
-async def _pin_socket_limit(tmp_path: Path) -> None:
-    from websockets.exceptions import ConnectionClosed
-
-    async with game_server(tmp_path) as addr, client(addr, {"role": "host"}) as host:
-        for _ in range(2):  # a fat-fingered host still gets in
-            await host.send({"type": "auth", "pin": "0000"})
-            assert await host.error() == "wrong host PIN"
-        await host.send({"type": "auth", "pin": PIN})
-        assert (await host.expect(lambda m: m["type"] == "welcome" and m["authed"]))["authed"]
-
-        async with client(addr, {"role": "host"}) as attacker:
-            for _ in range(5):
-                await attacker.send({"type": "auth", "pin": "0000"})
-            closed = False
-            try:
-                while True:
-                    await asyncio.wait_for(attacker.ws.recv(), 3)
-            except ConnectionClosed:
-                closed = True
-            assert closed
-        await host.alive()
-
-
-def test_pin_failures_close_the_socket(tmp_path: Path) -> None:
-    run(_pin_socket_limit, tmp_path)
-
-
-def _drain(conn: Any) -> list[Msg]:
-    out: list[Msg] = []
-    while not conn.outbox.empty():
-        item = conn.outbox.get_nowait()
-        if isinstance(item, str) and item.startswith("{"):
-            out.append(json.loads(item))
-    return out
-
-
-def test_global_pin_throttle_with_growing_cooldown() -> None:
-    from mad_xix.clock import ManualScheduler
-    from mad_xix.engine import GameEngine
-    from mad_xix.hub import GLOBAL_PIN_FAILURES, PIN_COOLDOWN_START, Hub
-
-    async def body() -> None:
-        now = [0.0]
-        engine = GameEngine(make_game(), ManualScheduler())
-        hub = Hub(lambda: engine, PIN, clock=lambda: now[0])
-
-        def attempt(pin: str) -> list[Msg]:
-            conn = hub.connect()  # fresh socket each time: only the global limit applies
-            hub.handle_text(conn, json.dumps({"type": "hello", "role": "host", "pin": pin}))
-            return _drain(conn)
-
-        for _ in range(GLOBAL_PIN_FAILURES):
-            assert {"type": "error", "message": "wrong host PIN"} in attempt("0000")
-        blocked = attempt(PIN)  # even the right PIN waits out the cooldown
-        assert any("too many wrong PINs" in m.get("message", "") for m in blocked)
-        assert not any(m.get("authed") for m in blocked)
-
-        now[0] += PIN_COOLDOWN_START + 1
-        assert any(m.get("authed") for m in attempt(PIN))
-
-        for _ in range(GLOBAL_PIN_FAILURES):
-            attempt("0000")
-        now[0] += PIN_COOLDOWN_START + 1  # second block is twice as long
-        assert any("too many" in m.get("message", "") for m in attempt(PIN))
-        now[0] += PIN_COOLDOWN_START
-        assert any(m.get("authed") for m in attempt(PIN))
-
-    asyncio.run(body())
-
-
 async def _device_pinned(tmp_path: Path) -> None:
     async with (
         game_server(tmp_path) as addr,
-        client(addr, {"role": "host", "pin": PIN}) as host,
+        host_page(addr) as host,
         client(addr, {"role": "player", "team": "left", "device": "L1"}) as phone,
     ):
         await host.send({"type": "set_control", "team": "left"})

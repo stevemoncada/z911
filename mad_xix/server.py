@@ -1,13 +1,21 @@
 """The game's asyncio web app (Starlette on uvicorn): pages, static assets, ``/ws``.
 
 One process serves everything game-side behind CloudFront: ``/mad-xix*`` pages and static files,
-the ``/ws`` WebSocket (see ``mad_xix.hub`` for the protocol), and later the MCP clue editor
-(mount it in ``create_app`` at ``/mcp`` plus ``/.well-known/oauth-*``; it can reach the live
-game through ``app.state.active``).
+the ``/ws`` WebSocket (see ``mad_xix.hub`` for the protocol), host sign-in under
+``/mad-xix/auth/*`` and the MCP clue editor at ``/mcp`` plus ``/.well-known/oauth-*`` (see
+``mad_xix.auth`` and ``mad_xix.editor``).
 
-Configuration (env, read by ``config_from_env``):
+Configuration (env, read by ``config_from_env``; a ``.env`` file in the working directory is
+loaded first for local dev, without overriding variables already set):
 
-- ``MAD_XIX_HOST_PIN`` (required) — PIN the host page must present on each connection.
+- ``CLERK_PUBLISHABLE_KEY`` / ``CLERK_SECRET_KEY`` (required) — Ayla's Clerk instance.
+- ``MAD_XIX_OAUTH_CLIENT_ID`` / ``MAD_XIX_OAUTH_CLIENT_SECRET`` (required) — the Clerk OAuth
+  application used for host sign-in ("MAD XIX host sign-in").
+- ``MAD_XIX_SESSION_SECRET`` (required) — HMAC key for the host session cookie.
+- ``MAD_XIX_HOST_USERS`` — comma-separated Clerk user ids allowed to host and use the MCP tools.
+  Empty means nobody (the denied user id is logged, to copy in).
+- ``MAD_XIX_PUBLIC_URL`` — origin users reach (default ``http://<bind>:<port>``); drives the
+  OAuth redirect URI, the MCP resource URL and the cookie ``Secure`` flag.
 - ``MAD_XIX_DB`` — SQLite path (default ``mad_xix.db`` in the working directory).
 - ``MAD_XIX_BIND`` / ``MAD_XIX_PORT`` — listen address (default ``127.0.0.1:8911``).
 """
@@ -22,6 +30,9 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
+from mcp.server.streamable_http_manager import StreamableHTTPASGIApp
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
@@ -29,8 +40,20 @@ from starlette.routing import BaseRoute, Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
+from .auth import (
+    MIN_SESSION_SECRET,
+    AuthConfig,
+    HostLogin,
+    McpAuth,
+    TokenVerifier,
+    WellKnown,
+    clerk_frontend_api,
+    host_user_from_cookies,
+    parse_user_list,
+)
 from .clock import AsyncioScheduler, Scheduler
 from .content import TEAMS
+from .editor import build_editor
 from .hub import Hub
 from .store import ActiveGame, GameStore, open_active_engine
 
@@ -54,55 +77,142 @@ DEFAULT_DB = "mad_xix.db"
 
 @dataclass(frozen=True)
 class Config:
-    host_pin: str
+    auth: AuthConfig
     db_path: str = DEFAULT_DB
     bind: str = DEFAULT_BIND
     port: int = DEFAULT_PORT
 
 
+REQUIRED_ENV = (
+    "CLERK_PUBLISHABLE_KEY",
+    "CLERK_SECRET_KEY",
+    "MAD_XIX_OAUTH_CLIENT_ID",
+    "MAD_XIX_OAUTH_CLIENT_SECRET",
+    "MAD_XIX_SESSION_SECRET",
+)
+
+
+def load_dotenv(path: str | Path = ".env") -> None:
+    """Minimal ``KEY=value`` loader for local dev; real env vars win."""
+    p = Path(path)
+    if not p.is_file():
+        return
+    for line in p.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.removeprefix("export ").strip()
+        os.environ.setdefault(key, value.strip().strip("'\""))
+
+
 def config_from_env() -> Config:
-    pin = os.environ.get("MAD_XIX_HOST_PIN", "").strip()
-    if not pin:
-        raise SystemExit("MAD_XIX_HOST_PIN is not set (the host page's PIN)")
+    load_dotenv()
+    env = {k: os.environ.get(k, "").strip() for k in REQUIRED_ENV}
+    missing = [k for k, v in env.items() if not v]
+    if missing:
+        raise SystemExit(f"missing env: {', '.join(missing)} (see CLAUDE.md 'Game server')")
+    try:
+        clerk_frontend_api(env["CLERK_PUBLISHABLE_KEY"])
+    except ValueError as e:
+        raise SystemExit(str(e)) from e
+    if len(env["MAD_XIX_SESSION_SECRET"].encode()) < MIN_SESSION_SECRET:
+        raise SystemExit(f"MAD_XIX_SESSION_SECRET must be at least {MIN_SESSION_SECRET} bytes")
+    bind = os.environ.get("MAD_XIX_BIND", DEFAULT_BIND)
+    port = int(os.environ.get("MAD_XIX_PORT", str(DEFAULT_PORT)))
+    public_url = os.environ.get("MAD_XIX_PUBLIC_URL", "").strip() or f"http://{bind}:{port}"
+    users = parse_user_list(os.environ.get("MAD_XIX_HOST_USERS", ""))
+    if not users:
+        log.warning("MAD_XIX_HOST_USERS is empty: nobody can host or use the MCP tools")
     return Config(
-        host_pin=pin,
+        auth=AuthConfig(
+            publishable_key=env["CLERK_PUBLISHABLE_KEY"],
+            secret_key=env["CLERK_SECRET_KEY"],
+            oauth_client_id=env["MAD_XIX_OAUTH_CLIENT_ID"],
+            oauth_client_secret=env["MAD_XIX_OAUTH_CLIENT_SECRET"],
+            session_secret=env["MAD_XIX_SESSION_SECRET"],
+            public_url=public_url.rstrip("/"),
+            host_users=users,
+        ),
         db_path=os.environ.get("MAD_XIX_DB", DEFAULT_DB),
-        bind=os.environ.get("MAD_XIX_BIND", DEFAULT_BIND),
-        port=int(os.environ.get("MAD_XIX_PORT", str(DEFAULT_PORT))),
+        bind=bind,
+        port=port,
     )
 
 
 def create_app(
-    config: Config, *, scheduler_factory: Callable[[], Scheduler] = AsyncioScheduler
+    config: Config,
+    *,
+    scheduler_factory: Callable[[], Scheduler] = AsyncioScheduler,
+    http_factory: Callable[[], httpx.AsyncClient] = lambda: httpx.AsyncClient(timeout=10.0),
 ) -> Starlette:
-    """Build the app. The engine boots in the lifespan hook (event loop running)."""
+    """Build the app. The engine boots in the lifespan hook (event loop running).
+
+    ``http_factory`` makes the outbound client used to talk to Clerk (tests inject a mock).
+    """
+    holder: dict[str, httpx.AsyncClient] = {}
+
+    def http() -> httpx.AsyncClient:
+        if "client" not in holder:
+            holder["client"] = http_factory()
+        return holder["client"]
+
+    editor = build_editor(lambda: app.state.active)
+    # Builds the session manager. Stateless + JSON: every tool is request/response. Host-header
+    # (DNS rebinding) checks are off: every request needs a Clerk bearer token anyway.
+    editor.streamable_http_app(
+        json_response=True,
+        stateless_http=True,
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    )
+    mcp_app = McpAuth(
+        StreamableHTTPASGIApp(editor.session_manager),
+        config.auth,
+        TokenVerifier(config.auth, http),
+    )
+    login = HostLogin(config.auth, http)
+    well_known = WellKnown(config.auth, http)
 
     @contextlib.asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
         store = GameStore(config.db_path)
         active = open_active_engine(store, scheduler_factory())
-        hub = Hub(lambda: active.engine, config.host_pin)
+        hub = Hub(lambda: active.engine)
         unsubscribe = hub.attach(active.engine)
         app.state.store = store
         app.state.active = active
         app.state.hub = hub
+        app.state.auth = config.auth
         log.info("MAD XIX game %s loaded from %s", active.game_id, config.db_path)
         try:
-            yield
+            async with editor.session_manager.run():
+                yield
         finally:
             unsubscribe()
             for conn in list(hub.connections):
                 hub.disconnect(conn)
             store.close()
+            if "client" in holder:
+                await holder.pop("client").aclose()
 
+    prm = well_known.protected_resource
     routes: list[BaseRoute] = [Route(path, _page(name)) for path, name in PAGES.items()]
     routes += [
         Route("/mad-xix/healthz", _healthz),
         Route("/mad-xix/teams", _teams),
+        Route("/mad-xix/auth/login", login.login),
+        Route("/mad-xix/auth/callback", login.callback),
+        Route("/mad-xix/auth/logout", login.logout, methods=["POST"]),
+        Route("/mad-xix/auth/me", login.me),
         Mount("/mad-xix/static", app=StaticFiles(directory=STATIC_DIR), name="static"),
         WebSocketRoute("/ws", _ws),
+        Route("/mcp", mcp_app, methods=["GET", "POST", "DELETE", "OPTIONS"]),
+        Route("/.well-known/oauth-protected-resource", prm),
+        Route("/.well-known/oauth-protected-resource/mcp", prm),
+        Route("/.well-known/oauth-authorization-server", well_known.authorization_server),
     ]
-    return Starlette(routes=routes, lifespan=lifespan)
+    app = Starlette(routes=routes, lifespan=lifespan)
+    return app
 
 
 def app_from_env() -> Starlette:
@@ -145,8 +255,10 @@ def _teams(request: Request) -> Response:
 
 async def _ws(websocket: WebSocket) -> None:
     hub: Hub = websocket.app.state.hub
+    auth: AuthConfig = websocket.app.state.auth
+    host_user = host_user_from_cookies(auth, websocket.headers, websocket.cookies)
     await websocket.accept()
-    conn = hub.connect()
+    conn = hub.connect(host_user)
 
     async def write() -> None:
         with contextlib.suppress(Exception):  # a failed send means the socket is gone

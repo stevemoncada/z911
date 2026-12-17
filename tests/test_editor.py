@@ -1,0 +1,184 @@
+"""MCP clue editor tools, called in-process through the official MCP client."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable, Coroutine
+from typing import Any
+
+from mcp.client.client import Client
+
+from mad_xix.clock import ManualScheduler
+from mad_xix.editor import build_editor
+from mad_xix.store import ActiveGame, GameStore, open_active_engine
+from tests.helpers import make_game
+
+Fn = Callable[[Client, ActiveGame], Coroutine[Any, Any, None]]
+
+
+def run(body: Fn) -> None:
+    async def main() -> None:
+        store = GameStore(":memory:")
+        store.set_active_game(store.create_game("Party", make_game()))
+        active = open_active_engine(store, ManualScheduler())
+        async with Client(build_editor(lambda: active)) as c:
+            await body(c, active)
+        store.close()
+
+    asyncio.run(asyncio.wait_for(main(), 20))
+
+
+async def call(c: Client, tool: str, **args: Any) -> dict[str, Any]:
+    r = await c.call_tool(tool, args)
+    assert not r.is_error, r.content
+    assert isinstance(r.structured_content, dict)
+    return r.structured_content
+
+
+async def fails(c: Client, tool: str, **args: Any) -> str:
+    r = await c.call_tool(tool, args)
+    assert r.is_error
+    return " ".join(getattr(part, "text", "") for part in r.content)
+
+
+def five(prefix: str) -> list[dict[str, Any]]:
+    return [{"clue": f"{prefix} clue {i}", "response": f"{prefix} resp {i}"} for i in range(1, 6)]
+
+
+def test_tool_list_and_descriptions_explain_clue_vs_response() -> None:
+    async def body(c: Client, _a: ActiveGame) -> None:
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+        assert set(tools) == {
+            "list_games",
+            "get_game",
+            "create_game",
+            "copy_game",
+            "set_active_game",
+            "set_category",
+            "update_clue",
+            "set_daily_doubles",
+            "set_final",
+            "set_team_names",
+            "validate_game",
+        }
+        for name in ("set_category", "update_clue", "set_final", "get_game"):
+            desc = tools[name].description or ""
+            assert "`clue`" in desc and "`response`" in desc and "question" in desc, name
+
+    run(body)
+
+
+def test_games_create_copy_list_get_validate_and_switch() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        made = await call(c, "create_game", name="Rehearsal")
+        copied = await call(c, "copy_game", source="Party", new_name="Party copy")
+        games = (await call(c, "list_games"))["games"]
+        assert [(g["name"], g["active"]) for g in games] == [
+            ("Party", True),
+            ("Rehearsal", False),
+            ("Party copy", False),
+        ]
+        assert "already exists" in await fails(c, "create_game", name="Party")
+        assert "no game named" in await fails(c, "get_game", game="Nope")
+
+        blank = await call(c, "validate_game", game=made["game_id"])
+        assert blank["ready"] is False and "single category 1: missing title" in blank["problems"]
+        g = await call(c, "get_game", game="Party copy")
+        assert g["id"] == copied["game_id"] and g["active"] is False
+        assert g["double"][0]["clues"][4]["value"] == 2000
+        assert g["single"][5]["clues"][4]["daily_double"] is True  # copied content
+
+        await call(c, "set_active_game", game="Rehearsal")
+        assert active.game_id == made["game_id"]
+        assert (await call(c, "get_game"))["id"] == made["game_id"]
+
+    run(body)
+
+
+def test_set_category_update_clue_final_teams_and_daily_doubles() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        gid = (await call(c, "create_game", name="Fresh"))["game_id"]
+        out = await call(
+            c, "set_category", round="double", category=6, title="Rivers", clues=five("R"), game=gid
+        )
+        assert out["ok"] and out["active"] is False
+        await fails(c, "set_category", round="double", category=6, title="x", clues=five("R")[:4])
+        await call(
+            c, "update_clue", round="double", category=6, value=1200, response="Nile", game=gid
+        )
+        await call(
+            c, "update_clue", round="double", category=6, row=1, note="say it slow", game=gid
+        )
+        assert "isn't a double value" in await fails(
+            c, "update_clue", round="double", category=6, value=200, clue="x", game=gid
+        )
+        assert "not both" in await fails(
+            c, "update_clue", round="single", category=1, row=1, value=200, game=gid
+        )
+        await call(c, "set_final", category="Space", clue="Big red", response="Mars", game=gid)
+        teams = await call(c, "set_team_names", left="Sharks", right="  ", game=gid)
+        assert teams["team_names"] == {"left": "Sharks", "center": "Center", "right": "Right"}
+
+        await call(
+            c,
+            "set_daily_doubles",
+            round="double",
+            cells=[{"category": 6, "value": 2000}, {"category": 1, "row": 2}],
+            game=gid,
+        )
+        assert "has 1 Daily Double" in await fails(
+            c,
+            "set_daily_doubles",
+            round="single",
+            cells=[{"category": 1, "row": 1}, {"category": 2, "row": 1}],
+            game=gid,
+        )
+
+        g = await call(c, "get_game", game=gid)
+        rivers = g["double"][5]
+        assert rivers["title"] == "Rivers"
+        assert [x["clue"] for x in rivers["clues"]] == [f"R clue {i}" for i in range(1, 6)]
+        assert (
+            rivers["clues"][2]["response"] == "Nile" and rivers["clues"][0]["note"] == "say it slow"
+        )
+        assert rivers["clues"][4]["daily_double"] and g["double"][0]["clues"][1]["daily_double"]
+        assert g["final"] == {"category": "Space", "clue": "Big red", "response": "Mars"}
+        # set_category keeps a slot's DD flag unless told otherwise
+        await call(
+            c,
+            "set_category",
+            round="double",
+            category=6,
+            title="Rivers 2",
+            clues=five("S"),
+            game=gid,
+        )
+        assert (await call(c, "get_game", game=gid))["double"][5]["clues"][4]["daily_double"]
+        assert active.game_id != gid  # editing another game never touched the live one
+
+    run(body)
+
+
+def test_editing_the_active_game_mid_play_keeps_live_state_and_broadcasts() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        engine = active.engine
+        engine.set_control("left")
+        engine.pick_clue(0, 0)
+        engine.adjust_score("center", 300)
+        before = engine.snapshot()
+        seen: list[int] = []
+        engine.subscribe(lambda e: seen.append(e.state.seq))
+
+        await call(c, "update_clue", round="single", category=1, row=1, clue="Fixed typo")
+        assert engine.game.single.clue(0, 0).clue == "Fixed typo"
+        assert engine.projection("public")["current"]["clue"] == "Fixed typo"
+        after = engine.snapshot()
+        assert after["phase"] == before["phase"] and after["current"] == before["current"]
+        assert after["scores"] == before["scores"] and after["control"] == before["control"]
+        assert after["seq"] > before["seq"] and seen  # subscribers (the hub) were told
+
+        out = await call(c, "set_daily_doubles", round="single", cells=[{"category": 2, "row": 3}])
+        assert "won't move" in out["warning"]  # single's DDs were resolved at the first pick
+        assert active.store.get_game(active.game_id).single.clue(0, 0).clue == "Fixed typo"
+
+    run(body)

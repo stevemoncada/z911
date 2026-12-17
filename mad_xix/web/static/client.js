@@ -6,7 +6,7 @@
 //   });
 //   game.send({ type: "open_buzzers" });
 //
-// `hello` is a function so each reconnect re-reads localStorage (PIN, team, device id); return
+// `hello` is a function so each reconnect re-reads localStorage (team, device id); return
 // null to stay connected but silent (e.g. a phone that hasn't picked a team yet).
 // Reconnects automatically with backoff; the server sends full state after every hello.
 //

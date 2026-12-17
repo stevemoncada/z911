@@ -7,35 +7,56 @@
     <link rel="stylesheet" href="/mad-xix/static/game.css" />
   </head>
   <body class="min-h-dvh bg-jeopardy-ink text-white">
-    <!-- Shell: the real Host view lands in its own ticket. -->
-    <form id="pin-form" class="hidden gap-2 p-4" autocomplete="off">
-      <input id="pin" inputmode="numeric" placeholder="Host PIN" class="rounded bg-white px-3 py-2 text-black" />
-      <button class="rounded bg-jeopardy-blue px-4 py-2">Unlock</button>
-    </form>
-    <p id="status" class="p-2 text-sm text-white/60">connecting…</p>
+    <!-- Shell: the real Host view lands in its own ticket. Sign-in is Clerk (see mad_xix/auth.py). -->
+    <div id="signin" class="hidden flex-col items-start gap-3 p-4">
+      <p id="signin-msg">Host controls need a sign-in.</p>
+      <a id="signin-link" href="/mad-xix/auth/login" class="rounded bg-jeopardy-blue px-4 py-2">Sign in</a>
+    </div>
+    <p id="who" class="hidden p-2 text-sm text-white/60">
+      <span id="who-name"></span> ·
+      <form method="post" action="/mad-xix/auth/logout" class="inline">
+        <button class="underline">Sign out</button>
+      </form>
+    </p>
+    <p id="status" class="p-2 text-sm text-white/60">checking sign-in…</p>
     <p id="error" class="p-2 text-sm text-red-400"></p>
     <pre id="devices" class="p-2 text-xs"></pre>
     <pre id="state" class="whitespace-pre-wrap p-2 text-xs"></pre>
     <script src="/mad-xix/static/client.js"></script>
     <script>
       const $ = (id) => document.getElementById(id);
-      const KEY = "madxix.hostPin";
-      const game = MadXix.connect(() => ({ type: "hello", role: "host", pin: localStorage.getItem(KEY) }), {
-        onStatus: (up) => ($("status").textContent = up ? "connected" : "reconnecting…"),
-        onWelcome: (m) => {
-          $("pin-form").classList.toggle("hidden", m.authed);
-          $("pin-form").classList.toggle("flex", !m.authed);
-        },
-        onDevices: (m) => ($("devices").textContent = JSON.stringify(m)),
-        onError: (m) => ($("error").textContent = m.message),
-        onState: (s) => ($("state").textContent = JSON.stringify(s, null, 2)),
-      });
-      $("pin-form").addEventListener("submit", (ev) => {
-        ev.preventDefault();
-        localStorage.setItem(KEY, $("pin").value.trim());
-        $("error").textContent = "";
-        game.send({ type: "auth", pin: localStorage.getItem(KEY) });
-      });
+      const show = (id, on) => {
+        $(id).classList.toggle("hidden", !on);
+        if (id === "signin") $(id).classList.toggle("flex", on);
+      };
+      const authError = new URLSearchParams(location.search).get("auth_error");
+      if (authError) $("error").textContent = authError;
+
+      fetch("/mad-xix/auth/me", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((me) => {
+          if (me.signed_in) {
+            $("who-name").textContent = `Signed in as ${me.name || me.email || me.user_id}`;
+            show("who", true);
+          }
+          if (!me.host) {
+            $("signin-msg").textContent = me.signed_in
+              ? "This account isn't on the host list. Sign out and use the host's account."
+              : "Host controls need a sign-in.";
+            show("signin-link", !me.signed_in);
+            show("signin", true);
+            $("status").textContent = "";
+            return;
+          }
+          MadXix.connect(() => ({ type: "hello", role: "host" }), {
+            onStatus: (up) => ($("status").textContent = up ? "connected" : "reconnecting…"),
+            onWelcome: (m) => show("signin", !m.authed), // session expired/revoked mid-game
+            onDevices: (m) => ($("devices").textContent = JSON.stringify(m)),
+            onError: (m) => ($("error").textContent = m.message),
+            onState: (s) => ($("state").textContent = JSON.stringify(s, null, 2)),
+          });
+        })
+        .catch(() => ($("status").textContent = "couldn't check sign-in; reload"));
     </script>
   </body>
 </html>

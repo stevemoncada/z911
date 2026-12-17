@@ -111,9 +111,14 @@ image slot. Lives in the S3 bucket. No link to the game is required (the game UR
 
 - `/mad-xix` — chooser: **Board**, **Host**, **I'm a player**.
 - `/mad-xix/board` — TV view. Read-only, no controls. Safe for anyone to open.
-- `/mad-xix/host` — host controls. **Protected by a host PIN** (set at deploy time; entered once,
-  remembered on that device). *Claude's call*: a PIN is the least fiddly thing that keeps players
-  out of host controls; Clerk sign-in for the host page is not worth it for one night.
+- `/mad-xix/host` — host controls. **Protected by Clerk sign-in** (changed 2026-12-16 at Steve's
+  request; this replaced the original host PIN). The server runs an OAuth authorization-code +
+  PKCE login against Ayla's Clerk instance (`/mad-xix/auth/login` → Clerk → `/mad-xix/auth/callback`)
+  and sets an HttpOnly, signed session cookie (`Secure` on https), so it works on z911empire.com
+  without Clerk frontend cookies on the domain. Only Clerk user ids in `MAD_XIX_HOST_USERS` get the
+  host role: the WebSocket upgrade reads the cookie, and without an allowlisted session a host
+  `hello` gets the public view and host commands are rejected. Signing in once per device lasts
+  14 days.
 - `/mad-xix/play` — pick **Left / Center / Right**, then the player screen. Team choice is
   remembered on the phone (localStorage) and survives reconnects/refresh; a "switch team" link exists.
 
@@ -209,7 +214,9 @@ only control. Rehearsal on Friday must include casting with sound.
 - **Auth: Clerk OAuth, reusing the Clerk instance Ayla's MCP uses** (`~/ayla/server/mcp/auth.ts`,
   `clerk-metadata.ts` are the reference: protected-resource metadata at
   `/.well-known/oauth-protected-resource`, Clerk as the authorization server with DCR + PKCE,
-  bearer `oauth_token` verification). Only Steve's Clerk user is allowed.
+  bearer `oauth_token` verification). Only allowlisted Clerk users (`MAD_XIX_HOST_USERS`, the same
+  allowlist as the host page; Steve) are allowed: no/invalid token → 401 with `WWW-Authenticate`
+  `resource_metadata`, valid but not allowlisted → 403.
 - Tools (names indicative): `list_games`, `get_game` (full board incl. responses),
   `set_category` (round, position, title, 5 clues in one call), `update_clue`, `set_daily_doubles`,
   `set_final`, `set_team_names`, `validate_game` (reports empty slots, missing responses, DD

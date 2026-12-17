@@ -9,7 +9,7 @@ Layout:
 - ``store``       — SQLite persistence for content and live-state snapshots.
 
 - ``server``      — the Starlette app (pages, static, ``/ws``); ``python -m mad_xix`` runs it.
-- ``hub``         — WebSocket connections: roles, host PIN, per-role state broadcast.
-
-The MCP clue editor will be a separate module mounted into ``server.create_app``.
+- ``hub``         — WebSocket connections: roles, host authorization, per-role state broadcast.
+- ``auth``        — Clerk: host sign-in (session cookie), MCP bearer tokens, the allowlist.
+- ``editor``      — the MCP clue-editor tools, mounted at ``/mcp`` by ``server.create_app``.
 """

@@ -1,20 +1,21 @@
-"""WebSocket connection hub: roles, host PIN, per-role state broadcast.
+"""WebSocket connection hub: roles, host authorization, per-role state broadcast.
 
 Protocol (JSON text frames; see CLAUDE.md "Game server" for the summary the views build on).
 
 Client -> server
     {"type": "hello", "role": "board"}
-    {"type": "hello", "role": "host", "pin": "1234"}
+    {"type": "hello", "role": "host"}
     {"type": "hello", "role": "player", "team": "left", "device": "<stable id>"}
-    {"type": "auth", "pin": "1234"}                 -- host retry after a wrong PIN
     {"type": "leave"}                               -- back to un-greeted (phone re-picking team)
     {"type": "ping"}
     {"type": <engine command>, ...args, "id": <optional, echoed on errors/results>}
 
 ``hello`` must come first and may be re-sent (e.g. a phone switching team; a connection's device
-id is fixed by its first player hello). Wrong PINs: 5 on one socket closes it; 10 across all
-sockets within 60 s blocks every PIN attempt for 30 s (doubling, max 15 min). Hosts may send
-``HOST_COMMANDS`` only once the PIN is verified on that connection; players may send
+id is fixed by its first player hello). Host authorization is decided once, on the WebSocket
+upgrade, from the Clerk session cookie (``mad_xix.auth``): the server passes the allowlisted user
+to ``Hub.connect(host_user=...)``. A host hello on a connection without one gets the public view
+and its ``HOST_COMMANDS`` are rejected (sign in at ``/mad-xix/auth/login``, then reconnect).
+Players may send
 ``PLAYER_COMMANDS`` and their ``team``/``device`` always come from their ``hello`` (any in the
 message are ignored); the board sends nothing but ``hello``/``ping``.
 
@@ -26,7 +27,7 @@ Server -> client
     {"type": "error", "message": "...", "id"?}       -- only to the sender
     {"type": "pong"}
 
-Projections: board and unauthenticated hosts get ``projection("public")``; players get
+Projections: board and unauthorized hosts get ``projection("public")``; players get
 ``projection("public", team=<their team>)`` (their own Final wager/response); authed hosts get
 ``projection("host")`` (responses, notes). State sends are coalesced per connection: a slow
 socket only ever receives the newest state.
@@ -35,10 +36,8 @@ socket only ever receives the newest state.
 from __future__ import annotations
 
 import asyncio
-import hmac
 import json
 import logging
-import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -55,13 +54,6 @@ MAX_MESSAGE_CHARS = 8_192
 MAX_DEVICE_ID_CHARS = 64
 MAX_OUTBOX = 256
 
-# Host PIN brute-force limits (no IP-based limiting: everything arrives via CloudFront).
-MAX_PIN_FAILURES_PER_CONNECTION = 5  # then the socket is closed
-GLOBAL_PIN_FAILURES = 10  # wrong PINs within GLOBAL_PIN_WINDOW (all sockets) ...
-GLOBAL_PIN_WINDOW = 60.0
-PIN_COOLDOWN_START = 30.0  # ... reject every PIN attempt this long; doubles each time, capped
-PIN_COOLDOWN_MAX = 15 * 60.0
-
 ViewKey = tuple[str, TeamId | None]  # ("host", None) | ("public", None) | ("public", team)
 
 Send = Callable[[str], Any]  # async callable: send one text frame
@@ -74,8 +66,8 @@ class Connection:
     role: Role | None = None
     team: TeamId | None = None
     device: str | None = None  # fixed by the first player hello; never changes afterwards
-    authed: bool = False
-    pin_failures: int = 0
+    host_user: str | None = None  # allowlisted Clerk user id from the upgrade's session cookie
+    authed: bool = False  # role == "host" and host_user is set
     outbox: asyncio.Queue[str | None] = field(default_factory=asyncio.Queue)
     state_pending: bool = False
 
@@ -89,24 +81,11 @@ class Connection:
 
 
 class Hub:
-    def __init__(
-        self,
-        engine_getter: Callable[[], GameEngine],
-        host_pin: str,
-        *,
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        if not host_pin:
-            raise ValueError("host PIN must be non-empty")
+    def __init__(self, engine_getter: Callable[[], GameEngine]) -> None:
         self._engine = engine_getter
-        self._pin = host_pin
-        self._clock = clock
         self.connections: set[Connection] = set()
         self._views: dict[ViewKey, dict[str, Any]] = {}
         self._views_seq: int | None = None
-        self._pin_failures: list[float] = []  # recent wrong-PIN times (all connections)
-        self._pin_blocked_until = 0.0
-        self._pin_cooldown = PIN_COOLDOWN_START
 
     # ---- engine side -----------------------------------------------------------------------
 
@@ -144,8 +123,9 @@ class Hub:
 
     # ---- connection lifecycle --------------------------------------------------------------
 
-    def connect(self) -> Connection:
-        conn = Connection()
+    def connect(self, host_user: str | None = None) -> Connection:
+        """Register a socket. ``host_user``: the allowlisted Clerk user behind it, if any."""
+        conn = Connection(host_user=host_user)
         self.connections.add(conn)
         return conn
 
@@ -210,16 +190,11 @@ class Hub:
         if kind == "leave":
             self._leave(conn)
             return
-        if kind == "auth":
-            if conn.role != "host":
-                raise GameError("only the host page authenticates")
-            self._auth(conn, msg.get("pin"))
-            return
         if kind in HOST_COMMANDS:
             if conn.role != "host":
                 raise GameError("that's a host action")
             if not conn.authed:
-                raise GameError("enter the host PIN first")
+                raise GameError("sign in as the host first")
             self._engine().apply(msg)
             return
         if kind in PLAYER_COMMANDS:
@@ -248,19 +223,10 @@ class Hub:
                 # Keeps early-buzz lockouts and device counts honest on this socket.
                 raise GameError("device id can't change on this connection")
             team, device = raw_team, raw_device
-        conn.role, conn.team, conn.authed = role, team, False
+        conn.role, conn.team = role, team
+        conn.authed = role == "host" and conn.host_user is not None
         conn.device = conn.device or device
-        pin = msg.get("pin")
-        pin_error: str | None = None
-        if role == "host" and pin is not None:
-            pin_error = self._check_pin(conn, pin)
-            conn.authed = pin_error is None
         self._welcome(conn)
-        if pin_error is not None:
-            self._error(conn, pin_error)
-            if conn.pin_failures >= MAX_PIN_FAILURES_PER_CONNECTION:
-                self.disconnect(conn)  # the server closes the socket once the outbox drains
-                return
         self._queue_state(conn)
         self._broadcast_devices()
 
@@ -269,45 +235,6 @@ class Hub:
         conn.role, conn.team, conn.authed = None, None, False
         self._welcome(conn)
         self._broadcast_devices()
-
-    def _auth(self, conn: Connection, pin: object) -> None:
-        error = self._check_pin(conn, pin)
-        if error is not None:
-            conn.authed = False
-            self._welcome(conn)
-            self._error(conn, error)
-            if conn.pin_failures >= MAX_PIN_FAILURES_PER_CONNECTION:
-                self.disconnect(conn)
-            return
-        conn.authed = True
-        self._welcome(conn)
-        self._queue_state(conn)
-        self._send(conn, self._devices_msg())
-
-    def _check_pin(self, conn: Connection, pin: object) -> str | None:
-        """``None`` if the PIN is right; else a user-safe error (and the failure is counted)."""
-        now = self._clock()
-        if now < self._pin_blocked_until:
-            wait = int(self._pin_blocked_until - now) + 1
-            return f"too many wrong PINs; try again in {wait} s"
-        ok = (
-            isinstance(pin, str | int)
-            and not isinstance(pin, bool)
-            and hmac.compare_digest(str(pin).encode(), self._pin.encode())
-        )
-        if ok:
-            return None
-        conn.pin_failures += 1
-        self._pin_failures = [t for t in self._pin_failures if t > now - GLOBAL_PIN_WINDOW]
-        self._pin_failures.append(now)
-        if len(self._pin_failures) >= GLOBAL_PIN_FAILURES:
-            log.warning(
-                "host PIN: %d wrong in %.0f s; blocking", GLOBAL_PIN_FAILURES, GLOBAL_PIN_WINDOW
-            )
-            self._pin_blocked_until = now + self._pin_cooldown
-            self._pin_cooldown = min(self._pin_cooldown * 2, PIN_COOLDOWN_MAX)
-            self._pin_failures.clear()
-        return "wrong host PIN"
 
     # ---- outbound --------------------------------------------------------------------------
 
