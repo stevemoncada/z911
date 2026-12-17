@@ -12,6 +12,7 @@ from tests.helpers import open_clue
 
 def test_pick_requires_starting_team(game: Game, sched: ManualScheduler) -> None:
     e = GameEngine(game, sched)
+    e.reveal_all_categories()
     with pytest.raises(GameError, match="starting team"):
         e.pick_clue(0, 0)
     e.set_control("center")

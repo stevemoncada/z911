@@ -45,8 +45,15 @@ def regular_cells(e: GameEngine) -> list[tuple[int, int]]:
     return [cell for cell in e.remaining_cells(rid) if cell not in dds]
 
 
+def reveal_all(e: GameEngine) -> None:
+    """Show any category titles still hidden in this round (so clues can be picked)."""
+    if e.revealing_categories:
+        e.reveal_all_categories()
+
+
 def open_clue(e: GameEngine, cat: int = 0, row: int = 0) -> None:
-    """Pick a regular clue and open buzzers."""
+    """Pick a regular clue (revealing any hidden categories first) and open buzzers."""
+    reveal_all(e)
     e.pick_clue(cat, row)
     assert e.state.phase == Phase.READING
     e.open_buzzers()
@@ -65,6 +72,7 @@ def clear_round(e: GameEngine) -> None:
     rid = e.state.round
     assert rid != "final"
     while e.state.round == rid:
+        reveal_all(e)
         cat, row = e.remaining_cells(rid)[0]
         e.pick_clue(cat, row)
         e.kill_clue()

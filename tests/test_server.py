@@ -128,7 +128,14 @@ async def _clue_open_buzz_judge(tmp_path: Path) -> None:
         for c in (board, host, left, center):
             await c.state(phase("board"))
 
+        # Category reveal: hidden titles are null on the board until the host reveals them.
+        await host.send({"type": "reveal_category"})
+        b = await board.state(lambda s: s["board"]["categories"][0]["title"] is not None)
+        assert [c["title"] for c in b["board"]["categories"]][1:] == [None] * 5
+        assert "single cat 1" not in json.dumps(b)
+
         await host.send({"type": "set_control", "team": "left"})
+        await host.send({"type": "reveal_all_categories"})
         await host.send({"type": "pick_clue", "cat": 0, "row": 0})
 
         host_view = await host.state(phase("reading"))
@@ -406,6 +413,7 @@ def test_pages_and_static_are_served(tmp_path: Path) -> None:
 async def _fresh_clock_fields(tmp_path: Path) -> None:
     async with game_server(tmp_path) as addr, host_page(addr) as host:
         await host.send({"type": "set_control", "team": "left"})
+        await host.send({"type": "reveal_all_categories"})
         await host.send({"type": "pick_clue", "cat": 0, "row": 0})
         await host.send({"type": "open_buzzers"})
         first = await host.state(phase("open"))
@@ -428,6 +436,7 @@ async def _device_pinned(tmp_path: Path) -> None:
         client(addr, {"role": "player", "team": "left", "device": "L1"}) as phone,
     ):
         await host.send({"type": "set_control", "team": "left"})
+        await host.send({"type": "reveal_all_categories"})
         await host.send({"type": "pick_clue", "cat": 0, "row": 0})
         await phone.state(phase("reading"))
         await phone.send({"type": "buzz"})

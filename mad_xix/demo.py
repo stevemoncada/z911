@@ -236,14 +236,29 @@ _FINAL = FinalClue(
 # Authored Daily Doubles: (category, row) per round (1 in Single, 2 in Double).
 _DD: dict[str, list[tuple[int, int]]] = {"single": [(2, 3)], "double": [(1, 4), (4, 2)]}
 
+# Category intro lines (the row-1 clue's host note, shown on the host phone during the category
+# reveal), by category index. Left blank for the others, as a real game might.
+_INTROS: dict[str, dict[int, str]] = {
+    "single": {
+        0: "Every response is a capital city.",
+        1: "All about the most important meal of the day.",
+    },
+    "double": {0: "Rock royalty, and one famous rooftop."},
+}
 
-def _round(cats: list[_Cat], dds: list[tuple[int, int]]) -> Round:
+
+def _round(cats: list[_Cat], dds: list[tuple[int, int]], intros: dict[int, str]) -> Round:
     return Round(
         categories=[
             Category(
                 title=title,
                 clues=[
-                    Clue(clue=c, response=r, daily_double=(ci, ri) in dds)
+                    Clue(
+                        clue=c,
+                        response=r,
+                        note=intros.get(ci, "") if ri == 0 else "",
+                        daily_double=(ci, ri) in dds,
+                    )
                     for ri, (c, r) in enumerate(clues)
                 ],
             )
@@ -254,8 +269,8 @@ def _round(cats: list[_Cat], dds: list[tuple[int, int]]) -> Round:
 
 def demo_game() -> Game:
     return Game(
-        single=_round(_SINGLE, _DD["single"]),
-        double=_round(_DOUBLE, _DD["double"]),
+        single=_round(_SINGLE, _DD["single"], _INTROS["single"]),
+        double=_round(_DOUBLE, _DD["double"], _INTROS["double"]),
         final=_FINAL,
         team_names={"left": "Couch Potatoes", "center": "Kitchen Crew", "right": "The Hallway"},
     )

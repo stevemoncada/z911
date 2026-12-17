@@ -38,7 +38,7 @@ from tests.authkit import (
     auth_config,
     session_cookie,
 )
-from tests.test_server import game_server, run
+from tests.test_server import game_server, host_page, run
 
 # ---- pure helpers ----------------------------------------------------------------------------
 
@@ -337,6 +337,10 @@ async def _mcp_http(tmp_path: Path) -> None:
                 }
 
         # An edit to the active game reaches a connected board without disturbing the game.
+        # (Titles are hidden from the board until revealed, so the host reveals them first.)
+        async with host_page(addr) as host:
+            await host.send({"type": "reveal_all_categories"})
+            await host.state(lambda s: s["reveal"]["next"] is None)
         auth = {"Authorization": f"Bearer {fake.jwt_token()}"}
         async with (
             connect(f"ws://{addr}/ws") as board,

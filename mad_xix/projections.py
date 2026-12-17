@@ -1,10 +1,11 @@
 """Views of the live state, as JSON-ready dicts.
 
 - ``host_view``: everything, including the current clue's ``response`` and ``note``, DD locations,
-  Final wagers/responses, the correct Final response and the timer settings.
+  Final wagers/responses, the correct Final response, the timer settings, every category title and
+  the category-reveal cue (``reveal``).
 - ``public_view``: what the Board and players' phones may see. Never contains a ``response``
   (or ``note``) before it is revealed. Pass ``team`` for a player's phone to also include that
-  team's own Final wager/response back to them.
+  team's own Final wager/response back to them. Category titles not yet revealed are ``null``.
 
 Both start with the same shared shape so clients can render from either.
 """
@@ -52,7 +53,8 @@ def _board(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
             if host:
                 cell["daily_double"] = key in dds
             cells.append(cell)
-        cats.append({"title": rnd.categories[ci].title, "cells": cells})
+        shown = host or ci < s.categories_revealed
+        cats.append({"title": rnd.categories[ci].title if shown else None, "cells": cells})
     return {"round": rid, "categories": cats}
 
 
@@ -84,6 +86,26 @@ def _current(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
     elif s.phase == Phase.REVEALED:
         out["response"] = content.response
     return out
+
+
+def _reveal(engine: GameEngine) -> dict[str, Any] | None:
+    """Host cue for the category reveal: the next title to show and the intro line (row-1 clue's
+    ``note``) of the one just shown. ``None`` in Final."""
+    s = engine.state
+    if s.round == "final":
+        return None
+    cats = engine.game.round(s.round).categories
+    n = s.categories_revealed
+    nxt = n if n < NUM_CATEGORIES else None
+    last = n - 1 if n > 0 else None
+    return {
+        "revealed": n,
+        "next": nxt,
+        "next_title": None if nxt is None else cats[nxt].title,
+        "last": last,
+        "last_title": None if last is None else cats[last].title,
+        "intro": None if last is None else (cats[last].clues[0].note or None),
+    }
 
 
 def _final(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str, Any] | None:
@@ -148,6 +170,7 @@ def host_view(engine: GameEngine) -> dict[str, Any]:
     view = _common(engine, host=True, team=None)
     view["role"] = "host"
     view["can_undo"] = bool(engine.state.undo)
+    view["reveal"] = _reveal(engine)
     view["rounds"] = list(ROUNDS)
     view["settings"] = dict(engine.state.settings)  # timer seconds (host Settings sheet)
     view["setting_limits"] = {k: lim.to_dict() for k, lim in SETTING_LIMITS.items()}

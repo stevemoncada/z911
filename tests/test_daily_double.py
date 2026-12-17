@@ -47,6 +47,7 @@ def test_dd_negative_score_can_still_wager_round_top(engine: GameEngine) -> None
 
 def test_dd_double_round_top_is_2000(engine: GameEngine) -> None:
     engine.end_round()
+    engine.reveal_all_categories()
     engine.pick_clue(*DOUBLE_DDS[0])
     assert engine.max_dd_wager() == 2000
 
@@ -119,10 +120,12 @@ def test_set_wager_outside_dd_fails(engine: GameEngine) -> None:
 def test_random_placement_when_unset(sched: ManualScheduler) -> None:
     e = GameEngine(Game(), sched, rng=random.Random(1))
     e.set_control("left")
+    e.reveal_all_categories()
     e.pick_clue(0, 0)
     assert len(e.state.daily_doubles["single"]) == 1
     e.kill_clue()
     e.end_round()
+    e.reveal_all_categories()
     e.pick_clue(0, 0)
     dds = e.state.daily_doubles["double"]
     assert len(dds) == 2
@@ -133,6 +136,7 @@ def test_random_placement_fills_partial_authoring(game: Game, sched: ManualSched
     game.double.clue(*DOUBLE_DDS[1]).daily_double = False
     e = GameEngine(game, sched, rng=random.Random(3))
     e.end_round()
+    e.reveal_all_categories()
     e.pick_clue(5, 0)
     dds = e.state.daily_doubles["double"]
     assert len(dds) == 2
@@ -143,6 +147,7 @@ def test_random_placement_fills_partial_authoring(game: Game, sched: ManualSched
 def test_dd_placement_fixed_once_round_starts(game: Game, sched: ManualScheduler) -> None:
     e = GameEngine(game, sched)
     e.set_control("left")
+    e.reveal_all_categories()
     e.pick_clue(0, 0)
     e.kill_clue()
     e.back_to_board()
@@ -163,5 +168,6 @@ def test_dd_flags_edited_before_first_pick_apply(game: Game, sched: ManualSchedu
     game.single.clue(*SINGLE_DD).daily_double = False
     game.single.clue(1, 1).daily_double = True
     e.set_content(game)
+    e.reveal_all_categories()
     e.pick_clue(1, 1)
     assert e.state.phase == Phase.DD_WAGER

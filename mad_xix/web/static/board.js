@@ -157,12 +157,26 @@
     tickClocks();
   }
 
+  // Title last rendered per column: null = hidden (blank tile, category reveal), undefined = never
+  // rendered. Hidden -> shown flips the title in; a first render or a reconnect never animates.
+  const shownTitles = [];
+
   function renderGrid(s) {
     const board = s.board;
     for (let c = 0; c < 6; c++) {
       const cat = board && board.categories[c];
-      gridCats[c].text.textContent = cat ? cat.title : "";
-      fit(gridCats[c].box, gridCats[c].text, 2.6, 1);
+      const title = cat ? cat.title : null;
+      const text = gridCats[c].text;
+      if (shownTitles[c] === null && title != null) {
+        text.classList.remove("cat-in");
+        void text.offsetWidth; // restart the animation
+        text.classList.add("cat-in");
+      } else if (title == null) {
+        text.classList.remove("cat-in");
+      }
+      shownTitles[c] = title;
+      text.textContent = title || "";
+      fit(gridCats[c].box, text, 2.6, 1);
       for (let r = 0; r < 5; r++) {
         const cell = cat && cat.cells[r];
         const el = gridCells[c][r];

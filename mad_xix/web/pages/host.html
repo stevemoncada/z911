@@ -63,6 +63,19 @@
           <span id="clock-num" class="host-clock-num"></span>
         </div>
 
+        <!-- category reveal: the title just shown + its intro line (row-1 note), and what's next -->
+        <article id="reveal" class="tile hidden flex-col gap-2 rounded-2xl p-4">
+          <div id="reveal-last" class="flex flex-col gap-1">
+            <p class="text-[11px] font-semibold uppercase tracking-widest text-white/60">On the board now</p>
+            <p id="reveal-last-title" class="font-display text-2xl uppercase leading-tight text-white"></p>
+            <p id="reveal-intro" class="font-clue text-lg leading-snug text-jeopardy-gold"></p>
+          </div>
+          <div id="reveal-next" class="flex items-baseline gap-2 rounded-xl bg-black/30 px-3 py-2">
+            <p class="shrink-0 text-[11px] font-semibold uppercase tracking-widest text-white/60">Next</p>
+            <p id="reveal-next-title" class="min-w-0 truncate font-display text-lg uppercase text-white/90"></p>
+          </div>
+        </article>
+
         <!-- pick the starting team -->
         <div id="pick-team" class="hidden flex-col gap-3"></div>
 

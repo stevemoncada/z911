@@ -36,8 +36,11 @@ TERMS = (
     "say to be right (the show's 'question', casually the 'answer'). If the user says "
     "'question/answer' loosely, the thing read out is the `clue` and the thing players reply is "
     "the `response`; phrasing the response as 'What is ...?' is optional. `note` is a private "
-    "host-only aside (pronunciation, acceptable alternates). Responses and notes are never shown "
-    "to players before the reveal."
+    "host-only aside (pronunciation, acceptable alternates). Exception: the note on a category's "
+    "row-1 (cheapest) clue doubles as that category's intro line, shown on the host phone during "
+    "the category reveal for the host to read aloud (e.g. 'each clue is one word, name the "
+    "celebrity'), so never put that clue's response or alternates there. Responses and notes "
+    "are never shown to players before the reveal."
 )
 
 INSTRUCTIONS = (
@@ -69,7 +72,13 @@ class ClueIn(BaseModel):
     response: str = Field(
         description="What players must say (casually: the 'answer'; the show's 'question')."
     )
-    note: str = Field("", description="Optional host-only note (pronunciation, alternates).")
+    note: str = Field(
+        "",
+        description=(
+            "Optional host-only note (pronunciation, alternates). On row 1 it is the "
+            "category's intro line, read aloud during the reveal: no response hints there."
+        ),
+    )
     daily_double: bool | None = Field(
         None, description="Mark as a Daily Double. Omit to leave the current flag unchanged."
     )
@@ -268,7 +277,13 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         value: Annotated[int | None, Field(description="Dollar value instead of row")] = None,
         clue: Annotated[str | None, Field(description="New clue text (read aloud)")] = None,
         response: Annotated[str | None, Field(description="New response (players say)")] = None,
-        note: Annotated[str | None, Field(description="New host-only note")] = None,
+        note: Annotated[
+            str | None,
+            Field(
+                description="New host-only note. On row 1 it is the category's intro line, read "
+                "aloud during the reveal: no response hints there."
+            ),
+        ] = None,
         daily_double: bool | None = None,
         game: GameArg = None,
     ) -> dict[str, Any]:

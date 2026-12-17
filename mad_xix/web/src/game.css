@@ -235,6 +235,23 @@
   color: #fff;
   text-shadow: calc(var(--u) * 0.15) calc(var(--u) * 0.15) 0 #000;
 }
+/* Category reveal: a hidden title is a blank tile; a revealed one flips in (board.js). */
+.cell-cat.cat-in {
+  animation: cat-reveal 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes cat-reveal {
+  from {
+    transform: perspective(calc(var(--u) * 40)) rotateX(-90deg);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
 .cell-val {
   padding: 0 calc(var(--u) * 0.8);
   font-family: var(--font-display);
@@ -777,6 +794,7 @@
   .dd-word,
   .start-cta,
   .podium-score.bump,
+  .cell-cat.cat-in,
   .clock[data-kind="up"] .clock-label,
   .clock[data-kind="up"] .clock-num {
     animation: none;

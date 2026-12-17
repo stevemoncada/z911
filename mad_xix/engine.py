@@ -15,6 +15,7 @@ answer the buzzing phone directly (e.g. flash "too early").
 
 Phases (``Phase``)::
 
+    board (titles hidden) --reveal_category x6 | reveal_all_categories--> board (all shown)
     board -> pick_clue -> reading --open_buzzers--> open --buzz--> answering --judge--> revealed
                   \\-(DD)-> dd_wager --set_wager--> reading --open_buzzers (clock)--> answering
     answering --wrong--> open (auto-reopen for remaining teams) | revealed (all teams locked)
@@ -28,6 +29,14 @@ Clue content is referenced by (round, category, row) and read at projection time
 active game's text mid-game (``set_content``) never disturbs live state. Daily Double placement is
 resolved once per round, at the round's first pick (authored flags, filled in randomly when fewer
 than required), and stored in live state.
+
+Category reveal
+---------------
+Single and Double each open with all six category titles hidden from the public view.
+``LiveState.categories_revealed`` (0-6) counts the titles shown so far, left to right; the host
+reveals one with ``reveal_category`` or the rest with ``reveal_all_categories``. ``pick_clue`` is
+refused until all six are shown (``set_control`` still works). The count resets to 0 when a round
+starts (``reset_game``, advancing to Double); a snapshot saved before this field existed loads as 6.
 
 Timer settings
 --------------
@@ -317,6 +326,7 @@ class LiveState:
     undo: list[Judgment] = field(default_factory=list)
     seq: int = 0
     settings: dict[str, int] = field(default_factory=default_settings)  # timer seconds
+    categories_revealed: int = 0  # titles shown so far this round (left to right)
 
     def to_dict(self, *, include_undo: bool = True) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -333,6 +343,7 @@ class LiveState:
             "final": self.final.to_dict() if self.final else None,
             "seq": self.seq,
             "settings": dict(self.settings),
+            "categories_revealed": self.categories_revealed,
         }
         if include_undo:
             d["undo"] = [j.to_dict() for j in self.undo]
@@ -362,7 +373,25 @@ class LiveState:
             undo=[Judgment.from_dict(j) for j in d.get("undo", [])],
             seq=int(d.get("seq", 0)),
             settings=_settings_from(d.get("settings")),
+            categories_revealed=min(
+                NUM_CATEGORIES, max(0, int(d.get("categories_revealed", _legacy_revealed(d))))
+            ),
         )
+
+
+def _legacy_revealed(d: Mapping[str, Any]) -> int:
+    """Reveal count for a snapshot that predates the category reveal.
+
+    A game still at its untouched start (Single board, nothing played, no clue up) gets the
+    reveal; anything already under way loads fully revealed so its board isn't blanked.
+    """
+    untouched = (
+        d.get("round", "single") == "single"
+        and d.get("phase", Phase.BOARD) == Phase.BOARD
+        and not d.get("played")
+        and not d.get("current")
+    )
+    return 0 if untouched else NUM_CATEGORIES
 
 
 def _as_int(value: object) -> int:
@@ -385,6 +414,8 @@ Listener = Callable[["GameEngine"], None]
 HOST_COMMANDS = frozenset(
     {
         "set_control",
+        "reveal_category",
+        "reveal_all_categories",
         "pick_clue",
         "cancel_clue",
         "set_wager",
@@ -532,6 +563,10 @@ class GameEngine:
             match kind:
                 case "set_control":
                     return self.set_control(as_team(a["team"]))
+                case "reveal_category":
+                    return self.reveal_category()
+                case "reveal_all_categories":
+                    return self.reveal_all_categories()
                 case "pick_clue":
                     return self.pick_clue(_as_int(a["cat"]), _as_int(a["row"]))
                 case "cancel_clue":
@@ -587,10 +622,30 @@ class GameEngine:
         self._state.control = team
         self._commit()
 
+    def reveal_category(self) -> None:
+        """Show the next hidden category title (left to right)."""
+        self._require_reveal()
+        self._state.categories_revealed += 1
+        self._commit()
+
+    def reveal_all_categories(self) -> None:
+        """Show every remaining category title at once."""
+        self._require_reveal()
+        self._state.categories_revealed = NUM_CATEGORIES
+        self._commit()
+
+    @property
+    def revealing_categories(self) -> bool:
+        """True while some of this round's category titles are still hidden."""
+        s = self._state
+        return s.round != "final" and s.categories_revealed < NUM_CATEGORIES
+
     def pick_clue(self, cat: int, row: int) -> None:
         s = self._state
         self._require_phase(Phase.BOARD)
         rid = self._board_round()
+        if self.revealing_categories:
+            raise GameError("reveal the categories first")
         if s.control is None:
             raise GameError("choose the starting team first")
         if not (0 <= cat < NUM_CATEGORIES and 0 <= row < NUM_ROWS):
@@ -894,6 +949,12 @@ class GameEngine:
         if self._state.phase not in phases:
             raise GameError(f"not allowed during {self._state.phase}")
 
+    def _require_reveal(self) -> None:
+        self._require_phase(Phase.BOARD)
+        self._board_round()
+        if not self.revealing_categories:
+            raise GameError("every category is already revealed")
+
     def _board_round(self) -> RoundId:
         r = self._state.round
         if r == "final":
@@ -943,6 +1004,7 @@ class GameEngine:
         if s.round == "single":
             s.round = "double"
             s.phase = Phase.BOARD
+            s.categories_revealed = 0
             # Lowest score picks first in Double; ties go to podium order (left first).
             s.control = min(TEAMS, key=lambda t: (s.scores[t], TEAMS.index(t)))
         else:

@@ -163,6 +163,7 @@ def test_editing_the_active_game_mid_play_keeps_live_state_and_broadcasts() -> N
     async def body(c: Client, active: ActiveGame) -> None:
         engine = active.engine
         engine.set_control("left")
+        engine.reveal_all_categories()
         engine.pick_clue(0, 0)
         engine.adjust_score("center", 300)
         before = engine.snapshot()

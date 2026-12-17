@@ -11,12 +11,14 @@ Host auth: a ``madxix_host`` session cookie is minted locally from the productio
 ``MAD_XIX_SESSION_SECRET`` (SSM SecureString, read into memory with the ``cdk`` AWS profile, never
 printed or written) for the first allowlisted ``MAD_XIX_HOST_USERS`` id; 10-minute expiry.
 
-Covered: HTTP pages + healthz, host sign-in state, MCP 401 + protected-resource metadata, buzz
+Covered: HTTP pages + healthz, host sign-in state, MCP 401 + protected-resource metadata, category
+reveal (titles hidden, pick refused, one by one with intro notes; Reveal all in Double), buzz
 race (exactly one winner), early-buzz lockout, wrong answer + rebound (team lockout), dead clue
 (buzz window setting), Daily Double (wager limits + judge), round change to Double (lowest score
 picks, Double DDs as authored), Final (eligibility, wagers, typed responses, Final clock, reveal
 order, judging, standings), reset. Every state frame the board and the players receive is checked:
-no response/note/Final response/other team's typed response or wager before its reveal.
+no response/note/hidden category title/Final response/other team's typed response or wager before
+its reveal.
 """
 
 from __future__ import annotations
@@ -129,6 +131,12 @@ def check_public(state: Msg, viewer: str | None) -> None:
         check(phase == "final_standings", f"Final response leaked to {where}")
     if cur and phase in ("board", "dd_wager"):
         check(cur.get("clue") is None, f"clue text visible to {where}")
+    board = state.get("board")
+    if board:  # category reveal: a hidden (null) title must not appear anywhere
+        for i, cat in enumerate(board["categories"], start=1):
+            if cat["title"] is None:
+                hidden = category_title(board["round"], i)
+                check(hidden not in text, f"hidden category {hidden!r} leaked to {where}")
     fin = state.get("final")
     if fin:
         if phase not in ("final_answering", "final_reveal", "final_standings"):
@@ -238,6 +246,14 @@ def final_is(team: str, key: str, value: object) -> Pred:
 
 def is_phase(*phases: str) -> Pred:
     return lambda s: s["phase"] in phases
+
+
+def reveal_count_is(n: int) -> Pred:
+    return lambda s: s["reveal"]["revealed"] == n
+
+
+def title_shown(cat: int) -> Pred:
+    return lambda s: s["board"]["categories"][cat]["title"] is not None
 
 
 # ---- the game -----------------------------------------------------------------------------------
@@ -391,12 +407,38 @@ class Smoke:
         check(dd == want_dd, f"single DDs {dd} != {want_dd}")
         self.ok("reset to fresh Single board; host sees authored Daily Double")
 
+        board.mark()
         await self.host_cmd(
             h,
             {"type": "set_control", "team": "left"},
             lambda s: s["control"] == "left",
             "control left",
         )
+
+        # -- Category reveal: titles hidden, picks refused, revealed one at a time -------------
+        bs = await board.state(lambda s: s["control"] == "left", "board after reset")
+        titles = [c["title"] for c in bs["board"]["categories"]]
+        check(titles == [None] * NUM_CATEGORIES, f"board titles not hidden after reset: {titles}")
+        h.mark()
+        await h.send({"type": "pick_clue", "cat": 0, "row": 0})
+        err = await h.error("pick refused during reveal")
+        check("reveal the categories" in err, f"pick during reveal: {err!r}")
+        for i in range(1, NUM_CATEGORIES + 1):
+            hs = await self.host_cmd(
+                h,
+                {"type": "reveal_category"},
+                reveal_count_is(i),
+                f"reveal category {i}",
+            )
+            check(hs["reveal"]["intro"] == note_text("single", i, 1), f"intro {i}: {hs['reveal']}")
+            bs = await board.state(
+                title_shown(i - 1),
+                f"board shows category {i}",
+            )
+            titles = [c["title"] for c in bs["board"]["categories"]]
+            shown = [category_title("single", c) for c in range(1, i + 1)]
+            check(titles == shown + [None] * (NUM_CATEGORIES - i), f"board titles {titles}")
+        self.ok("category reveal: hidden, pick refused, 6 reveals with intro notes")
 
         # -- Clue A: early buzz, race, wrong + rebound ----------------------------------------
         for c in everyone:
@@ -539,8 +581,23 @@ class Smoke:
         )
         check(s["control"] == lowest, f"Double control {s['control']} != lowest {lowest}")
         check(s["board"]["categories"][0]["cells"][0]["value"] == 400, "Double values")
-        await board.state(lambda s: s["round"] == "double", "board in Double")
-        self.ok("round change to Double; lowest score picks", f"control {lowest}")
+        bs = await board.state(lambda s: s["round"] == "double", "board in Double")
+        titles = [c["title"] for c in bs["board"]["categories"]]
+        check(titles == [None] * NUM_CATEGORIES, f"Double titles not hidden: {titles}")
+        s = await self.host_cmd(
+            h,
+            {"type": "reveal_all_categories"},
+            lambda s: s["reveal"]["next"] is None,
+            "reveal all Double categories",
+        )
+        await board.state(
+            lambda s: None not in [c["title"] for c in s["board"]["categories"]],
+            "board shows Double categories",
+        )
+        self.ok(
+            "round change to Double; lowest score picks; titles hidden, then Reveal all",
+            f"control {lowest}",
+        )
 
         # -- Double: make every team positive -------------------------------------------------
         phone = {"left": "L1", "center": "C1", "right": "R1"}

@@ -160,6 +160,16 @@
     }
   }
 
+  function renderReveal(rv) {
+    show($("reveal-last"), rv.last != null);
+    $("reveal-last-title").textContent = rv.last_title || "";
+    $("reveal-intro").textContent = rv.intro || "(no intro note)";
+    $("reveal-intro").classList.toggle("text-white/50", !rv.intro);
+    $("reveal-intro").classList.toggle("text-jeopardy-gold", !!rv.intro);
+    show($("reveal-next"), rv.next != null);
+    $("reveal-next-title").textContent = rv.next != null ? `${rv.next + 1}. ${rv.next_title || "(untitled)"}` : "";
+  }
+
   function renderGrid(s) {
     const g = $("grid");
     g.replaceChildren();
@@ -353,6 +363,7 @@
     let headline = "";
     let subline = "";
     let pickTeam = false;
+    let revealCard = false;
     let grid = false;
     let keypad = false;
     let clue = false;
@@ -361,8 +372,23 @@
     const secondary = [];
 
     switch (s.phase) {
-      case "board":
-        if (!s.control || changingControl) {
+      case "board": {
+        const rv = s.reveal;
+        // Keep the reveal card up until the first pick, so the last title's intro can be read.
+        revealCard = !!rv && rv.revealed > 0 && remainingClues(s) === 30;
+        if (rv && rv.next != null && !changingControl) {
+          revealCard = true;
+          headline = "Reveal the categories";
+          subline = `${rv.revealed} of 6 shown. Read each title, then its intro.`;
+          primary.push([button("Reveal next", "host-btn-primary py-5 text-2xl", () => send("reveal_category"))]);
+          secondary.push(button("Reveal all", "host-btn-dark py-3 text-sm", () => send("reveal_all_categories")));
+          secondary.push(
+            button(s.control ? `${ctrl} picks · change` : "Set who picks", "host-btn-dark py-3 text-sm", () => (
+              (changingControl = true), render()
+            )),
+          );
+        } else if (!s.control || changingControl) {
+          revealCard = revealCard && !changingControl;
           headline = s.control ? "Who picks?" : "Who picks first?";
           subline = "Tap the team in control.";
           pickTeam = true;
@@ -378,6 +404,7 @@
           secondary.push(endRoundAction(s));
         }
         break;
+      }
 
       case "dd_wager":
         headline = "Daily Double!";
@@ -541,6 +568,8 @@
 
     $("headline").textContent = headline;
     $("subline").textContent = subline;
+    show($("reveal"), revealCard);
+    if (revealCard) renderReveal(s.reveal);
     show($("pick-team"), pickTeam);
     if (pickTeam) renderPickTeam(s);
     show($("grid"), grid, null);

@@ -73,6 +73,7 @@ def test_double_lowest_score_tie_goes_left_to_right(engine: GameEngine) -> None:
 
 def test_double_values(engine: GameEngine) -> None:
     engine.end_round()
+    engine.reveal_all_categories()
     engine.pick_clue(1, 0)
     engine.open_buzzers()
     engine.buzz("center", "c1")

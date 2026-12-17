@@ -167,6 +167,7 @@ def test_restore_final_clock(sched: ManualScheduler, game: Game) -> None:
 def test_restore_daily_double_state(sched: ManualScheduler, game: Game) -> None:
     e1 = GameEngine(game, sched)
     e1.set_control("right")
+    e1.reveal_all_categories()
     e1.pick_clue(*SINGLE_DD)
     e1.set_wager(900)
     e2 = GameEngine.restore(game, ManualScheduler(), e1.snapshot())
