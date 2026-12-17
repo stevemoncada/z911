@@ -7,6 +7,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <title>MAD XIX — Board</title>
+    <link rel="icon" href="/mad-xix/static/art/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/mad-xix/static/art/icon-192.png" />
+    <link rel="apple-touch-icon" href="/mad-xix/static/art/apple-touch-icon.png" />
     <link rel="stylesheet" href="/mad-xix/static/game.css" />
   </head>
   <body class="board-body">
@@ -93,7 +96,8 @@
 
     <!-- one-time start screen: unlocks audio + wake lock. The board's only control. -->
     <button id="start" type="button" class="start-screen">
-      <span class="start-title">MAD XIX</span>
+      <span class="art-logo" aria-hidden="true"></span>
+      <span class="start-title logo-text">MAD XIX</span>
       <span class="start-cta">Tap to start</span>
       <span class="start-hint">Turns on sound and keeps the screen awake</span>
     </button>

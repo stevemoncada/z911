@@ -23,3 +23,13 @@ mad_xix/web/static/game.css
 *.sqlite
 *.db-wal
 *.db-shm
+
+# Art pipeline outputs (scripts/build_art.py; sources live in art/, see docs/assets.md)
+site/src/art.gen.css
+mad_xix/web/src/art.gen.css
+mad_xix/web/static/art/
+site/public/favicon.ico
+site/public/icon-192.png
+site/public/icon-512.png
+site/public/apple-touch-icon.png
+site/public/img/*.jpg

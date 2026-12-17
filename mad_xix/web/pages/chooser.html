@@ -5,14 +5,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#01018a" />
     <title>MAD XIX Jeopardy</title>
+    <meta name="description" content="MAD XIX Jeopardy: grab your phone, pick a side of the room, buzz in." />
+    <link rel="icon" href="/mad-xix/static/art/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/mad-xix/static/art/icon-192.png" />
+    <link rel="apple-touch-icon" href="/mad-xix/static/art/apple-touch-icon.png" />
+    <!-- Link preview image lives on the site bucket, so it survives a game teardown. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Z911 Empire" />
+    <meta property="og:title" content="MAD XIX Jeopardy" />
+    <meta property="og:description" content="Grab your phone, pick a side of the room, buzz in." />
+    <meta property="og:url" content="https://z911empire.com/mad-xix" />
+    <meta property="og:image" content="https://z911empire.com/img/og-mad-xix.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="MAD XIX Jeopardy" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="/mad-xix/static/game.css" />
   </head>
   <body class="jeopardy-bg min-h-dvh text-white antialiased">
     <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 px-6 py-10">
       <header class="mb-6 text-center">
-        <p class="text-sm font-semibold uppercase tracking-[0.3em] text-jeopardy-gold/80">This is</p>
-        <h1 class="gold-text font-display text-6xl uppercase leading-none">MAD XIX</h1>
-        <p class="font-display mt-1 text-2xl uppercase tracking-widest text-white">Jeopardy!</p>
+        <div class="art-logo aspect-[2/1] w-full" aria-hidden="true"></div>
+        <div class="logo-text">
+          <p class="text-sm font-semibold uppercase tracking-[0.3em] text-jeopardy-gold/80">This is</p>
+          <h1 class="gold-text font-display text-6xl uppercase leading-none">MAD XIX</h1>
+          <p class="font-display mt-1 text-2xl uppercase tracking-widest text-white">Jeopardy!</p>
+        </div>
       </header>
       <a
         href="/mad-xix/play"

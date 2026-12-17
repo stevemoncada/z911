@@ -88,6 +88,7 @@
     for (const id of TEAMS) {
       const el = document.createElement("div");
       el.className = "podium";
+      el.dataset.team = id; // team icon art hooks on this (art.gen.css)
       el.innerHTML =
         '<span class="podium-tag" hidden></span><div class="podium-light"></div>' +
         '<div class="podium-score"></div><div class="podium-name"><p></p></div>';
@@ -377,8 +378,9 @@
 
   // ---- transitions → sounds + splashes -------------------------------------------------------
 
-  function splash(text, ms) {
+  function splash(text, ms, kind) {
     splashText = text;
+    $("v-splash").dataset.kind = kind; // splash art hooks on this (art.gen.css)
     splashUntil = performance.now() + ms;
     clearTimeout(splashTimer);
     splashTimer = setTimeout(() => {
@@ -389,8 +391,8 @@
 
   function transitions(p, s) {
     if (p.round !== s.round) {
-      if (s.round === "double") splash("Double Jeopardy!", 3000);
-      else if (s.round === "final") splash("Final Jeopardy!", 3000);
+      if (s.round === "double") splash("Double Jeopardy!", 3000, "double");
+      else if (s.round === "final") splash("Final Jeopardy!", 3000, "final");
     }
     if (!started) return;
     const pc = p.current;

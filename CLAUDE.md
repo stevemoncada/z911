@@ -10,6 +10,7 @@ Spec: `docs/superpowers/specs/2026-12-16-z911empire-and-mad-xix-jeopardy-design.
 - `site/src/styles.css` — Tailwind v4 input (theme tokens + hand CSS). Built with the standalone CLI (`bin/`, gitignored, auto-downloaded).
 - `infra/` — CDK app (Python). `app.py` entry, `z911_infra/site_stack.py` = `Z911SiteStack`, `z911_infra/game_stack.py` = `Z911GameStack`, `z911_infra/game_remote.py` = SSM ops helper (deploy/export/run/secrets), `game/` = instance-side scripts + systemd unit.
 - `mad_xix/` — the game package: engine, `server.py` (Starlette app), `hub.py` (WebSocket protocol), `auth.py` (Clerk: host sign-in + MCP bearer tokens), `editor.py` (MCP clue-editor tools), `web/` (page shells in `pages/`, `static/` served at `/mad-xix/static`, Tailwind input `src/game.css` → built `static/game.css`, gitignored). Tests in `tests/` (pytest; `tests/authkit.py` is a fake Clerk).
+- `art/` — Steve's source art (names + specs in `docs/assets.md`). `scripts/build_art.py site|game` (run by `make css` / `make game-css`, so by every deploy) crops/resizes it into gitignored outputs (`site/public/{favicon.ico,icon-*.png,apple-touch-icon.png,img/*.jpg}`, `mad_xix/web/static/art/`) and writes `art.gen.css` (gitignored, `@import`ed by both Tailwind inputs) to switch optional art on. Icons + OG images always exist (Pillow-drawn placeholders); optional art is never requested until its file exists.
 - Python 3.12, managed with `uv` from the root `pyproject.toml` (dependency groups: `dev`, `infra`). Game runtime deps go in `[project].dependencies`.
 
 ## Commands

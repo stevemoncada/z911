@@ -57,16 +57,20 @@ test: ## Run the pytest suite (game engine)
 
 check: lint typecheck test ## Lint + typecheck + tests
 
-css: $(TAILWIND) ## Build site CSS (minified) into site/public/styles.css
+css: $(TAILWIND) ## Build site art (art/ -> site/public, see docs/assets.md) + CSS into site/public/styles.css
+	uv run python scripts/build_art.py site
 	$(TAILWIND) -i site/src/styles.css -o site/public/styles.css --minify
 
 css-watch: $(TAILWIND) ## Rebuild site CSS on change
+	uv run python scripts/build_art.py site
 	$(TAILWIND) -i site/src/styles.css -o site/public/styles.css --watch
 
-game-css: $(TAILWIND) ## Build game CSS (minified) into mad_xix/web/static/game.css
+game-css: $(TAILWIND) ## Build game art (art/ -> mad_xix/web/static/art) + CSS into mad_xix/web/static/game.css
+	uv run python scripts/build_art.py game
 	$(TAILWIND) -i mad_xix/web/src/game.css -o mad_xix/web/static/game.css --minify
 
 game-css-watch: $(TAILWIND) ## Rebuild game CSS on change
+	uv run python scripts/build_art.py game
 	$(TAILWIND) -i mad_xix/web/src/game.css -o mad_xix/web/static/game.css --watch
 
 serve: game-css ## Run the game server locally on :$(MAD_XIX_PORT) (needs ./.env, see CLAUDE.md)

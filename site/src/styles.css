@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Optional art switched on by scripts/build_art.py when art/ has the file (see docs/assets.md). */
+@import "./art.gen.css";
 
 /* Scan the HTML in site/public for class names. */
 @source "../public";

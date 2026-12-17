@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Optional art switched on by scripts/build_art.py when art/ has the file (see docs/assets.md). */
+@import "./art.gen.css";
 
 /* Scan the game's pages and scripts for class names. */
 @source "../pages";
@@ -15,6 +17,11 @@
 }
 
 /* Hand CSS (non-utility) goes below. */
+
+/* Logo art slot: hidden until art.gen.css switches it on (and visually hides .logo-text). */
+.art-logo {
+  display: none;
+}
 
 /* Deep-blue stage background shared by the phone views. */
 .jeopardy-bg {
@@ -701,6 +708,10 @@
   line-height: 1;
   color: var(--color-jeopardy-gold);
   text-shadow: 0.6vmin 0.6vmin 0 #000;
+}
+.start-screen .art-logo {
+  width: 80vmin;
+  height: 40vmin;
 }
 .start-cta {
   padding: 2vmin 6vmin;
