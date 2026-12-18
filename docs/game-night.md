@@ -155,8 +155,8 @@ back resumes where it left off.
   (phones reconnect on their own in a few seconds). `make activate-game` with no `GAME` lists the games
   (`*` marks the active one).
 
-Games on production now: `MAD XIX` (empty, for the real clues), `Demo`, `Rehearsal` (placeholder,
-**active**). Reload the Rehearsal game from scratch with `make seed-rehearsal-game`: it has a
+Games on production now: `MAD XIX` (empty, for the real clues), `Rehearsal` (sample clues), `Demo` (placeholder,
+**active**). Reload the Demo game from scratch with `make seed-rehearsal-game`: it has a
 tiebreaker and an intro line on every category, so the reveal and a forced tie can be
 rehearsed.
 
@@ -197,7 +197,7 @@ Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.m
 
 - [ ] `make smoke-prod` passes (about 2 minutes: team rename + settings round trips (both restored), reveal, buzzes, early-buzz lockout, undo, Throw out, a Daily Double,
       the Final and a forced-tie tiebreaker). It plays the active game end to end and resets it, so only run it while
-      **Rehearsal** is active. It refuses to run on any other game. **Close every player page (`/mad-xix/play`) first**: it also refuses to run while real phones are connected.
+      **Demo** is active. It refuses to run on any other game. **Close every player page (`/mad-xix/play`) first**: it also refuses to run while real phones are connected.
 - [ ] Host phone signed in. Board cast, tapped to start, sound on, Guided Access on.
 - [ ] Active game is the real one (`make activate-game` lists it), reset to $0.
 - [ ] Player link shared.

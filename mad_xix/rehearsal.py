@@ -1,4 +1,4 @@
-"""Load the placeholder "Rehearsal" game through the MCP clue-editor tools and make it active.
+"""Load the placeholder smoke-test game ("Demo") via the MCP clue-editor tools and make it active.
 
     make seed-rehearsal-game            # on production (stops the service, loads, restarts)
     MAD_XIX_DB=path uv run python -m mad_xix.rehearsal
@@ -10,7 +10,7 @@ with no warnings) and
 ``set_active_game``. Only the HTTP + Clerk OAuth hop is skipped (that one needs Steve's Claude
 Desktop sign-in).
 
-Idempotent: re-running rewrites the same content into the existing "Rehearsal" game; its live
+Idempotent: re-running rewrites the same content into the existing "Demo" game; its live
 state (scores/progress) is kept. A running server keeps its in-memory active game, so run this
 with the service stopped and start it afterwards (``make seed-rehearsal-game`` does).
 
@@ -33,7 +33,7 @@ from .content import NUM_CATEGORIES, NUM_ROWS, ROUNDS, RoundId, TeamId, clue_val
 from .editor import build_editor
 from .store import ActiveGame, GameStore, open_active_engine
 
-REHEARSAL_GAME_NAME = "Rehearsal"
+REHEARSAL_GAME_NAME = "Demo"  # was "Rehearsal" until Z91-1035
 
 # Authored Daily Doubles, 1-based (category, row): 1 in Single, 2 in Double.
 DAILY_DOUBLES: dict[RoundId, list[tuple[int, int]]] = {

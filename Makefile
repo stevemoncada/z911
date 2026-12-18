@@ -81,7 +81,7 @@ dev: game-css ## Like serve, with auto-reload on Python changes
 	$(GAME_ENV) uv run uvicorn --factory mad_xix.server:app_from_env \
 		--host 127.0.0.1 --port $(MAD_XIX_PORT) --ws-max-size 65536 --reload --reload-dir mad_xix
 
-seed-demo: ## Write a fully-populated "Demo" game into $(MAD_XIX_DB) and make it active (restart the server after)
+seed-demo: ## Write a fully-populated "Rehearsal" game into $(MAD_XIX_DB) and make it active (restart the server after)
 	MAD_XIX_DB=$(MAD_XIX_DB) uv run python -m mad_xix.demo
 
 synth: css game-css ## Synthesize the CDK app
@@ -124,17 +124,17 @@ destroy-game: game-css ## export-game, detach the game from CloudFront (deploy-s
 	@$(MAKE) --no-print-directory deploy-site GAME_ORIGIN=
 	cd infra && $(CDK) destroy Z911GameStack --profile $(AWS_PROFILE) --force
 
-seed-demo-game: ## Overwrite only the "Demo" game on the instance + make it active (make seed-demo on prod; other games untouched; restarts the service)
+seed-demo-game: ## Overwrite only the "Rehearsal" game on the instance + make it active (make seed-demo on prod; other games untouched; restarts the service)
 	$(GAME_REMOTE) run "systemctl stop madxix && cd /opt/z911/current && sudo -u madxix MAD_XIX_DB=/var/lib/madxix/mad_xix.db .venv/bin/python -m mad_xix.demo; systemctl start madxix"
 
-seed-rehearsal-game: ## Load the placeholder "Rehearsal" game on the instance via the MCP tool code and make it active (restarts the service)
+seed-rehearsal-game: ## Load the placeholder "Demo" game on the instance via the MCP tool code and make it active (restarts the service)
 	$(GAME_REMOTE) run "systemctl stop madxix && cd /opt/z911/current && sudo -u madxix MAD_XIX_DB=/var/lib/madxix/mad_xix.db .venv/bin/python -m mad_xix.rehearsal; rc=\$$?; systemctl start madxix; exit \$$rc"
 
 activate-game: ## Fallback for MCP set_active_game: make activate-game GAME='MAD XIX' (restarts the service; no GAME = list games)
 	$(GAME_REMOTE) run "systemctl stop madxix && cd /opt/z911/current && sudo -u madxix MAD_XIX_DB=/var/lib/madxix/mad_xix.db .venv/bin/python -m mad_xix.activate $$GAME_NAME; rc=\$$?; systemctl start madxix; exit \$$rc"
 activate-game: export GAME_NAME = $(if $(GAME),'$(GAME)')
 
-smoke-prod: ## Play the active Rehearsal game end to end against https://z911empire.com, then reset it (scripts/smoke_prod.py)
+smoke-prod: ## Play the active Demo game end to end against https://z911empire.com, then reset it (scripts/smoke_prod.py)
 	uv run python scripts/smoke_prod.py
 
 game-run: ## Run a shell command as root on the game instance via SSM: make game-run CMD='journalctl -u madxix -n 50'
