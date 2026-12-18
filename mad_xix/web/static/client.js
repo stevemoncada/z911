@@ -2,6 +2,7 @@
 //
 //   const game = MadXix.connect(() => ({ type: "hello", role: "board" }), {
 //     onState(state) {}, onWelcome(msg) {}, onDevices(msg) {}, onBuzz(msg) {},
+//     onGames(msg) {} (authed host only),
 //     onError(msg) {}, onStatus(connected) {},
 //   });
 //   game.send({ type: "open_buzzers" });
@@ -71,6 +72,7 @@
           state: h.onState && (() => h.onState(stamp(msg.state))),
           welcome: h.onWelcome && (() => h.onWelcome(msg)),
           devices: h.onDevices && (() => h.onDevices(msg)),
+          games: h.onGames && (() => h.onGames(msg)),
           buzz_result: h.onBuzz && (() => h.onBuzz(msg)),
           error: h.onError && (() => h.onError(msg)),
         }[msg.type];

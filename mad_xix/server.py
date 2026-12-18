@@ -208,6 +208,10 @@ def create_app(
         hub = Hub(
             lambda: active.engine,
             set_team_names=lambda names: active.edit_content(lambda g: apply_team_names(g, names)),
+            switch_game=active.switch,
+            list_games=lambda: [
+                {"id": g.id, "name": g.name, "active": g.active} for g in store.list_games()
+            ],
         )
         unsubscribe = hub.attach(active.engine)
         app.state.store = store

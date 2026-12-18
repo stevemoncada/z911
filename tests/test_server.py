@@ -22,6 +22,7 @@ from tests.authkit import STEVE, STRANGER, FakeClerk, auth_config, session_cooki
 from tests.helpers import make_game
 
 Msg = dict[str, Any]
+APPS: dict[str, Any] = {}  # host:port -> the running Starlette app (for app.state in tests)
 
 
 def run(coro_fn: Callable[[Path], Coroutine[Any, Any, None]], tmp_path: Path) -> None:
@@ -38,8 +39,9 @@ async def game_server(tmp_path: Path, clerk: FakeClerk | None = None) -> AsyncIt
         store.close()
 
     fake = clerk or FakeClerk()
+    app = create_app(Config(auth=auth_config(), db_path=str(db)), http_factory=fake.client)
     config = uvicorn.Config(
-        create_app(Config(auth=auth_config(), db_path=str(db)), http_factory=fake.client),
+        app,
         host="127.0.0.1",
         port=0,
         log_level="warning",
@@ -52,9 +54,12 @@ async def game_server(tmp_path: Path, clerk: FakeClerk | None = None) -> AsyncIt
             task.result()
         await asyncio.sleep(0.01)
     port = server.servers[0].sockets[0].getsockname()[1]
+    addr = f"127.0.0.1:{port}"
+    APPS[addr] = app
     try:
-        yield f"127.0.0.1:{port}"
+        yield addr
     finally:
+        APPS.pop(addr, None)
         server.should_exit = True
         await task
 
@@ -480,6 +485,103 @@ async def _team_names(tmp_path: Path) -> None:
 
 def test_host_sets_team_names(tmp_path: Path) -> None:
     run(_team_names, tmp_path)
+
+
+# ---- host switches the active game ----------------------------------------------------------
+
+
+def _seed_two_games(tmp_path: Path) -> tuple[int, int]:
+    store = GameStore(tmp_path / "game.db")
+    first = store.create_game("Test", make_game())
+    other = make_game()
+    other.team_names["left"] = "Otters"
+    second = store.create_game("Other", other)
+    store.set_active_game(first)
+    store.close()
+    return first, second
+
+
+def _score(state: Msg, team: str) -> int:
+    return int({t["id"]: t["score"] for t in state["teams"]}[team])
+
+
+def _games(m: Msg) -> list[tuple[int, str, bool]]:
+    return [(g["id"], g["name"], g["active"]) for g in m["games"]]
+
+
+async def _switch_game(tmp_path: Path) -> None:
+    first, second = _seed_two_games(tmp_path)
+    async with (
+        game_server(tmp_path) as addr,
+        host_page(addr) as host,
+        client(addr, {"role": "board"}) as board,
+        client(addr, {"role": "player", "team": "left", "device": "L1", "name": "Pl L1"}) as left,
+        client(addr, {"role": "host"}) as anon,
+    ):
+        # Authed host gets the list on hello.
+        listed = await host.expect(lambda m: m["type"] == "games")
+        assert _games(listed) == [(first, "Test", True), (second, "Other", False)]
+
+        # Score something on the first game.
+        await host.send({"type": "adjust_score", "team": "center", "delta": 600})
+        await host.state(lambda s: _score(s, "center") == 600)
+
+        # Refused for everyone but the authed host; bad ids are errors.
+        await anon.send({"type": "set_active_game", "game_id": second})
+        assert await anon.error() == "sign in as the host first"
+        await left.send({"type": "set_active_game", "game_id": second})
+        assert await left.error() == "that's a host action"
+        await board.send({"type": "set_active_game", "game_id": second})
+        assert await board.error() == "that's a host action"
+        await host.send({"type": "set_active_game", "game_id": 999, "id": 4})
+        err = await host.expect(lambda m: m["type"] == "error")
+        assert err == {"type": "error", "message": "no such game", "id": 4}
+        for bad in ("2", None, True, 1.5):
+            await host.send({"type": "set_active_game", "game_id": bad})
+            assert await host.error() == "game_id must be a whole number", bad
+
+        # Switch: everyone gets the new game's state; hosts get the new list.
+        await host.send({"type": "set_active_game", "game_id": second})
+        s = await host.state(lambda s: _names(s)["left"] == "Otters")
+        assert _score(s, "center") == 0
+        await board.state(lambda s: _names(s)["left"] == "Otters")
+        await left.state(lambda s: _names(s)["left"] == "Otters")
+        switched = await host.expect(lambda m: m["type"] == "games")
+        assert _games(switched) == [(first, "Test", False), (second, "Other", True)]
+
+        # Switch back: the first game's live state resumes.
+        await host.send({"type": "set_active_game", "game_id": first})
+        back = await host.state(lambda s: _names(s)["left"] == "Left")
+        assert _score(back, "center") == 600
+        await board.state(lambda s: _score(s, "center") == 600)
+        assert _games(await host.expect(lambda m: m["type"] == "games"))[0][2] is True
+        await host.alive()
+
+    # Only the authed host ever got a games list.
+    for c in (board, left, anon):
+        assert not [m for m in c.seen if m["type"] == "games"]
+    store = GameStore(tmp_path / "game.db")
+    assert store.active_game_id() == first
+    store.close()
+
+
+def test_host_switches_active_game(tmp_path: Path) -> None:
+    run(_switch_game, tmp_path)
+
+
+async def _games_follow_mcp_switch(tmp_path: Path) -> None:
+    _first, second = _seed_two_games(tmp_path)
+    async with game_server(tmp_path) as addr, host_page(addr) as host:
+        await host.expect(lambda m: m["type"] == "games")
+        # A switch made outside the hub (the MCP tool calls the same ActiveGame.switch).
+        APPS[addr].state.active.switch(second)
+        await host.state(lambda s: _names(s)["left"] == "Otters")
+        m = await host.expect(lambda m: m["type"] == "games")
+        assert [g["id"] for g in m["games"] if g["active"]] == [second]
+
+
+def test_games_list_follows_a_switch_made_outside_the_hub(tmp_path: Path) -> None:
+    run(_games_follow_mcp_switch, tmp_path)
 
 
 # ---- HTTP ------------------------------------------------------------------------------------

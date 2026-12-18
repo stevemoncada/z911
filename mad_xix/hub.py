@@ -13,6 +13,11 @@ Client -> server
         -- host only, handled here (not the engine): saves the active game's team names (only the
            keys passed; trimmed; blank = default name; max 24 chars) via the store, then
            ``ActiveGame.reload_content`` (live state untouched; everyone gets the new names)
+    {"type": "set_active_game", "game_id": <int>}
+        -- host only, handled here: switch the active game (clue set) via ``ActiveGame.switch``
+           (the outgoing game's live state stays saved, so switching back resumes it; timer
+           settings carry over). Everyone gets the new game's state; an unknown id is an
+           ``error`` "no such game"
 
 Final (players): each team has ONE shared wager and ONE shared response; phones send them live as
 teammates type (debounced, and on blur), last write wins, and every phone on the team sees the saved
@@ -53,6 +58,11 @@ Server -> client
     {"type": "state", "state": <projection>}       -- on hello and after every transition
     {"type": "devices", "teams": {"left": n, ...}, "names": {"left": ["Bob", ...], ...},
      "boards": n, "hosts": n}                       -- authed hosts; names sorted, distinct
+    {"type": "games", "games": [{"id": n, "name": "...", "active": bool}, ...]}
+                                                    -- authed hosts: on hello and whenever the
+                                                       list or the active game changes (seen at
+                                                       the next state broadcast, so MCP
+                                                       ``set_active_game`` is covered too)
     {"type": "buzz_result", "result": "won"|"early"|..., "locked_until": ts|null, "id"?}
     {"type": "error", "message": "...", "id"?}       -- only to the sender
     {"type": "pong"}
@@ -107,7 +117,7 @@ TEAM_LOCK_PHASES = frozenset(
 )
 TEAMS_LOCKED = "teams are locked during Final"
 # Host commands the hub handles itself (content edits, not engine transitions).
-HUB_HOST_COMMANDS = frozenset({"set_team_names"})
+HUB_HOST_COMMANDS = frozenset({"set_team_names", "set_active_game"})
 
 ViewKey = tuple[str, TeamId | None]  # ("host", None) | ("public", None) | ("public", team)
 
@@ -141,11 +151,20 @@ class Hub:
         self,
         engine_getter: Callable[[], GameEngine],
         set_team_names: Callable[[Mapping[str, Any]], object] | None = None,
+        switch_game: Callable[[int], object] | None = None,
+        list_games: Callable[[], list[dict[str, Any]]] | None = None,
     ) -> None:
         self._engine = engine_getter
         # Hub-level host command ``set_team_names``: saves content (not engine state), so the
         # server wires it to the store + ``ActiveGame.reload_content`` (which broadcasts).
         self._set_team_names = set_team_names
+        # Hub-level host command ``set_active_game``: the server wires it to
+        # ``ActiveGame.switch`` (``engine.load_game`` commits, so subscribers broadcast). It may
+        # raise ``LookupError`` (``StoreError``) for an unknown id.
+        self._switch_game = switch_game
+        # ``[{id, name, active}]`` for the host's game picker (``games`` message).
+        self._list_games = list_games
+        self._games_sent: str | None = None  # last ``games`` frame sent to hosts
         self.connections: set[Connection] = set()
         self._views: dict[ViewKey, dict[str, Any]] = {}
         self._views_seq: int | None = None
@@ -164,6 +183,7 @@ class Hub:
         for conn in self.connections:
             if conn.role is not None:
                 self._queue_state(conn)
+        self._refresh_games()
 
     def _view(self, key: ViewKey) -> str:
         """The state frame for ``key``: projection cached per ``seq``, clock fields fresh."""
@@ -262,6 +282,8 @@ class Hub:
                 raise GameError("sign in as the host first")
             if kind == "set_team_names":
                 self._team_names(msg)
+            elif kind == "set_active_game":
+                self._active_game(msg)
             else:
                 self._engine().apply(msg)
             return
@@ -285,6 +307,18 @@ class Hub:
             raise GameError(str(e)) from e
         assert isinstance(names, Mapping)
         self._set_team_names(names)
+
+    def _active_game(self, msg: Mapping[str, Any]) -> None:
+        if self._switch_game is None:
+            raise GameError("switching games isn't available here")
+        game_id = msg.get("game_id")
+        if not isinstance(game_id, int) or isinstance(game_id, bool):
+            raise GameError("game_id must be a whole number")
+        try:
+            self._switch_game(game_id)
+        except LookupError as e:
+            raise GameError("no such game") from e
+        self._refresh_games()  # also covers a switch to the already-active game (no transition)
 
     def _hello(self, conn: Connection, msg: Mapping[str, Any]) -> None:
         role = msg.get("role")
@@ -317,6 +351,8 @@ class Hub:
         self._welcome(conn)
         self._queue_state(conn)
         self._broadcast_devices()
+        if conn.authed:
+            self._refresh_games(conn)
 
     def _leave(self, conn: Connection) -> None:
         """Back to un-greeted (e.g. a phone choosing a new team): no state, not counted."""
@@ -371,6 +407,24 @@ class Hub:
         for c in self.connections:
             if c.role == "host" and c.authed:
                 c.outbox.put_nowait(msg)
+
+    def _refresh_games(self, greeted: Connection | None = None) -> None:
+        """Send the ``games`` list to every authed host when it changed since the last send, else
+        only to ``greeted`` (a host that just said hello). No authed host -> no query."""
+        if self._list_games is None:
+            return
+        hosts = [c for c in self.connections if c.role == "host" and c.authed]
+        if not hosts:
+            self._games_sent = None  # the next host hello sends a fresh list anyway
+            return
+        frame = json.dumps({"type": "games", "games": self._list_games()})
+        if frame != self._games_sent:
+            self._games_sent = frame
+            targets = hosts
+        else:
+            targets = [greeted] if greeted is not None else []
+        for c in targets:
+            c.outbox.put_nowait(frame)
 
     def _error(self, conn: Connection, message: str, ref: str | int | None = None) -> None:
         msg: dict[str, Any] = {"type": "error", "message": message}
