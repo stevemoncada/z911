@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import mimetypes
 import os
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
@@ -58,6 +59,8 @@ from .hub import Hub
 from .store import ActiveGame, GameStore, open_active_engine
 
 log = logging.getLogger("mad_xix.server")
+# Some hosts' mime tables (AL2023) lack woff2; StaticFiles would serve the TV font as octet-stream.
+mimetypes.add_type("font/woff2", ".woff2")
 
 WEB_DIR = Path(__file__).parent / "web"
 PAGES_DIR = WEB_DIR / "pages"
