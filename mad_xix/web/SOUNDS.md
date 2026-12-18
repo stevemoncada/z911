@@ -7,12 +7,16 @@ theme, no "Think!" music, no show sound effects), per the spec's anti-goals.
 ## Custom sound files (`mad_xix/web/static/audio/`, Z91-1031)
 
 Any cue can be replaced by a file named after it (`buzz.m4a`, `think.m4a`, `phone-won.m4a`, ...;
-cue list and file spec in `docs/sound-cues.md`); cues without a file keep the synth below. Same
-rule: nothing from the show. Add a row here for every file you commit:
+cue list and file spec in `docs/sound-cues.md`); cues without a file keep the synth below.
+The files are **gitignored and deploy-only**. For game night Steve chose to use show audio
+privately (2026-12-18), so it must never be committed to this public repo. Add a row per file:
 
 | File | Source | License |
 | --- | --- | --- |
-| _(none yet)_ | | |
+| `think.m4a` | Steve's clip `30secondThink.mp4` (TV show Think music), trimmed, -20 LUFS | Not ours: copyrighted show audio, used privately at the party. **Gitignored, never committed** |
+| `wrong.m4a` | Steve's clip `buzzerWrong.mp4`, 0.64-1.83 s, -16 LUFS | Same: show audio, deploy-only |
+| `dailyDouble.m4a` | Steve's clip `dailyDouble.mp4`, 0.06-3.06 s, -16 LUFS | Same: show audio, deploy-only |
+| `timesUp.m4a` | Steve's clip `timesup.mp4`, 0.13-0.62 s, -16 LUFS | Same: show audio, deploy-only |
 
 ## Built-in synthesized sounds
 
