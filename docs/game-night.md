@@ -129,11 +129,12 @@ A change applies to the next clock started; one already running keeps its time. 
 restarts, Reset and Undo, and carry over when you switch the active game, so tune them on Rehearsal
 Friday and MAD XIX plays with them Saturday.
 
-**Team names** sit at the bottom of the same sheet: type the Left / Center / Right names (max 24
+**Team names** sit lower in the same sheet: type the Left / Center / Right names (max 24
 characters; blank = the default "Left"/"Center"/"Right") and tap **Save team names**. The TV and
 every phone pick them up straight away; scores and the game in progress are untouched. They're saved
 into the active game's clues (the same as the Clue Editor's `set_team_names`), so they stay with that
-game: switching games brings that game's own names.
+game: switching games brings that game's own names. Under them, **Game** lists every game (see
+[Switch the active game](#switch-the-active-game)).
 
 ## Reset the game
 
@@ -145,8 +146,11 @@ comes back with the category titles hidden again. The clues don't change. Do thi
 The server plays one active game at a time. Each game keeps its own scores and progress, so switching
 back resumes where it left off.
 
-- **Claude Desktop (preferred, live):** ask "set the active game to MAD XIX". It calls
-  `set_active_game`. The board, host and phones switch at once.
+- **Host phone (preferred, live):** **Settings** → **Game** lists every game; the current one is
+  marked **Active**. Tap **Switch** on another and confirm. The board, host and phones switch at
+  once; timer settings carry over.
+- **Claude Desktop (also live):** ask "set the active game to MAD XIX". It calls
+  `set_active_game`, same effect.
 - **Fallback (no Claude Desktop):** `make activate-game GAME='MAD XIX'`. It restarts the service
   (phones reconnect on their own in a few seconds). `make activate-game` with no `GAME` lists the games
   (`*` marks the active one).

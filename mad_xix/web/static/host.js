@@ -936,6 +936,36 @@
     });
   }
 
+  // Game switcher (``games`` message, authed hosts only).
+  let games = null;
+
+  function renderGames() {
+    const box = $("games");
+    box.replaceChildren();
+    if (!games) {
+      box.append(el("p", "text-sm text-white/50", "Loading games…"));
+      return;
+    }
+    for (const g of games) {
+      const r = el("div", "flex min-h-14 items-center gap-2 rounded-2xl bg-black/25 p-2 pl-3");
+      r.append(el("p", "min-w-0 flex-1 truncate text-lg text-white", g.name));
+      if (g.active) {
+        r.append(el("span", "shrink-0 rounded-full bg-jeopardy-gold px-3 py-1 text-xs font-bold uppercase tracking-wider text-jeopardy-deep", "Active"));
+      } else {
+        const b = button("Switch", "host-btn-dark shrink-0 px-4 py-2 text-base", () =>
+          ask(
+            `Switch to ${g.name}?`,
+            "The current game is saved and resumes where it left off if you switch back.",
+            "Switch",
+            () => send("set_active_game", { game_id: g.id }),
+          ),
+        );
+        r.append(b);
+      }
+      box.append(r);
+    }
+  }
+
   function buildSettingsSheet() {
     $("settings-open").addEventListener("click", () => show($("settings"), true, null));
     $("settings-close").addEventListener("click", () => show($("settings"), false, null));
@@ -944,6 +974,7 @@
     });
     $("settings-defaults").addEventListener("click", () => send("reset_settings"));
     buildTeamNames();
+    renderGames();
   }
 
   function askReset() {
@@ -977,6 +1008,13 @@
       onDevices(m) {
         devices = m;
         render();
+      },
+      onGames(m) {
+        const prev = games && games.find((g) => g.active);
+        games = m.games || [];
+        const now = games.find((g) => g.active);
+        if (prev && now && prev.id !== now.id) toast(`Now playing ${now.name}`, 2500);
+        renderGames();
       },
       onError(m) {
         for (const k of Object.keys(pendingSettings)) delete pendingSettings[k];
