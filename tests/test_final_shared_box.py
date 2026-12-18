@@ -9,7 +9,7 @@ import pytest
 
 from mad_xix.clock import ManualScheduler
 from mad_xix.engine import MAX_FINAL_RESPONSE_LEN, GameEngine, GameError, Phase
-from mad_xix.hub import TEAM_LOCK_PHASES, TEAMS_LOCKED, Connection, Hub
+from mad_xix.hub import TEAM_LOCK_PHASES, TEAMS_LOCKED, TEAMS_LOCKED_STARTED, Connection, Hub
 from tests.test_final import to_final
 from tests.test_server import Client, Msg, client, game_server, host_page, phase, run
 
@@ -200,8 +200,13 @@ def test_team_switch_blocked_during_final(engine: GameEngine, sched: ManualSched
     # A brand-new device may join any team.
     assert _joined(_say(hub, hub.connect(), _hello("right", "NEW", "Dee")), "right")
 
-    # From final_reveal on, switching works again.
+    # From final_reveal on, the Final lock gives way to the game-started lock (Z91-1037)...
     sched.advance(60)
     assert engine.state.phase == Phase.FINAL_REVEAL
+    assert {"type": "error", "message": TEAMS_LOCKED_STARTED} in _say(
+        hub, phone, _hello("center", "L1", "Ann")
+    )
+    # ...until the game is reset.
+    engine.reset_game()
     assert _joined(_say(hub, phone, _hello("center", "L1", "Ann")), "center")
     assert _joined(_say(hub, again, _hello("right", "L1", "Ann")), "right")

@@ -152,6 +152,20 @@ TIEBREAK_PHASES = frozenset(
 )
 TIEBREAK_LIVE = frozenset({Phase.TIEBREAK_READING, Phase.TIEBREAK_OPEN, Phase.TIEBREAK_ANSWERING})
 TIEBREAK_KEY = "tiebreaker"  # Judgment.clue_key of tiebreaker judgments
+# Final phases in which a phone can't move to another team (its team shares one wager/response box).
+# Also while the tiebreaker is live, so nobody hops onto a tied team. (Teams are locked anyway once
+# the game has started, see ``GameEngine.started``; these phases keep their own error message.)
+FINAL_TEAM_LOCK_PHASES = frozenset(
+    {
+        Phase.FINAL_WAGERS,
+        Phase.FINAL_LOCKED,
+        Phase.FINAL_ANSWERING,
+        Phase.TIEBREAK_CATEGORY,
+        Phase.TIEBREAK_READING,
+        Phase.TIEBREAK_OPEN,
+        Phase.TIEBREAK_ANSWERING,
+    }
+)
 
 
 class TimerKind(StrEnum):
@@ -1374,6 +1388,19 @@ class GameEngine:
                 s.control = rec.prev_control
             self._refresh_final_eligibility()
         self._commit()
+
+    @property
+    def started(self) -> bool:
+        """A clue has been picked in this game (a played cell, a clue up, or past Single).
+
+        False again after ``reset_game``. Cancelling the very first pick un-starts it."""
+        s = self._state
+        return s.round != "single" or bool(s.played) or s.current is not None
+
+    @property
+    def teams_locked(self) -> bool:
+        """Phones can't switch teams: the game has started, or a Final/tiebreaker lock phase."""
+        return self.started or self._state.phase in FINAL_TEAM_LOCK_PHASES
 
     @property
     def can_undo(self) -> bool:

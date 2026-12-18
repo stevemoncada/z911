@@ -705,11 +705,16 @@ async def _device_pinned(tmp_path: Path) -> None:
         )
         assert await phone.error() == "device id can't change on this connection"
 
-        # Switching team keeps the device (and its lockout) and moves the count.
+        # A clue has been picked: switching team is refused (Z91-1037)...
         await phone.send(
             {"type": "hello", "role": "player", "team": "right", "device": "L1", "name": "Pl L1"}
         )
-        await host.expect(lambda m: m["type"] == "devices" and m["teams"]["right"] == 1)
+        assert await phone.error() == "teams are locked once the game starts"
+        # ...but a rename on the same team keeps the device (and its lockout).
+        await phone.send(
+            {"type": "hello", "role": "player", "team": "left", "device": "L1", "name": "Pl Lou"}
+        )
+        await host.expect(lambda m: m["type"] == "devices" and m["names"]["left"] == ["Pl Lou"])
         await host.send({"type": "open_buzzers"})
         await phone.state(phase("open"))
         await phone.send({"type": "buzz"})
@@ -717,7 +722,7 @@ async def _device_pinned(tmp_path: Path) -> None:
         assert result in ("locked_out", "won")  # won only if the 1 s lockout elapsed
 
         await phone.send({"type": "leave"})
-        m = await host.expect(lambda m: m["type"] == "devices" and m["teams"]["right"] == 0)
+        m = await host.expect(lambda m: m["type"] == "devices" and m["teams"]["left"] == 0)
         assert m["teams"] == {"left": 0, "center": 0, "right": 0}
 
 

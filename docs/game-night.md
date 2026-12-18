@@ -7,7 +7,7 @@ with the `cdk` AWS profile.
 
 | Who | URL | Notes |
 | --- | --- | --- |
-| **Players** (share this one) | https://z911empire.com/mad-xix/play | Type a name (letters/numbers, shown on the TV and host phone when that phone buzzes), pick Left / Center / Right, then a big buzzer. Any number of phones per team. "change name / team" link under the score. |
+| **Players** (share this one) | https://z911empire.com/mad-xix/play | Type a name (letters/numbers, shown on the TV and host phone when that phone buzzes), pick Left / Center / Right, then a big buzzer. Any number of phones per team. "change name / team" link under the score, until the first clue is picked (then teams are locked until a reset). |
 | **Board** (iPad on the TV) | https://z911empire.com/mad-xix/board | Read-only. One "Tap to start". |
 | **Host** (your phone) | https://z911empire.com/mad-xix/host | Clerk sign-in, allowlisted account only. |
 | Chooser | https://z911empire.com/mad-xix | Links to all three. |
@@ -81,10 +81,11 @@ edit wins; a phone that's mid-typing keeps its text and shows "Teammate edited" 
 Wagers are checked on the phone ($0 up to the team's score, or $0 if it's at or below zero); a
 missing wager counts as $0 when you lock wagers. Nobody has to press Submit: **whatever the team
 has saved when the Final clock runs out is its response**, and the phones lock at 0. The TV and the
-other teams only see "wager in" / "answer in" until the reveal. **Teams are locked during Final**
-(wagers, locked, answering): phones hide "change name / team", and a phone trying to join a
-different team gets "teams are locked during Final". Rejoining its own team (reload, reconnect)
-and brand-new phones are fine; switching works again once the reveal starts.
+other teams only see "wager in" / "answer in" until the reveal. **Teams are locked** from the
+game's first pick until **Reset game**: phones hide "change name / team", and a phone trying to
+join a different team gets "teams are locked once the game starts" ("teams are locked during
+Final" while wagers/answering or the tiebreaker are live). Rejoining its own team (reload,
+reconnect) and brand-new phones (late arrivals pick any team) are fine.
 
 **Final reveal** (lowest score first), three taps per team in the bottom bar:
 1. **Show response**: the team's response goes up on the TV.
@@ -218,7 +219,7 @@ Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.m
 | Symptom | Fix |
 | --- | --- |
 | Phone stops updating (Wi-Fi blip, screen locked) | It reconnects and re-joins its team on its own. If it's stuck, reload the page. Team choice is remembered. |
-| Phone on the wrong team | "change name / team" under the score. Not during Final (wagers through answering): teams are locked then, so settle it before you end Double. |
+| Phone on the wrong team | "change name / team" under the score, only before the first clue is picked: after that teams are locked until Reset game, so settle teams before the first pick. (A server restart forgets which team each phone was on.) |
 | Host page back at the Sign in screen | Session expired or cookie cleared: sign in again. The game itself is unaffected. |
 | Wrong judgment | Undo chip in the host header (or Scores ⋯ → Undo). Or adjust a score by hand in Scores ⋯. |
 | Bad / misread clue | Void clue… (under the clue): reverses its judgments, control back to the picker, TV hides the response. |
