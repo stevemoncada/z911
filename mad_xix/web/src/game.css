@@ -6,17 +6,29 @@
 @source "../pages";
 @source "../static/*.js";
 
-/* Theme tokens for the game: classic Jeopardy look; reshape here once Steve's motif lands. */
+/* ==== Colour theme (Z91-1043) ==================================================================
+   Every game colour comes from a theme slot (mad_xix/theme.py THEME_SLOTS): a game's theme sets
+   `--theme-<slot>` on :root (client.js); an unset slot falls back to today's colour, so a game
+   with no theme looks exactly as before. Shades are derived from a slot with color-mix() (the
+   --th-* block below lists each one with the colour it reproduces).
+   Slots: board (main blue), board_deep, board_light (tile highlight, sunburst rays), accent
+   (gold), ink, text (text colour only; translucent white text = text N%), control, team_left /
+   team_center / team_right, right, wrong, buzzer (phone BUZZ button), times_up (TIME'S UP band,
+   too-early phone flash).
+   Not themed (neutral, or host-only status): black/white shadows, gridlines, white fills and pills,
+   the QR card, translucent black/white overlays, the podium wood, the early-buzz penalty orange,
+   the host's Right/Wrong/danger buttons, error toast and time's-up clock, and the Tailwind palette
+   status utilities in the pages (red/emerald/amber, text-white). */
 @theme {
-  --color-jeopardy-blue: #060ce9;
-  --color-jeopardy-deep: #01018a;
-  --color-jeopardy-gold: #ffcc00;
-  --color-jeopardy-ink: #05051f;
-  --color-control: #7fe3ff; /* TV podium outline for the team in control (picks next) */
+  --color-jeopardy-blue: var(--theme-board, #060ce9);
+  --color-jeopardy-deep: var(--theme-board_deep, #01018a);
+  --color-jeopardy-gold: var(--theme-accent, #ffcc00);
+  --color-jeopardy-ink: var(--theme-ink, #05051f);
+  --color-control: var(--theme-control, #7fe3ff); /* TV podium outline for the team in control (picks next) */
   /* Team colours (phone buzz flash). */
-  --color-team-left: #ff6a13;
-  --color-team-center: #12b76a;
-  --color-team-right: #b44dff;
+  --color-team-left: var(--theme-team_left, #ff6a13);
+  --color-team-center: var(--theme-team_center, #12b76a);
+  --color-team-right: var(--theme-team_right, #b44dff);
   /* Condensed block letters for the TV buzz-in wash + answering band (Anton, SIL OFL, self-hosted). */
   --font-block: Anton, Impact, "Arial Narrow", sans-serif;
   --font-display: "Archivo Black", "Arial Black", Impact, system-ui, sans-serif;
@@ -24,6 +36,35 @@
 }
 
 /* Hand CSS (non-utility) goes below. */
+
+/* The other theme slots, and shades derived from slots (comment = the default it reproduces). */
+:root {
+  --th-board-light: var(--theme-board_light, #0a12f0);
+  --th-text: var(--theme-text, #fff);
+  --th-right: var(--theme-right, #7dff9a);
+  --th-wrong: var(--theme-wrong, #ff4b3e);
+  --th-buzzer: var(--theme-buzzer, #c8102e);
+  --th-times-up: var(--theme-times_up, #d0101f);
+  --th-board-dark: color-mix(in srgb, var(--color-jeopardy-blue) 78.4%, #000); /* 0408b8 */
+  --th-board-darker: color-mix(in srgb, var(--color-jeopardy-blue) 71.5%, #040404); /* 050aa8 */
+  --th-board-darkest: color-mix(in srgb, var(--color-jeopardy-blue) 60.9%, #000); /* 03068f */
+  --th-stage-glow: color-mix(in srgb, var(--th-board-light) 82.9%, #080808); /* 0a10c8 */
+  --th-idle-hi: color-mix(in srgb, var(--color-jeopardy-blue) 37.2%, #5b5b5b); /* 3a3f8f */
+  --th-idle-lo: color-mix(in srgb, var(--color-jeopardy-deep) 39.8%, #2d2d2d); /* 1a1d52 */
+  --th-accent-hi: color-mix(in srgb, var(--color-jeopardy-gold) 23.8%, #ffffe7); /* fff3b0 */
+  --th-accent-dark: color-mix(in srgb, var(--color-jeopardy-gold) 82.3%, #280000); /* d9a800 */
+  --th-accent-darker: color-mix(in srgb, var(--color-jeopardy-gold) 71.6%, #3a0000); /* c79200 */
+  --th-wrong-light: color-mix(in srgb, var(--th-wrong) 73.2%, #fff); /* ff7b72 */
+  --th-wrong-hi: color-mix(in srgb, var(--th-wrong) 91.2%, #fafafa); /* ff5a4f */
+  --th-wrong-pale: color-mix(in srgb, var(--th-wrong) 44.5%, #fff); /* ffb0a8 */
+  --th-buzzer-dark: color-mix(in srgb, var(--th-buzzer) 68.6%, #000); /* 8a0a1f */
+  --th-locked-hi: color-mix(in srgb, var(--th-buzzer) 49.4%, #2b2b2b); /* 7a1f2b */
+  --th-locked-lo: color-mix(in srgb, var(--th-buzzer) 28%, #080808); /* 3d0b12 */
+  --th-times-up-dark: color-mix(in srgb, var(--th-times-up) 83.8%, #1e1e1e); /* b3121f */
+  --th-grey-flash: color-mix(in srgb, var(--color-jeopardy-ink) 61.6%, #e5e5e5); /* 5b5b6b */
+  --th-out-hi: color-mix(in srgb, var(--color-jeopardy-ink) 61.9%, #bababa); /* 4a4a5a */
+  --th-out-lo: color-mix(in srgb, var(--color-jeopardy-ink) 42.3%, #393939); /* 23232e */
+}
 
 /* Anton (SIL OFL 1.1, license in static/fonts/Anton-OFL.txt), latin subset. */
 @font-face {
@@ -49,7 +90,7 @@
 
 /* A board-cell-ish tile: blue face, gold hairline, soft inner shadow. */
 .tile {
-  background: linear-gradient(180deg, #0a12f0 0%, var(--color-jeopardy-blue) 45%, #0408b8 100%);
+  background: linear-gradient(180deg in srgb, var(--th-board-light) 0%, var(--color-jeopardy-blue) 45%, var(--th-board-dark) 100%);
   box-shadow:
     inset 0 0 0 2px color-mix(in srgb, var(--color-jeopardy-gold) 55%, transparent),
     0 6px 18px rgb(0 0 0 / 0.35);
@@ -76,13 +117,13 @@
   line-height: 1.05;
   text-transform: uppercase;
   padding: 0 1rem;
-  color: #fff;
+  color: var(--th-text);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
   user-select: none;
   border: 6px solid rgb(255 255 255 / 0.15);
-  background: radial-gradient(circle at 35% 30%, #3a3f8f, #1a1d52 70%);
+  background: radial-gradient(circle at 35% 30% in srgb, var(--th-idle-hi), var(--th-idle-lo) 70%);
   box-shadow:
     inset 0 -10px 24px rgb(0 0 0 / 0.45),
     0 10px 30px rgb(0 0 0 / 0.5);
@@ -95,15 +136,15 @@
   transform: scale(0.95);
 }
 .buzzer[data-mode="idle"] {
-  color: rgb(255 255 255 / 0.45);
+  color: color-mix(in srgb, var(--th-text) 45%, transparent);
 }
 .buzzer[data-mode="locked"] {
-  background: radial-gradient(circle at 35% 30%, #7a1f2b, #3d0b12 70%);
+  background: radial-gradient(circle at 35% 30% in srgb, var(--th-locked-hi), var(--th-locked-lo) 70%);
   border-color: rgb(255 255 255 / 0.12);
-  color: rgb(255 255 255 / 0.7);
+  color: color-mix(in srgb, var(--th-text) 70%, transparent);
 }
 .buzzer[data-mode="open"] {
-  background: radial-gradient(circle at 35% 30%, #ff5a4f, #c8102e 65%, #8a0a1f);
+  background: radial-gradient(circle at 35% 30% in srgb, var(--th-wrong-hi), var(--th-buzzer) 65%, var(--th-buzzer-dark));
   border-color: var(--color-jeopardy-gold);
   animation: buzzer-glow 0.9s ease-in-out infinite alternate;
 }
@@ -113,13 +154,13 @@
   animation: buzzer-shake 0.25s linear;
 }
 .buzzer[data-mode="won"] {
-  background: radial-gradient(circle at 35% 30%, #fff3b0, var(--color-jeopardy-gold) 55%, #c79200);
+  background: radial-gradient(circle at 35% 30% in srgb, var(--th-accent-hi), var(--color-jeopardy-gold) 55%, var(--th-accent-darker));
   border-color: #fff;
   color: var(--color-jeopardy-deep);
 }
 .buzzer[data-mode="out"] {
-  background: radial-gradient(circle at 35% 30%, #4a4a5a, #23232e 70%);
-  color: rgb(255 255 255 / 0.55);
+  background: radial-gradient(circle at 35% 30% in srgb, var(--th-out-hi), var(--th-out-lo) 70%);
+  color: color-mix(in srgb, var(--th-text) 55%, transparent);
   font-size: calc(var(--size) * 0.1);
 }
 .buzzer.flash {
@@ -162,8 +203,8 @@
   font-variant-numeric: tabular-nums;
 }
 .buzzer[data-mode="won"][data-hurry] {
-  background: radial-gradient(circle at 35% 30%, #ffb0a8, #ff4b3e 55%, #b3121f);
-  color: #fff;
+  background: radial-gradient(circle at 35% 30% in srgb, var(--th-wrong-pale), var(--th-wrong) 55%, var(--th-times-up-dark));
+  color: var(--th-text);
 }
 
 /* Bar under the buzzer: drains over the answer clock or the early-buzz lockout. */
@@ -183,7 +224,7 @@
   transition: width 100ms linear;
 }
 .buzz-bar[data-kind="hurry"] > i {
-  background: #ff4b3e;
+  background: var(--th-wrong);
 }
 .buzz-bar[data-kind="penalty"] > i {
   background: #ff3b30;
@@ -192,7 +233,7 @@
 /* Full-screen buzz-result flash (play.js): brief, never takes taps. `data-kind` = won | early |
    miss; a won flash uses the team's colour (`data-flash-team`). */
 .buzz-flash {
-  --flash-bg: #5b5b6b;
+  --flash-bg: var(--th-grey-flash);
   position: fixed;
   inset: 0;
   z-index: 50;
@@ -203,7 +244,7 @@
   pointer-events: none;
   background: var(--flash-bg);
   opacity: 0;
-  color: #fff;
+  color: var(--th-text);
   text-align: center;
   font-family: var(--font-display);
   font-size: clamp(2.25rem, 12vw, 3.75rem);
@@ -226,11 +267,11 @@
   --flash-bg: var(--color-team-right);
 }
 .buzz-flash[data-kind="won"][data-flash-team] {
-  color: #fff;
+  color: var(--th-text);
   text-shadow: 0 4px 0 rgb(0 0 0 / 0.35);
 }
 .buzz-flash[data-kind="early"] {
-  --flash-bg: #d0101f;
+  --flash-bg: var(--th-times-up);
 }
 .buzz-flash.go {
   animation: buzz-flash 0.55s ease-out forwards;
@@ -293,7 +334,7 @@
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
   background: #000;
-  color: #fff;
+  color: var(--th-text);
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -316,7 +357,7 @@
   gap: calc(var(--u) * 2.2);
   overflow: hidden;
   background:
-    radial-gradient(120% 90% at 50% 0%, #0a10c8 0%, transparent 65%),
+    radial-gradient(120% 90% at 50% 0% in srgb, var(--th-stage-glow) 0%, transparent 65%),
     var(--color-jeopardy-ink);
 }
 
@@ -360,7 +401,7 @@
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
   text-align: center;
-  background: linear-gradient(180deg, #0a12f0 0%, var(--color-jeopardy-blue) 50%, #0408b8 100%);
+  background: linear-gradient(180deg in srgb, var(--th-board-light) 0%, var(--color-jeopardy-blue) 50%, var(--th-board-dark) 100%);
   box-shadow: inset 0 0 calc(var(--u) * 0.6) rgb(0 0 0 / 0.45);
 }
 .cell-head {
@@ -373,7 +414,7 @@
   font-family: var(--font-display);
   text-transform: uppercase;
   line-height: 1.05;
-  color: #fff;
+  color: var(--th-text);
   text-shadow: calc(var(--u) * 0.15) calc(var(--u) * 0.15) 0 #000;
 }
 /* Category reveal: a hidden title is a blank tile; a revealed one flips in (board.js). While the
@@ -413,7 +454,7 @@
   overflow: hidden;
   padding: calc(var(--u) * 1.6) calc(var(--u) * 4.5) calc(var(--u) * 1);
   background:
-    radial-gradient(90% 80% at 50% 40%, #0a12f0 0%, var(--color-jeopardy-blue) 45%, #03068f 100%);
+    radial-gradient(90% 80% at 50% 40% in srgb, var(--th-board-light) 0%, var(--color-jeopardy-blue) 45%, var(--th-board-darkest) 100%);
   box-shadow:
     inset 0 0 0 calc(var(--u) * 0.3) #000,
     0 0 calc(var(--u) * 2) rgb(0 0 0 / 0.6);
@@ -429,7 +470,7 @@
   line-height: 1.1;
 }
 .clue-cat {
-  color: rgb(255 255 255 / 0.85);
+  color: color-mix(in srgb, var(--th-text) 85%, transparent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -457,7 +498,7 @@
   text-align: center;
   line-height: 1.22;
   overflow-wrap: break-word;
-  color: #fff;
+  color: var(--th-text);
   text-shadow: calc(var(--u) * 0.28) calc(var(--u) * 0.28) 0 #000;
 }
 .clue-foot {
@@ -547,7 +588,7 @@
 }
 .clock[data-kind="up"] .clock-label,
 .clock[data-kind="up"] .clock-num {
-  color: #ff5a4f;
+  color: var(--th-wrong-hi);
   animation: board-pulse 0.4s ease-in-out infinite alternate;
 }
 
@@ -583,7 +624,7 @@
   padding: 0 calc(var(--u) * 1.2) 0 calc(var(--u) * 3.4);
   font-family: var(--font-block);
   text-transform: uppercase;
-  color: #fff;
+  color: var(--th-text);
   background:
     linear-gradient(100deg, rgb(255 255 255 / 0.22) 0 30%, transparent 30.2%),
     linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(0 0 0 / 0.25)),
@@ -619,7 +660,7 @@
   font-size: calc(var(--u) * 2.6);
   line-height: 1.1;
   letter-spacing: 0.06em;
-  color: rgb(255 255 255 / 0.88);
+  color: color-mix(in srgb, var(--th-text) 88%, transparent);
 }
 .band-track {
   height: calc(var(--u) * 2.2);
@@ -649,12 +690,12 @@
   box-shadow: inset 0 0 0 calc(var(--u) * 0.25) rgb(255 255 255 / 0.25);
 }
 .answer-band.low .band-num {
-  color: #ff4b3e;
+  color: var(--th-wrong);
   animation: band-tick 0.5s ease-in-out infinite alternate;
 }
 .answer-band.low .band-fill {
-  background: #ff4b3e;
-  box-shadow: 0 0 calc(var(--u) * 1.2) #ff4b3e;
+  background: var(--th-wrong);
+  box-shadow: 0 0 calc(var(--u) * 1.2) var(--th-wrong);
 }
 .band-up {
   display: none;
@@ -663,7 +704,7 @@
 .answer-band.up {
   grid-template-columns: minmax(0, calc(var(--u) * 36)) minmax(0, 1fr);
   background:
-    linear-gradient(100deg, var(--team) 0 33%, #d0101f 33.2%);
+    linear-gradient(100deg in srgb, var(--team) 0 33%, var(--th-times-up) 33.2%);
 }
 .answer-band.up .band-track,
 .answer-band.up .band-num {
@@ -746,7 +787,7 @@
   text-transform: uppercase;
   line-height: 1.1;
   letter-spacing: 0.01em;
-  color: #fff;
+  color: var(--th-text);
   text-shadow: calc(var(--u) * 0.6) calc(var(--u) * 0.6) 0 rgb(0 0 0 / 0.5);
 }
 .wash-player {
@@ -847,7 +888,7 @@
   text-transform: uppercase;
   font-size: calc(var(--u) * 1.3);
   letter-spacing: 0.15em;
-  color: rgb(255 255 255 / 0.65);
+  color: color-mix(in srgb, var(--th-text) 65%, transparent);
 }
 .reveal-text {
   width: 100%;
@@ -863,13 +904,13 @@
   font-family: var(--font-display);
   text-transform: uppercase;
   font-size: calc(var(--u) * 1.7);
-  color: rgb(255 255 255 / 0.8);
+  color: color-mix(in srgb, var(--th-text) 80%, transparent);
 }
 .outcome.good {
-  color: #7dff9a;
+  color: var(--th-right);
 }
 .outcome.bad {
-  color: #ff7b72;
+  color: var(--th-wrong-light);
 }
 /* tiebreaker result: "<Team> wins!" / "Still tied" decides the night, so it's big */
 .outcome.tb {
@@ -878,7 +919,7 @@
   color: var(--color-jeopardy-gold);
 }
 .outcome.tb.good {
-  color: #7dff9a;
+  color: var(--th-right);
 }
 
 /* Daily Double + round splashes */
@@ -887,7 +928,7 @@
   justify-content: center;
   gap: calc(var(--u) * 2);
   background:
-    repeating-conic-gradient(from 0deg at 50% 50%, #0a12f0 0deg 10deg, #050aa8 10deg 20deg),
+    repeating-conic-gradient(from 0deg at 50% 50% in srgb, var(--th-board-light) 0deg 10deg, var(--th-board-darker) 10deg 20deg),
     var(--color-jeopardy-blue);
   box-shadow: inset 0 0 calc(var(--u) * 12) #000;
 }
@@ -940,7 +981,7 @@
 .final-sub {
   margin: 0 0 calc(var(--u) * 1);
   font-size: calc(var(--u) * 2.2);
-  color: rgb(255 255 255 / 0.8);
+  color: color-mix(in srgb, var(--th-text) 80%, transparent);
 }
 .fr-clue-box {
   flex: 0 0 calc(var(--u) * 9);
@@ -1012,10 +1053,10 @@
   }
 }
 .fr-row.good .fr-mark {
-  color: #7dff9a;
+  color: var(--th-right);
 }
 .fr-row.bad .fr-mark {
-  color: #ff7b72;
+  color: var(--th-wrong-light);
 }
 .st-rows {
   flex: 1;
@@ -1056,7 +1097,7 @@
   font-family: var(--font-clue);
   text-transform: uppercase;
   font-size: calc(var(--u) * 2);
-  color: rgb(255 255 255 / 0.85);
+  color: color-mix(in srgb, var(--th-text) 85%, transparent);
 }
 
 /* ---- podiums ---- */
@@ -1092,15 +1133,15 @@
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
   margin: 0 calc(var(--u) * 0.6);
-  background: linear-gradient(180deg, #0a12f0, #0408b8);
+  background: linear-gradient(180deg in srgb, var(--th-board-light), var(--th-board-dark));
   font-family: var(--font-display);
   font-size: calc(var(--u) * 3.3);
   font-variant-numeric: tabular-nums;
-  color: #fff;
+  color: var(--th-text);
   text-shadow: calc(var(--u) * 0.18) calc(var(--u) * 0.18) 0 #000;
 }
 .podium-score.neg {
-  color: #ff7b72;
+  color: var(--th-wrong-light);
 }
 .podium-score.bump {
   animation: board-bump 0.6s ease;
@@ -1120,7 +1161,7 @@
   text-transform: uppercase;
   line-height: 1;
   white-space: nowrap;
-  color: #fff;
+  color: var(--th-text);
 }
 .podium-tag {
   position: absolute;
@@ -1214,7 +1255,7 @@
   width: 250vmax;
   height: 250vmax;
   margin: -125vmax 0 0 -125vmax;
-  background: repeating-conic-gradient(from 0deg, #0a12f0 0deg 10deg, #050aa8 10deg 20deg);
+  background: repeating-conic-gradient(from 0deg in srgb, var(--th-board-light) 0deg 10deg, var(--th-board-darker) 10deg 20deg);
   animation: join-spin 40s linear infinite;
 }
 .join-qr {
@@ -1278,7 +1319,7 @@
   font-family: var(--font-display);
   font-size: calc(var(--u) * 2.1);
   text-transform: uppercase;
-  color: #fff;
+  color: var(--th-text);
   text-shadow: calc(var(--u) * 0.18) calc(var(--u) * 0.18) 0 #000;
 }
 .join-url {
@@ -1301,7 +1342,7 @@
   justify-content: center;
   gap: 2.5vmin;
   border: 0;
-  color: #fff;
+  color: var(--th-text);
   cursor: pointer;
   background:
     radial-gradient(100% 80% at 50% 30%, var(--color-jeopardy-blue) 0%, transparent 70%),
@@ -1330,7 +1371,7 @@
 }
 .start-hint {
   font-size: 2.4vmin;
-  color: rgb(255 255 255 / 0.65);
+  color: color-mix(in srgb, var(--th-text) 65%, transparent);
 }
 .conn,
 .toast {
@@ -1341,7 +1382,7 @@
   border-radius: 9999px;
   font-size: 1.8vmin;
   background: rgb(0 0 0 / 0.7);
-  color: rgb(255 255 255 / 0.85);
+  color: color-mix(in srgb, var(--th-text) 85%, transparent);
 }
 .conn {
   right: 1vmin;
@@ -1487,7 +1528,7 @@
   opacity: 0.4;
 }
 .host-btn-primary {
-  background: linear-gradient(180deg, #fff3b0, var(--color-jeopardy-gold) 45%, #d9a800);
+  background: linear-gradient(180deg in srgb, var(--th-accent-hi), var(--color-jeopardy-gold) 45%, var(--th-accent-dark));
   color: var(--color-jeopardy-deep);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
 }
@@ -1498,17 +1539,17 @@
 }
 .host-btn-good {
   background: linear-gradient(180deg, #34d399, #059669);
-  color: #fff;
+  color: var(--th-text);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
 }
 .host-btn-bad {
   background: linear-gradient(180deg, #f87171, #c8102e);
-  color: #fff;
+  color: var(--th-text);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
 }
 .host-btn-dark {
   background: rgb(0 0 0 / 0.35);
-  color: #fff;
+  color: var(--th-text);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
 }
 .host-btn-danger {
@@ -1564,7 +1605,7 @@
   font-family: var(--font-display);
   font-size: 0.95rem;
   color: var(--color-jeopardy-gold);
-  background: linear-gradient(180deg, #0a12f0 0%, var(--color-jeopardy-blue) 50%, #0408b8 100%);
+  background: linear-gradient(180deg in srgb, var(--th-board-light) 0%, var(--color-jeopardy-blue) 50%, var(--th-board-dark) 100%);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-jeopardy-gold) 40%, transparent);
   touch-action: manipulation;
 }
@@ -1587,7 +1628,7 @@
   font-family: system-ui, sans-serif;
   font-size: 0.5rem;
   font-weight: 800;
-  color: #fff;
+  color: var(--th-text);
   opacity: 0.7;
 }
 
@@ -1607,7 +1648,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: rgb(255 255 255 / 0.75);
+  color: color-mix(in srgb, var(--th-text) 75%, transparent);
 }
 .host-clock-track {
   height: 0.7rem;
@@ -1676,7 +1717,7 @@
   border-radius: 0.9rem;
   padding: 0.6rem 1rem;
   background: #7f1d1d;
-  color: #fff;
+  color: var(--th-text);
   font-size: 0.9rem;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
 }

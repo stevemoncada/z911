@@ -48,12 +48,14 @@ _SLOTS = (
     ThemeSlot(
         "ink",
         "#05051f",
-        "Near-black used for text on accent and for the darkest surfaces. Pairs with accent.",
+        "Near-black used for text on accent and for the darkest surfaces (TV stage, answer-band "
+        "clock); the phone's grey locked-out / missed states are tints of it. Pairs with accent.",
     ),
     ThemeSlot(
         "text",
         "#ffffff",
-        "Main text color on board and board_deep surfaces. Needs strong contrast with board.",
+        "Main text color on board and board_deep surfaces (TV text, buzzer labels, flashes; "
+        "translucent text is a tint of it). Needs strong contrast with board.",
     ),
     ThemeSlot(
         "control",
@@ -88,8 +90,27 @@ _SLOTS = (
     ThemeSlot(
         "wrong",
         "#ff4b3e",
-        "Wrong / time's-up red: last-seconds countdown number and bar (.answer-band.low), "
-        "buzz-lockout accents. Should read on board and team colors.",
+        "Wrong red: last-seconds countdown number and bar on the TV answer band, Wrong marks "
+        "and negative scores (a lighter tint), the phone buzzer's hurry state and the bright "
+        "highlight of its BUZZ face. Should read on board and the team colors.",
+    ),
+    ThemeSlot(
+        "board_light",
+        "#0a12f0",
+        "Lighter companion of board: top highlight of the board tiles, podium scores and "
+        "clue screen, and the bright rays of the Daily Double / join-QR sunburst.",
+    ),
+    ThemeSlot(
+        "buzzer",
+        "#c8102e",
+        "The phone's big BUZZ button when buzzers are open (its locked state is a dark tint "
+        "of it). Pairs with wrong (the button's highlight) and text.",
+    ),
+    ThemeSlot(
+        "times_up",
+        "#d0101f",
+        "Deep red of the TIME'S UP band on the TV and the phone's too-early flash. Text on "
+        "it is the text slot.",
     ),
 )
 
