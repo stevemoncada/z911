@@ -485,11 +485,25 @@
     setText(band.num, running ? String(Math.ceil(left)) : up ? "0" : "");
   }
 
+  // Side lights: lit while buzzers are open, the fill draining top-down with the buzz window
+  // (full when it opens, or reopens after a Wrong; empty at 0). Off → reset to full, unlit.
+  const lightFills = [$("light-l"), $("light-r")].map((el) => el.firstElementChild);
+  let lightScale = "";
+  function setLights(s, t, left) {
+    const open = s.phase === "open" || s.phase === "tiebreak_open";
+    const frac = open && t && t.kind === "buzz_window" && t.duration ? Math.min(1, left / t.duration) : 1;
+    const scale = `scaleY(${frac.toFixed(3)})`;
+    if (scale === lightScale) return;
+    lightScale = scale;
+    for (const f of lightFills) f.style.transform = scale;
+  }
+
   function tickClocks() {
     const s = state;
     if (!s) return;
     const t = s.timer;
     const left = MadXix.timeLeft(s);
+    setLights(s, t, left);
     if (s.phase === "answering" && s.current) {
       const dd = s.current.daily_double;
       setBand(s, dd ? s.control : s.current.buzzed_team, dd ? null : s.current.buzzed_player, t, left);

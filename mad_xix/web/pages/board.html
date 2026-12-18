@@ -17,9 +17,9 @@
     <!-- 16:9 stage, scaled to the screen with --u (1% of stage width). Read-only: rendered from state. -->
     <div id="stage" class="stage">
       <main class="board-main">
-        <!-- "buzzers open" side lights -->
-        <div id="light-l" class="side-light side-light-l"></div>
-        <div id="light-r" class="side-light side-light-r"></div>
+        <!-- "buzzers open" side lights: the lit fill shrinks top-down as the buzz window runs out -->
+        <div id="light-l" class="side-light side-light-l"><div class="side-light-fill"></div></div>
+        <div id="light-r" class="side-light side-light-r"><div class="side-light-fill"></div></div>
 
         <!-- the 6x5 board (cells built by board.js) -->
         <section id="v-grid" class="screen board-grid" hidden></section>
