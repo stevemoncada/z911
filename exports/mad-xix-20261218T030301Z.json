@@ -1,0 +1,2560 @@
+{
+  "exported_at": "2026-12-18T03:02:45+00:00",
+  "active_game_id": 3,
+  "games": [
+    {
+      "id": 1,
+      "name": "MAD XIX",
+      "active": false,
+      "updated_at": "2026-12-17T01:08:22.643Z",
+      "scores": {
+        "Left": 0,
+        "Center": 0,
+        "Right": 0
+      },
+      "content": {
+        "single": {
+          "categories": [
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "double": {
+          "categories": [
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "",
+                  "response": "",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "final": {
+          "category": "",
+          "clue": "",
+          "response": ""
+        },
+        "tiebreaker": {
+          "category": "",
+          "clue": "",
+          "response": "",
+          "note": ""
+        },
+        "team_names": {
+          "left": "Left",
+          "center": "Center",
+          "right": "Right"
+        }
+      },
+      "live_state": {
+        "version": 1,
+        "round": "single",
+        "phase": "board",
+        "scores": {
+          "left": 0,
+          "center": 0,
+          "right": 0
+        },
+        "control": null,
+        "played": [],
+        "daily_doubles": {},
+        "current": null,
+        "timer": null,
+        "times_up": false,
+        "final": null,
+        "seq": 0,
+        "undo": []
+      }
+    },
+    {
+      "id": 2,
+      "name": "Demo",
+      "active": false,
+      "updated_at": "2026-12-17T01:18:47.561Z",
+      "scores": {
+        "Couch Potatoes": 0,
+        "Kitchen Crew": 0,
+        "The Hallway": 0
+      },
+      "content": {
+        "single": {
+          "categories": [
+            {
+              "title": "World Capitals",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "This city on the Seine is home to the Louvre",
+                  "response": "What is Paris?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Canberra, not Sydney, is the capital of this country",
+                  "response": "What is Australia?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Situated at 3,640 m, it's the world's highest administrative capital",
+                  "response": "What is La Paz?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The name of this Kazakh capital means 'the capital' in Kazakh",
+                  "response": "What is Astana?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Its name means 'bay of smokes', for the steam from its hot springs",
+                  "response": "What is Reykjavik?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Breakfast Of Champions",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "Eggs, ham, hollandaise and an English muffin make this brunch classic",
+                  "response": "What are eggs Benedict?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Shakshuka poaches eggs in a sauce made mostly of this fruit",
+                  "response": "What is the tomato?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This Japanese breakfast staple is fermented soybeans with a famously sticky feel",
+                  "response": "What is natto?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "A full English breakfast traditionally includes this sausage made with blood",
+                  "response": "What is black pudding?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Kellogg's Corn Flakes were first sold in 1906 in this Michigan city",
+                  "response": "What is Battle Creek?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Science!",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "H2O is the chemical formula for this",
+                  "response": "What is water?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This planet has the most confirmed moons in our solar system",
+                  "response": "What is Saturn?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The mitochondria is often called this part of the cell",
+                  "response": "What is the powerhouse?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Element 79, its symbol comes from the Latin aurum",
+                  "response": "What is gold?",
+                  "note": "",
+                  "daily_double": true
+                },
+                {
+                  "clue": "This constant, about 6.022 x 10^23, counts particles per mole",
+                  "response": "What is Avogadro's number?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Potent Potables",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "A Moscow mule is served in a mug made of this metal",
+                  "response": "What is copper?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Tequila must be made from this plant",
+                  "response": "What is blue agave?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This Italian aperitif gives a Negroni its red color and bitter bite",
+                  "response": "What is Campari?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Sake is brewed from this grain",
+                  "response": "What is rice?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Single-malt Scotch comes from one of these, not one cask",
+                  "response": "What is a distillery?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "The 90s",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "This boy band asked us to 'Quit playing games with my heart'",
+                  "response": "Who are the Backstreet Boys?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The Tamagotchi, a 1996 craze, was a virtual one of these",
+                  "response": "What is a pet?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "In 1991 this city's wall had just come down and Germany was newly reunified",
+                  "response": "What is Berlin?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This 1997 film was the first to gross over $1 billion worldwide",
+                  "response": "What is Titanic?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Launched in 1990, this telescope needed a 1993 fix for its flawed mirror",
+                  "response": "What is Hubble?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Before & After",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "Famous mouse meets a magic land: Mickey ___ Kingdom",
+                  "response": "What is Mickey Mouse Kingdom?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Peanut butter sandwich meets a jelly-filled pastry",
+                  "response": "What is peanut butter jelly doughnut?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Fast-food clown who's also a Scottish Highlands clan",
+                  "response": "What is Ronald McDonald Clan?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Apple's tablet meets the Greek epic about Troy",
+                  "response": "What is the iPad Iliad?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Shakespeare's Danish prince meets a city in Ohio",
+                  "response": "What is Hamlet Toledo?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "double": {
+          "categories": [
+            {
+              "title": "Rock & Roll Rooftops",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "'Purple Rain' was the signature song of this Minneapolis legend",
+                  "response": "Who is Prince?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Freddie Mercury fronted this band",
+                  "response": "What is Queen?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "On a cold January afternoon in 1969, this British band climbed onto the roof of their Apple Corps headquarters at 3 Savile Row in London and played an unannounced 42-minute set for startled office workers below, until the Metropolitan Police arrived and asked them to turn it down; it turned out to be their final public performance together",
+                  "response": "Who are the Beatles?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This band's 1977 album 'Rumours' was recorded amid two breakups",
+                  "response": "What is Fleetwood Mac?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Bob Dylan went electric at this 1965 festival",
+                  "response": "What is the Newport Folk Festival?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Words From Other Languages",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "From German, it's a feeling of pleasure at someone else's misfortune",
+                  "response": "What is schadenfreude?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This Danish word for coziness became a lifestyle trend",
+                  "response": "What is hygge?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Japanese for 'empty hand', it's a martial art",
+                  "response": "What is karate?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "A Yiddish word for nerve or audacity",
+                  "response": "What is chutzpah?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This French phrase means 'already seen'",
+                  "response": "What is déjà vu?",
+                  "note": "",
+                  "daily_double": true
+                }
+              ]
+            },
+            {
+              "title": "U.S. National Parks",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "Old Faithful erupts here",
+                  "response": "What is Yellowstone?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Half Dome and El Capitan rise above this California valley",
+                  "response": "What is Yosemite?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The deepest lake in the U.S. fills a collapsed volcano in this Oregon park",
+                  "response": "What is Crater Lake?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This Utah park has the world's largest concentration of natural stone arches",
+                  "response": "What is Arches?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Mammoth Cave, the world's longest known cave system, is in this state",
+                  "response": "What is Kentucky?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Famous Firsts",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "She was the first woman to win a Nobel Prize",
+                  "response": "Who is Marie Curie?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "He was the first person to walk on the Moon",
+                  "response": "Who is Neil Armstrong?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "In 1953 Hillary and this Sherpa were first to summit Everest",
+                  "response": "Who is Tenzing Norgay?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The first email was sent in 1971 over this precursor to the internet",
+                  "response": "What is ARPANET?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The first modern Olympic Games were held in 1896 in this city",
+                  "response": "What is Athens?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Mad Science Fiction",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "HAL 9000 refuses to open the pod bay doors in this film",
+                  "response": "What is 2001: A Space Odyssey?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Mary Shelley's 1818 novel is subtitled 'The Modern' this Greek Titan",
+                  "response": "Who is Prometheus?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The Three Laws of Robotics come from this author",
+                  "response": "Who is Isaac Asimov?",
+                  "note": "",
+                  "daily_double": true
+                },
+                {
+                  "clue": "Arrakis is the desert planet in this novel",
+                  "response": "What is Dune?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Philip K. Dick asked if androids dream of this",
+                  "response": "What are electric sheep?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Numbers Game",
+              "intro": "",
+              "clues": [
+                {
+                  "clue": "A baker's dozen",
+                  "response": "What is 13?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The number of keys on a standard piano",
+                  "response": "What is 88?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The sum of the angles of a triangle, in degrees",
+                  "response": "What is 180?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "A googol is 1 followed by this many zeros",
+                  "response": "What is 100?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The smallest number that is the sum of two cubes in two different ways",
+                  "response": "What is 1,729?",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "final": {
+          "category": "Inventions",
+          "clue": "Patented in 1876, it was first used to say 'Mr. Watson, come here, I want to see you'",
+          "response": "What is the telephone?"
+        },
+        "tiebreaker": {
+          "category": "",
+          "clue": "",
+          "response": "",
+          "note": ""
+        },
+        "team_names": {
+          "left": "Couch Potatoes",
+          "center": "Kitchen Crew",
+          "right": "The Hallway"
+        }
+      },
+      "live_state": {
+        "version": 1,
+        "round": "single",
+        "phase": "board",
+        "scores": {
+          "left": 0,
+          "center": 0,
+          "right": 0
+        },
+        "control": null,
+        "played": [],
+        "daily_doubles": {},
+        "current": null,
+        "timer": null,
+        "times_up": false,
+        "final": null,
+        "seq": 0,
+        "undo": []
+      }
+    },
+    {
+      "id": 3,
+      "name": "Rehearsal",
+      "active": true,
+      "updated_at": "2026-12-17T23:26:06.692Z",
+      "scores": {
+        "Team Left": 0,
+        "Team Center": 0,
+        "Team Right": 1400
+      },
+      "content": {
+        "single": {
+          "categories": [
+            {
+              "title": "Planets",
+              "intro": "Every response is a planet in our solar system.",
+              "clues": [
+                {
+                  "clue": "It's nicknamed the Red Planet.",
+                  "response": "Mars",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The largest planet in our solar system, it has a storm called the Great Red Spot.",
+                  "response": "Jupiter",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Famous for its rings, it's sixth from the sun.",
+                  "response": "Saturn",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Thanks to its thick carbon dioxide atmosphere, it's the hottest planet.",
+                  "response": "Venus",
+                  "note": "Not: Mercury, which is closer to the sun but cooler.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This ice giant spins on its side, tilted about 98 degrees.",
+                  "response": "Uranus",
+                  "note": "Not: Neptune.",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Fruit Salad",
+              "intro": "Every response is a fruit.",
+              "clues": [
+                {
+                  "clue": "Monkeys are famous for peeling this yellow fruit.",
+                  "response": "Banana",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Guacamole is built on this green fruit.",
+                  "response": "Avocado",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Granny Smith and Honeycrisp are varieties of this fruit.",
+                  "response": "Apple",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Spiky on the outside, this tropical fruit became a symbol of hospitality in colonial America.",
+                  "response": "Pineapple",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Once called the Chinese gooseberry, this fuzzy fruit was renamed for New Zealand's national bird.",
+                  "response": "Kiwi",
+                  "note": "Accept: kiwifruit.",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Animal Kingdom",
+              "intro": "Every response is an animal.",
+              "clues": [
+                {
+                  "clue": "It's the tallest animal on land.",
+                  "response": "Giraffe",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This flightless bird is the largest bird alive today.",
+                  "response": "Ostrich",
+                  "note": "Not: emu.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "A group of these big cats is called a pride.",
+                  "response": "Lions",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This Arctic whale's long spiral tusk is actually a tooth.",
+                  "response": "Narwhal",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "It's the only mammal capable of true sustained flight.",
+                  "response": "Bat",
+                  "note": "Not: flying squirrel, which glides.",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "World Capitals",
+              "intro": "Every response is a capital city.",
+              "clues": [
+                {
+                  "clue": "The Eiffel Tower stands in this capital of France.",
+                  "response": "Paris",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "It's the capital of Japan.",
+                  "response": "Tokyo",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Often mistaken for Toronto, this is Canada's capital.",
+                  "response": "Ottawa",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Often mistaken for Sydney, this is Australia's capital.",
+                  "response": "Canberra",
+                  "note": "Not: Sydney, Melbourne.",
+                  "daily_double": true
+                },
+                {
+                  "clue": "On the southern tip of the North Island, it's New Zealand's capital.",
+                  "response": "Wellington",
+                  "note": "Not: Auckland.",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Colors",
+              "intro": "Every response is a color.",
+              "clues": [
+                {
+                  "clue": "Mix blue and yellow paint and you get this.",
+                  "response": "Green",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "It's the color of a stop sign.",
+                  "response": "Red",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This color shares its name with a citrus fruit.",
+                  "response": "Orange",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Made from a dye squeezed out of sea snails, this color was long reserved for royalty.",
+                  "response": "Purple",
+                  "note": "Accept: Tyrian purple.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This greenish-blue takes its name from a small duck.",
+                  "response": "Teal",
+                  "note": "Not: turquoise, cyan.",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Board Games",
+              "intro": "Every response is a board game.",
+              "clues": [
+                {
+                  "clue": "Boardwalk and Park Place are the priciest properties in this game.",
+                  "response": "Monopoly",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "\"Is your person wearing glasses?\" is a typical question in this game.",
+                  "response": "Guess Who?",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Colonel Mustard, in the library, with the candlestick.",
+                  "response": "Clue",
+                  "note": "Accept: Cluedo.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Players score by laying letter tiles on a 15-by-15 grid.",
+                  "response": "Scrabble",
+                  "note": "Not: Words with Friends.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "In this ancient strategy game, you capture stones by surrounding them on a 19-by-19 grid.",
+                  "response": "Go",
+                  "note": "Accept: Weiqi, Baduk. Not: Othello.",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "double": {
+          "categories": [
+            {
+              "title": "Science",
+              "intro": "Every response is a science term or substance.",
+              "clues": [
+                {
+                  "clue": "H2O is the chemical formula for this.",
+                  "response": "Water",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "It's the force that keeps your feet on the ground.",
+                  "response": "Gravity",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Biology teachers call it the powerhouse of the cell.",
+                  "response": "Mitochondria",
+                  "note": "Accept: mitochondrion.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Au is this precious metal's chemical symbol.",
+                  "response": "Gold",
+                  "note": "Not: silver, which is Ag.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "It's the only metal that's liquid at standard room temperature.",
+                  "response": "Mercury",
+                  "note": "Not: gallium, which melts just above room temperature.",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Musical Instruments",
+              "intro": "Every response is a musical instrument.",
+              "clues": [
+                {
+                  "clue": "A standard one has 88 keys.",
+                  "response": "Piano",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Yo-Yo Ma is the world's best-known player of this large string instrument.",
+                  "response": "Cello",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "With a bag and drones, it's the sound of Scotland.",
+                  "response": "Bagpipes",
+                  "note": "",
+                  "daily_double": true
+                },
+                {
+                  "clue": "Australian Aboriginal players traditionally make it from a eucalyptus branch hollowed out by termites.",
+                  "response": "Didgeridoo",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "You play it without touching it, moving your hands near two antennas.",
+                  "response": "Theremin",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Famous Landmarks",
+              "intro": "Every response is a famous landmark.",
+              "clues": [
+                {
+                  "clue": "This ancient fortification winds thousands of miles across northern China.",
+                  "response": "The Great Wall",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This Italian bell tower is famous for tilting.",
+                  "response": "The Leaning Tower of Pisa",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Shah Jahan built this white marble mausoleum in Agra, India, for his wife.",
+                  "response": "The Taj Mahal",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This 15th-century Inca citadel sits high in Peru's Andes.",
+                  "response": "Machu Picchu",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "A gift from France, this copper monument was dedicated in New York Harbor in 1886.",
+                  "response": "The Statue of Liberty",
+                  "note": "Accept: Lady Liberty.",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Literature",
+              "intro": "Every response is a book title.",
+              "clues": [
+                {
+                  "clue": "Atticus Finch is the lawyer at the center of Harper Lee's novel.",
+                  "response": "To Kill a Mockingbird",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Herman Melville's novel follows Captain Ahab's hunt for a white whale.",
+                  "response": "Moby-Dick",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "George Orwell's novel introduced Big Brother and the Thought Police.",
+                  "response": "1984",
+                  "note": "Accept: Nineteen Eighty-Four. Not: Animal Farm.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "A green light across the bay from West Egg haunts this F. Scott Fitzgerald novel.",
+                  "response": "The Great Gatsby",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Mary Shelley's 1818 novel is subtitled \"The Modern Prometheus.\"",
+                  "response": "Frankenstein",
+                  "note": "",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Oceans & Seas",
+              "intro": "Every response is a body of water.",
+              "clues": [
+                {
+                  "clue": "It's the largest and deepest ocean on Earth.",
+                  "response": "The Pacific Ocean",
+                  "note": "Accept: Pacific.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "This ocean separates the Americas from Europe and Africa.",
+                  "response": "The Atlantic Ocean",
+                  "note": "Accept: Atlantic.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "So salty you float with no effort, it lies between Israel and Jordan.",
+                  "response": "The Dead Sea",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The world's largest lake by area, it borders Russia, Iran and Kazakhstan.",
+                  "response": "The Caspian Sea",
+                  "note": "Not: Lake Superior.",
+                  "daily_double": true
+                },
+                {
+                  "clue": "This ocean encircles Antarctica.",
+                  "response": "The Southern Ocean",
+                  "note": "Accept: Antarctic Ocean.",
+                  "daily_double": false
+                }
+              ]
+            },
+            {
+              "title": "Inventions",
+              "intro": "Every response is an invention.",
+              "clues": [
+                {
+                  "clue": "Alexander Graham Bell got the 1876 patent for this.",
+                  "response": "The telephone",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "The Wright brothers flew the first powered one at Kitty Hawk in 1903.",
+                  "response": "The airplane",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Johannes Gutenberg's 15th-century invention spread books across Europe.",
+                  "response": "The printing press",
+                  "note": "",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Galileo improved this 1608 Dutch invention and pointed it at Jupiter's moons.",
+                  "response": "The telescope",
+                  "note": "Not: microscope.",
+                  "daily_double": false
+                },
+                {
+                  "clue": "Percy Spencer invented this kitchen appliance after radar equipment melted a candy bar in his pocket.",
+                  "response": "The microwave oven",
+                  "note": "Accept: microwave.",
+                  "daily_double": false
+                }
+              ]
+            }
+          ]
+        },
+        "final": {
+          "category": "Holiday Songs",
+          "clue": "Originally titled \"One Horse Open Sleigh,\" James Lord Pierpont's 1857 song became this Christmas classic.",
+          "response": "Jingle Bells"
+        },
+        "tiebreaker": {
+          "category": "Holiday Songs",
+          "clue": "In \"The Twelve Days of Christmas,\" this many lords are a-leaping.",
+          "response": "Ten",
+          "note": "Not: nine (ladies dancing) or eleven (pipers piping)."
+        },
+        "team_names": {
+          "left": "Team Left",
+          "center": "Team Center",
+          "right": "Team Right"
+        }
+      },
+      "live_state": {
+        "version": 1,
+        "round": "single",
+        "phase": "revealed",
+        "scores": {
+          "left": 0,
+          "center": 0,
+          "right": 1400
+        },
+        "control": "right",
+        "played": [
+          "single:5:4",
+          "single:5:0",
+          "single:5:1",
+          "single:0:2",
+          "single:0:4",
+          "single:4:4",
+          "single:4:3",
+          "single:1:4",
+          "single:1:3",
+          "single:1:2",
+          "single:2:4",
+          "single:3:3",
+          "single:5:3",
+          "single:2:1"
+        ],
+        "daily_doubles": {
+          "single": [
+            "single:3:3"
+          ]
+        },
+        "current": {
+          "round": "single",
+          "cat": 2,
+          "row": 1,
+          "daily_double": false,
+          "wager": null,
+          "locked_teams": [],
+          "buzzed_team": "right",
+          "buzzed_player": "Livvy",
+          "outcome": "correct",
+          "control_at_pick": "right"
+        },
+        "timer": null,
+        "times_up": false,
+        "final": null,
+        "seq": 494,
+        "settings": {
+          "buzz_window": 10,
+          "answer": 10,
+          "final": 60
+        },
+        "categories_revealed": 6,
+        "tiebreak": null,
+        "undo": [
+          {
+            "team": "left",
+            "delta": -1000,
+            "control_changed": false,
+            "prev_control": "left",
+            "clue_key": "single:5:4",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": 0,
+                "center": 0,
+                "right": 0
+              },
+              "control": "left",
+              "played": [
+                "single:5:4"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 5,
+                "row": 4,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": null,
+              "times_up": true,
+              "final": null,
+              "seq": 405,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": false,
+            "kind": "judge"
+          },
+          {
+            "team": "right",
+            "delta": -1000,
+            "control_changed": false,
+            "prev_control": "left",
+            "clue_key": "single:5:4",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": -1000,
+                "center": 0,
+                "right": 0
+              },
+              "control": "left",
+              "played": [
+                "single:5:4"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 5,
+                "row": 4,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [
+                  "left"
+                ],
+                "buzzed_team": "right",
+                "buzzed_player": "Livvy",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": null,
+              "times_up": true,
+              "final": null,
+              "seq": 409,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": false,
+            "kind": "judge"
+          },
+          {
+            "team": "left",
+            "delta": 200,
+            "control_changed": false,
+            "prev_control": "left",
+            "clue_key": "single:5:0",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": -1000,
+                "center": 0,
+                "right": -1000
+              },
+              "control": "left",
+              "played": [
+                "single:5:4",
+                "single:5:0"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 5,
+                "row": 0,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": {
+                "kind": "lead_in",
+                "duration": 3.0,
+                "started_at": 1797551614.0892522
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 415,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": true,
+            "kind": "judge"
+          },
+          {
+            "team": "left",
+            "delta": -400,
+            "control_changed": false,
+            "prev_control": "left",
+            "clue_key": "single:5:1",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": -800,
+                "center": 0,
+                "right": -1000
+              },
+              "control": "left",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 5,
+                "row": 1,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797551633.1716425
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 421,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": false,
+            "kind": "judge"
+          },
+          {
+            "team": "left",
+            "delta": 600,
+            "control_changed": false,
+            "prev_control": "left",
+            "clue_key": "single:0:2",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": -1200,
+                "center": 0,
+                "right": -1000
+              },
+              "control": "left",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 0,
+                "row": 2,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797551664.1139913
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 428,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": true,
+            "kind": "judge"
+          },
+          {
+            "team": "left",
+            "delta": 1000,
+            "control_changed": false,
+            "prev_control": "left",
+            "clue_key": "single:0:4",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": -600,
+                "center": 0,
+                "right": -1000
+              },
+              "control": "left",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 0,
+                "row": 4,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797551680.634758
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 434,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": true,
+            "kind": "judge"
+          },
+          {
+            "team": "left",
+            "delta": -1000,
+            "control_changed": false,
+            "prev_control": "left",
+            "clue_key": "single:4:4",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": 400,
+                "center": 0,
+                "right": -1000
+              },
+              "control": "left",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 4,
+                "row": 4,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797551707.0362253
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 440,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": false,
+            "kind": "judge"
+          },
+          {
+            "team": "right",
+            "delta": 1000,
+            "control_changed": true,
+            "prev_control": "left",
+            "clue_key": "single:4:4",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": -600,
+                "center": 0,
+                "right": -1000
+              },
+              "control": "left",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 4,
+                "row": 4,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [
+                  "left"
+                ],
+                "buzzed_team": "right",
+                "buzzed_player": "Livvy",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797551716.9772053
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 443,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": true,
+            "kind": "judge"
+          },
+          {
+            "team": "left",
+            "delta": -800,
+            "control_changed": false,
+            "prev_control": "right",
+            "clue_key": "single:4:3",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": -600,
+                "center": 0,
+                "right": 0
+              },
+              "control": "right",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4",
+                "single:4:3"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 4,
+                "row": 3,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "right"
+              },
+              "timer": {
+                "kind": "lead_in",
+                "duration": 3.0,
+                "started_at": 1797551737.1593015
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 448,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": false,
+            "kind": "judge"
+          },
+          {
+            "team": "right",
+            "delta": -800,
+            "control_changed": false,
+            "prev_control": "right",
+            "clue_key": "single:4:3",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": -1400,
+                "center": 0,
+                "right": 0
+              },
+              "control": "right",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4",
+                "single:4:3"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 4,
+                "row": 3,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [
+                  "left"
+                ],
+                "buzzed_team": "right",
+                "buzzed_player": "Livvy",
+                "outcome": null,
+                "control_at_pick": "right"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797551748.3698134
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 451,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": false,
+            "kind": "judge"
+          },
+          {
+            "team": "left",
+            "delta": 1000,
+            "control_changed": true,
+            "prev_control": "right",
+            "clue_key": "single:1:4",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": -1400,
+                "center": 0,
+                "right": -800
+              },
+              "control": "right",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4",
+                "single:4:3",
+                "single:1:4"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 1,
+                "row": 4,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "right"
+              },
+              "timer": {
+                "kind": "lead_in",
+                "duration": 3.0,
+                "started_at": 1797551796.3305063
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 457,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": true,
+            "kind": "judge"
+          },
+          {
+            "team": "left",
+            "delta": 800,
+            "control_changed": false,
+            "prev_control": "left",
+            "clue_key": "single:1:3",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": -400,
+                "center": 0,
+                "right": -800
+              },
+              "control": "left",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4",
+                "single:4:3",
+                "single:1:4",
+                "single:1:3"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 1,
+                "row": 3,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797551841.0374062
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 463,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": true,
+            "kind": "judge"
+          },
+          {
+            "team": "left",
+            "delta": 600,
+            "control_changed": false,
+            "prev_control": "left",
+            "clue_key": "single:1:2",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": 400,
+                "center": 0,
+                "right": -800
+              },
+              "control": "left",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4",
+                "single:4:3",
+                "single:1:4",
+                "single:1:3",
+                "single:1:2"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 1,
+                "row": 2,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": {
+                "kind": "lead_in",
+                "duration": 3.0,
+                "started_at": 1797551854.3403223
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 468,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": true,
+            "kind": "judge"
+          },
+          {
+            "team": "left",
+            "delta": -1000,
+            "control_changed": false,
+            "prev_control": "left",
+            "clue_key": "single:2:4",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": 1000,
+                "center": 0,
+                "right": -800
+              },
+              "control": "left",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4",
+                "single:4:3",
+                "single:1:4",
+                "single:1:3",
+                "single:1:2",
+                "single:2:4"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 2,
+                "row": 4,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "left",
+                "buzzed_player": "Kaydubs",
+                "outcome": null,
+                "control_at_pick": "left"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797551903.4550488
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 474,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": false,
+            "kind": "judge"
+          },
+          {
+            "team": "right",
+            "delta": 1000,
+            "control_changed": false,
+            "prev_control": "right",
+            "clue_key": "single:3:3",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": 0,
+                "center": 0,
+                "right": -800
+              },
+              "control": "right",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4",
+                "single:4:3",
+                "single:1:4",
+                "single:1:3",
+                "single:1:2",
+                "single:2:4",
+                "single:3:3"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 3,
+                "row": 3,
+                "daily_double": true,
+                "wager": 1000,
+                "locked_teams": [],
+                "buzzed_team": "right",
+                "buzzed_player": null,
+                "outcome": null,
+                "control_at_pick": "right"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797551995.1492167
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 481,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": true,
+            "kind": "judge"
+          },
+          {
+            "team": "right",
+            "delta": 800,
+            "control_changed": false,
+            "prev_control": "right",
+            "clue_key": "single:5:3",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": 0,
+                "center": 0,
+                "right": 200
+              },
+              "control": "right",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4",
+                "single:4:3",
+                "single:1:4",
+                "single:1:3",
+                "single:1:2",
+                "single:2:4",
+                "single:3:3",
+                "single:5:3"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 5,
+                "row": 3,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "right",
+                "buzzed_player": "Livvy",
+                "outcome": null,
+                "control_at_pick": "right"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797552024.8525183
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 487,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": true,
+            "kind": "judge"
+          },
+          {
+            "team": "right",
+            "delta": 400,
+            "control_changed": false,
+            "prev_control": "right",
+            "clue_key": "single:2:1",
+            "before": {
+              "version": 1,
+              "round": "single",
+              "phase": "answering",
+              "scores": {
+                "left": 0,
+                "center": 0,
+                "right": 1000
+              },
+              "control": "right",
+              "played": [
+                "single:5:4",
+                "single:5:0",
+                "single:5:1",
+                "single:0:2",
+                "single:0:4",
+                "single:4:4",
+                "single:4:3",
+                "single:1:4",
+                "single:1:3",
+                "single:1:2",
+                "single:2:4",
+                "single:3:3",
+                "single:5:3",
+                "single:2:1"
+              ],
+              "daily_doubles": {
+                "single": [
+                  "single:3:3"
+                ]
+              },
+              "current": {
+                "round": "single",
+                "cat": 2,
+                "row": 1,
+                "daily_double": false,
+                "wager": null,
+                "locked_teams": [],
+                "buzzed_team": "right",
+                "buzzed_player": "Livvy",
+                "outcome": null,
+                "control_at_pick": "right"
+              },
+              "timer": {
+                "kind": "answer",
+                "duration": 10.0,
+                "started_at": 1797552039.9538376
+              },
+              "times_up": false,
+              "final": null,
+              "seq": 493,
+              "settings": {
+                "buzz_window": 10,
+                "answer": 10,
+                "final": 60
+              },
+              "categories_revealed": 6,
+              "tiebreak": null
+            },
+            "adjustments": {},
+            "correct": true,
+            "kind": "judge"
+          }
+        ]
+      }
+    }
+  ]
+}
