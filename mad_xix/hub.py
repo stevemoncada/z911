@@ -29,13 +29,16 @@ Whatever is saved when the Final clock runs out is the team's response; a missin
 ``lock_wagers``.
 
 ``hello`` must come first and may be re-sent (e.g. a phone switching team or name; a connection's
-device id is fixed by its first player hello). During ``final_wagers``, ``final_locked`` and
-``final_answering`` teams are locked: a player hello naming a different team from the one that
-connection or device id last joined gets ``error`` "teams are locked during Final" (the hub keeps
-each device's last team in memory). Rejoining the same team, or a device id the hub hasn't seen
-joining any team, is fine; switching works again from ``final_reveal`` on. Teams are locked the
-same way while the tiebreaker is live (``tiebreak_category`` through ``tiebreak_answering``), so a
-phone can't hop onto a tied team. A player ``name`` is
+device id is fixed by its first player hello). Teams lock once the game has started
+(``GameEngine.started``: a clue picked, i.e. a played cell, a clue up, or past Single) and stay
+locked until ``reset_game``: a player hello naming a different team from the one that connection
+or device id last joined gets ``error`` "teams are locked once the game starts" (the hub keeps
+each device's last team in memory only; a restart forgets it). In ``final_wagers``,
+``final_locked``, ``final_answering`` and the live tiebreaker (``tiebreak_category`` through
+``tiebreak_answering``) the same refusal says "teams are locked during Final". Rejoining the same
+team (a reconnect or a rename), or a device id the hub hasn't seen joining any team (a late
+arrival), is always fine. The public projection's ``teams_locked`` tells phones to hide their
+"change name / team" link. A player ``name`` is
 required: it is trimmed and runs of spaces collapsed, then must be 1-20 ASCII letters/digits with
 single spaces between words (``content.normalize_player_name``); anything else is an ``error``.
 
@@ -91,7 +94,14 @@ from .content import (
     normalize_player_name,
     normalize_team_names,
 )
-from .engine import HOST_COMMANDS, PLAYER_COMMANDS, BuzzResult, GameEngine, GameError, Phase
+from .engine import (
+    FINAL_TEAM_LOCK_PHASES,
+    HOST_COMMANDS,
+    PLAYER_COMMANDS,
+    BuzzResult,
+    GameEngine,
+    GameError,
+)
 
 log = logging.getLogger("mad_xix.hub")
 
@@ -102,20 +112,9 @@ MAX_MESSAGE_CHARS = 8_192
 MAX_DEVICE_ID_CHARS = 64
 MAX_OUTBOX = 256
 
-# Final phases in which a phone can't move to another team (its team shares one wager/response box).
-# Also while the tiebreaker is live, so nobody hops onto a tied team.
-TEAM_LOCK_PHASES = frozenset(
-    {
-        Phase.FINAL_WAGERS,
-        Phase.FINAL_LOCKED,
-        Phase.FINAL_ANSWERING,
-        Phase.TIEBREAK_CATEGORY,
-        Phase.TIEBREAK_READING,
-        Phase.TIEBREAK_OPEN,
-        Phase.TIEBREAK_ANSWERING,
-    }
-)
+TEAM_LOCK_PHASES = FINAL_TEAM_LOCK_PHASES  # Final/tiebreaker lock: its own message
 TEAMS_LOCKED = "teams are locked during Final"
+TEAMS_LOCKED_STARTED = "teams are locked once the game starts"
 # Host commands the hub handles itself (content edits, not engine transitions).
 HUB_HOST_COMMANDS = frozenset({"set_team_names", "set_active_game"})
 
@@ -340,10 +339,14 @@ class Hub:
             if name is None:
                 raise GameError(PLAYER_NAME_RULE)
             team, device = cast(TeamId, raw_team), raw_device
-            # Final team lock: compare with this connection's / device's last team.
+            # Team lock (game started, or Final/tiebreaker): compare with this connection's /
+            # device's last team. Same team (e.g. a rename) and unseen devices are fine.
             prev = (conn.team if conn.role == "player" else None) or self._device_team.get(device)
-            if self._engine().state.phase in TEAM_LOCK_PHASES and prev not in (None, team):
-                raise GameError(TEAMS_LOCKED)
+            engine = self._engine()
+            if engine.teams_locked and prev not in (None, team):
+                if engine.state.phase in TEAM_LOCK_PHASES:
+                    raise GameError(TEAMS_LOCKED)
+                raise GameError(TEAMS_LOCKED_STARTED)
             self._device_team[device] = team
         conn.role, conn.team, conn.name = role, team, name
         conn.authed = role == "host" and conn.host_user is not None

@@ -19,7 +19,7 @@ from mad_xix.engine import (
     Phase,
     TimerKind,
 )
-from mad_xix.hub import Hub
+from mad_xix.hub import TEAMS_LOCKED_STARTED, Hub
 from tests.test_final_shared_box import _hello, _joined, _refused, _say
 
 
@@ -438,7 +438,10 @@ def test_hub_non_tied_phone_gets_team_locked_and_teams_lock(
     tb = engine.projection("public", "right")["tiebreak"]
     assert tb["buzzed_team"] == "left" and tb["buzzed_player"] == "Lou"
     engine.judge(True)
-    assert _joined(_say(hub, rita, _hello("left", "R1", "Rita")), "left")  # done: unlocked
+    # Done: the tiebreaker lock is over, but the game has started, so still locked (Z91-1037).
+    assert {"type": "error", "message": TEAMS_LOCKED_STARTED} in _say(
+        hub, rita, _hello("left", "R1", "Rita")
+    )
 
 
 def test_tiebreak_early_buzz_uses_lockout_setting(

@@ -44,6 +44,7 @@
   const TYPING_MS = 1500; // a phone typed within this long is "typing": keep its local text
   const FLUSH_AT_S = 1.0; // send unsent Final text when this much of the clock is left
   // No team switching (Final's shared boxes; the live tiebreaker, so nobody hops onto a tied team).
+  // The server also sends `teams_locked` (true from the game's first pick until a reset; Z91-1037).
   const LOCKED_PHASES = [
     "final_wagers",
     "final_locked",
@@ -455,7 +456,7 @@
       if (standings) renderStandings(s);
     }
 
-    show($("switch"), !(s && LOCKED_PHASES.includes(s.phase)), "inline");
+    show($("switch"), !(s && (s.teams_locked || LOCKED_PHASES.includes(s.phase))), "inline");
     if (now < noteUntil && note) subline = note;
     $("headline").textContent = headline;
     $("subline").textContent = subline;
@@ -577,12 +578,14 @@
       onError(m) {
         if (/^team must be/.test(m.message || "")) localStorage.removeItem(TEAM_KEY);
         if (/^teams are locked/.test(m.message || "")) {
-          // Picked a different team during Final (e.g. from the pick screen): back to picking.
+          // Picked a different team once the game started / during Final (e.g. from the pick
+          // screen): back to picking.
           localStorage.removeItem(TEAM_KEY);
           last = null;
           prevPhase = null;
           const hint = $("name-hint");
-          hint.textContent = "Teams are locked during Final — rejoin the team you were on.";
+          const when = /Final/.test(m.message) ? "during Final" : "once the game starts";
+          hint.textContent = `Teams are locked ${when} — rejoin the team you were on.`;
           hint.classList.add("text-red-300");
           hint.classList.remove("text-white/60");
         }
