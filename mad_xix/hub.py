@@ -18,6 +18,13 @@ Client -> server
            (the outgoing game's live state stays saved, so switching back resumes it; timer
            settings carry over). Everyone gets the new game's state; an unknown id is an
            ``error`` "no such game"
+    {"type": "show_join_qr", "show": bool}
+        -- host only, handled here: show/hide the full-screen "join the game" QR on the board
+           (``/mad-xix/join.svg`` -> ``<public url>/mad-xix/play``). Hub memory only: not engine
+           state, never persisted, untouched by undo/reset/game switches. Allowed only between
+           clues (``JOIN_QR_PHASES``: ``board``, ``final_standings``, ``tiebreak_done``); showing
+           it elsewhere is an ``error``, and any transition into another phase (a clue picked, a
+           Daily Double, Final, the tiebreaker) clears it, so it never covers live play
 
 Final (players): each team has ONE shared wager and ONE shared response; phones send them live as
 teammates type (debounced, and on blur), last write wins, and every phone on the team sees the saved
@@ -58,7 +65,11 @@ team's buzz gets ``buzz_result`` ``team_locked``. Host commands: ``play_tiebreak
 
 Server -> client
     {"type": "welcome", "role": ..., "team": ..., "authed": bool}
-    {"type": "state", "state": <projection>}       -- on hello and after every transition
+    {"type": "state", "state": <projection>}       -- on hello and after every transition (and
+                                                       on a ``show_join_qr`` toggle); stamped at
+                                                       send time with ``server_time``, the timer's
+                                                       ``remaining`` and ``join_qr`` (bool; phones
+                                                       ignore it)
     {"type": "devices", "teams": {"left": n, ...}, "names": {"left": ["Bob", ...], ...},
      "boards": n, "hosts": n}                       -- authed hosts; names sorted, distinct
     {"type": "games", "games": [{"id": n, "name": "...", "active": bool}, ...]}
@@ -101,6 +112,7 @@ from .engine import (
     BuzzResult,
     GameEngine,
     GameError,
+    Phase,
 )
 
 log = logging.getLogger("mad_xix.hub")
@@ -116,7 +128,9 @@ TEAM_LOCK_PHASES = FINAL_TEAM_LOCK_PHASES  # Final/tiebreaker lock: its own mess
 TEAMS_LOCKED = "teams are locked during Final"
 TEAMS_LOCKED_STARTED = "teams are locked once the game starts"
 # Host commands the hub handles itself (content edits, not engine transitions).
-HUB_HOST_COMMANDS = frozenset({"set_team_names", "set_active_game"})
+HUB_HOST_COMMANDS = frozenset({"set_team_names", "set_active_game", "show_join_qr"})
+# Phases where the join QR may cover the board (between clues); entering any other clears it.
+JOIN_QR_PHASES = frozenset({Phase.BOARD, Phase.FINAL_STANDINGS, Phase.TIEBREAK_DONE})
 
 ViewKey = tuple[str, TeamId | None]  # ("host", None) | ("public", None) | ("public", team)
 
@@ -169,6 +183,8 @@ class Hub:
         self._views_seq: int | None = None
         # Last team each player device id joined (in memory; for the Final team lock).
         self._device_team: dict[str, TeamId] = {}
+        # Full-screen join QR on the board (``show_join_qr``); hub memory only.
+        self.join_qr = False
 
     # ---- engine side -----------------------------------------------------------------------
 
@@ -178,6 +194,8 @@ class Hub:
 
     def broadcast_state(self) -> None:
         """Invalidate cached projections and queue a state send to every greeted connection."""
+        if self.join_qr and self._engine().state.phase not in JOIN_QR_PHASES:
+            self.join_qr = False  # play started: never cover a live clue
         self._views.clear()
         for conn in self.connections:
             if conn.role is not None:
@@ -199,7 +217,7 @@ class Hub:
             self._views[key] = proj
         # Timers tick without bumping seq, so re-stamp the time-dependent fields on every send.
         now = engine.scheduler.now()
-        fresh = {**proj, "server_time": now}
+        fresh = {**proj, "server_time": now, "join_qr": self.join_qr}
         timer = proj.get("timer")
         if timer is not None:
             fresh["timer"] = {**timer, "remaining": max(0.0, timer["deadline"] - now)}
@@ -283,6 +301,8 @@ class Hub:
                 self._team_names(msg)
             elif kind == "set_active_game":
                 self._active_game(msg)
+            elif kind == "show_join_qr":
+                self._show_join_qr(msg)
             else:
                 self._engine().apply(msg)
             return
@@ -318,6 +338,18 @@ class Hub:
         except LookupError as e:
             raise GameError("no such game") from e
         self._refresh_games()  # also covers a switch to the already-active game (no transition)
+
+    def _show_join_qr(self, msg: Mapping[str, Any]) -> None:
+        show = msg.get("show")
+        if not isinstance(show, bool):
+            raise GameError("show must be true or false")
+        if show and self._engine().state.phase not in JOIN_QR_PHASES:
+            raise GameError("the join QR can only go up between clues")
+        if show != self.join_qr:
+            self.join_qr = show
+            for conn in self.connections:  # views are unchanged: just re-send with the new stamp
+                if conn.role is not None:
+                    self._queue_state(conn)
 
     def _hello(self, conn: Connection, msg: Mapping[str, Any]) -> None:
         role = msg.get("role")

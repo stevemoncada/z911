@@ -164,7 +164,17 @@
     else if (view === "v-standings") renderStandings(s);
 
     if (started) S.think(s.phase === "final_answering");
+    renderJoinQr(s);
     tickClocks();
+  }
+
+  // Join QR (host toggle; the hub clears it once a clue is picked). Display text = this page's host.
+  $("join-url").textContent = `${location.host}/mad-xix/play`;
+  function renderJoinQr(s) {
+    const on = !!s.join_qr;
+    const el = $("join-qr");
+    el.classList.toggle("on", on);
+    el.setAttribute("aria-hidden", on ? "false" : "true");
   }
 
   // Title last rendered per column: null = hidden (blank tile, category reveal), undefined = never

@@ -1179,6 +1179,77 @@
   filter: grayscale(0.7);
 }
 
+/* ---- join QR: full-stage, above the wash (z 30), below the Tap to start screen (fixed, z 50) ---- */
+.join-qr {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 1.1);
+  background:
+    repeating-conic-gradient(from 0deg at 50% 46%, #0a12f0 0deg 10deg, #050aa8 10deg 20deg),
+    var(--color-jeopardy-blue);
+  box-shadow: inset 0 0 calc(var(--u) * 12) #000;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.5s ease,
+    visibility 0s linear 0.5s;
+}
+.join-qr.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.5s ease;
+}
+.join-title {
+  margin: 0;
+  font-family: var(--font-block);
+  font-size: calc(var(--u) * 5.4);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-jeopardy-gold);
+  text-shadow:
+    calc(var(--u) * 0.3) calc(var(--u) * 0.3) 0 #000,
+    0 0 calc(var(--u) * 3) color-mix(in srgb, var(--color-jeopardy-gold) 40%, transparent);
+}
+.join-card {
+  /* white card = extra quiet zone around the code's own 4-module border */
+  padding: calc(var(--u) * 0.6);
+  border-radius: calc(var(--u) * 1);
+  background: #fff;
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.35) var(--color-jeopardy-gold),
+    0 0 0 calc(var(--u) * 0.6) #000,
+    0 calc(var(--u) * 0.8) calc(var(--u) * 3) rgb(0 0 0 / 0.6);
+}
+.join-code {
+  display: block;
+  width: calc(var(--u) * 32);
+  height: calc(var(--u) * 32);
+  image-rendering: pixelated;
+}
+.join-sub {
+  margin: calc(var(--u) * 0.6) 0 0;
+  font-family: var(--font-display);
+  font-size: calc(var(--u) * 2.1);
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: calc(var(--u) * 0.18) calc(var(--u) * 0.18) 0 #000;
+}
+.join-url {
+  margin: 0;
+  font-family: var(--font-block);
+  font-size: calc(var(--u) * 2.6);
+  letter-spacing: 0.03em;
+  color: var(--color-jeopardy-gold);
+  text-shadow: calc(var(--u) * 0.18) calc(var(--u) * 0.18) 0 #000;
+}
+
 /* ---- overlays ---- */
 .start-screen {
   position: fixed;
@@ -1295,6 +1366,10 @@
   .buzz-wash.go .wash-streak {
     opacity: 0;
   }
+  .join-qr,
+  .join-qr.on {
+    transition: none;
+  }
 }
 
 /* ==== Host (phone, /mad-xix/host) ============================================================
@@ -1315,6 +1390,14 @@
 }
 .host-chip:active {
   transform: scale(0.96);
+}
+.host-chip:disabled {
+  opacity: 0.35;
+}
+.host-chip.qr-on {
+  background: var(--color-jeopardy-gold);
+  color: var(--color-jeopardy-deep);
+  box-shadow: 0 0 0 2px #fff;
 }
 .host-chip.undo-hot {
   background: var(--color-jeopardy-gold);

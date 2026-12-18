@@ -398,6 +398,8 @@
 
   // ---- main render -------------------------------------------------------------------------
 
+  const JOIN_QR_PHASES = ["board", "final_standings", "tiebreak_done"]; // hub.JOIN_QR_PHASES
+
   function render() {
     const s = last;
     if (!s) return;
@@ -421,6 +423,11 @@
     show(undo, !!s.can_undo, null);
     undo.classList.toggle("undo-hot", ["revealed", "final_reveal", "tiebreak_done"].includes(s.phase));
     $("tools-undo").disabled = !s.can_undo;
+    // Join QR on the board: lit while shown; only offered between clues (the hub hides it on a pick).
+    const qr = $("qr-toggle");
+    qr.classList.toggle("qr-on", !!s.join_qr);
+    qr.setAttribute("aria-pressed", s.join_qr ? "true" : "false");
+    qr.disabled = !s.join_qr && !JOIN_QR_PHASES.includes(s.phase);
 
     renderTeams(s);
     renderClock(s);
@@ -826,6 +833,7 @@
     $("tools-undo").addEventListener("click", () => send("undo"));
     $("tools-reset").addEventListener("click", askReset);
     $("undo").addEventListener("click", () => send("undo"));
+    $("qr-toggle").addEventListener("click", () => send("show_join_qr", { show: !(last && last.join_qr) }));
     $("confirm-no").addEventListener("click", () => show($("confirm"), false, null));
     $("confirm-yes").addEventListener("click", () => {
       show($("confirm"), false, null);
