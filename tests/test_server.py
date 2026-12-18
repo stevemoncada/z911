@@ -728,3 +728,74 @@ async def _device_pinned(tmp_path: Path) -> None:
 
 def test_device_id_is_pinned_per_connection(tmp_path: Path) -> None:
     run(_device_pinned, tmp_path)
+
+
+# ---- join QR on the board --------------------------------------------------------------------
+
+
+async def _join_qr(tmp_path: Path) -> None:
+    async with (
+        game_server(tmp_path) as addr,
+        host_page(addr) as host,
+        client(addr, {"role": "board"}) as board,
+        client(addr, {"role": "player", "team": "left", "device": "L1", "name": "Pl L1"}) as left,
+        client(addr, {"role": "host"}) as anon,
+        httpx.AsyncClient(base_url=f"http://{addr}") as http,
+    ):
+        # The QR image: SVG for <public url>/mad-xix/play, no-cache.
+        r = await http.get("/mad-xix/join.svg")
+        assert r.status_code == 200
+        assert r.headers["content-type"].startswith("image/svg+xml")
+        assert r.headers["cache-control"] == "no-cache"
+        assert r.text.startswith("<svg") and "viewBox" in r.text
+        assert r.content == server.join_qr_svg("http://127.0.0.1:8911")
+
+        # Off by default, stamped on every state.
+        assert (await board.state())["join_qr"] is False
+        await host.state(lambda s: s["join_qr"] is False)
+
+        # Only the authed host can toggle it; bad input is an error to the sender.
+        await anon.send({"type": "show_join_qr", "show": True})
+        assert await anon.error() == "sign in as the host first"
+        await left.send({"type": "show_join_qr", "show": True})
+        assert await left.error() == "that's a host action"
+        await board.send({"type": "show_join_qr", "show": True})
+        assert await board.error() == "that's a host action"
+        for bad in ("yes", 1, None):
+            await host.send({"type": "show_join_qr", "show": bad})
+            assert await host.error() == "show must be true or false", bad
+
+        # Host toggles it: everyone gets it (phones just ignore it); live state is untouched.
+        before = APPS[addr].state.active.engine.state.seq
+        await host.send({"type": "show_join_qr", "show": True})
+        assert (await board.state(lambda s: s["join_qr"]))["phase"] == "board"
+        await host.state(lambda s: s["join_qr"] is True)
+        await left.state(lambda s: s["join_qr"] is True)
+        engine = APPS[addr].state.active.engine
+        assert engine.state.seq == before
+        assert "join_qr" not in json.dumps(engine.snapshot())
+
+        # Category reveals keep it up; picking a clue hides it.
+        await host.send({"type": "reveal_all_categories"})
+        await board.state(lambda s: s["board"]["categories"][5]["title"] is not None)
+        await host.send({"type": "set_control", "team": "left"})
+        await board.state(lambda s: s["control"] == "left")
+        assert APPS[addr].state.hub.join_qr is True
+        await host.send({"type": "pick_clue", "cat": 0, "row": 0})
+        picked = await board.state(phase("reading"))
+        assert picked["join_qr"] is False
+
+        # Not while a clue is up; fine again once back on the board.
+        await host.send({"type": "show_join_qr", "show": True})
+        assert await host.error() == "the join QR can only go up between clues"
+        await host.send({"type": "cancel_clue"})
+        await board.state(phase("board"))
+        await host.send({"type": "show_join_qr", "show": True})
+        await board.state(lambda s: s["join_qr"] is True)
+        await host.send({"type": "show_join_qr", "show": False})
+        await board.state(lambda s: s["join_qr"] is False)
+        await host.alive()
+
+
+def test_host_toggles_join_qr(tmp_path: Path) -> None:
+    run(_join_qr, tmp_path)

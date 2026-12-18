@@ -13,7 +13,7 @@ with the `cdk` AWS profile.
 | Chooser | https://z911empire.com/mad-xix | Links to all three. |
 | MCP (Claude Desktop) | https://z911empire.com/mcp | Clue editor connector. |
 
-Tip: put the player link on the TV or a QR code before the game starts.
+Tip: tap **QR** in the host phone's header to put a full-screen join QR code (→ `/mad-xix/play`) on the TV while people arrive.
 
 ## Host sign-in (Clerk, no PIN)
 
@@ -50,6 +50,11 @@ If the iPad sleeps or the page reloads, tap to start again. The game state lives
 nothing is lost.
 
 ## Run the game (host phone)
+
+**Join QR.** While people arrive, tap the **QR** chip in the header (it lights gold): the TV shows a big
+QR code for the player page, the URL and "Scan to join · pick your team and name". Tap it again to
+hide it. It only goes up between clues (board, final standings) and hides itself as soon as a clue is
+picked, so it never covers live play. Phones don't show it.
 
 **Category reveal.** Single and Double start with the six category titles hidden on the TV. The
 bottom bar says **Reveal next**: each tap flips the next title in, left to right. The phone shows the
@@ -201,7 +206,7 @@ Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.m
       **Demo** is active. It refuses to run on any other game. **Close every player page (`/mad-xix/play`) first**: it also refuses to run while real phones are connected.
 - [ ] Host phone signed in. Board cast, tapped to start, sound on, Guided Access on.
 - [ ] Active game is the real one (`make activate-game` lists it), reset to $0.
-- [ ] Player link shared.
+- [ ] Player link shared (or the join QR up on the TV: **QR** chip on the host phone).
 
 ## Afterwards: export and teardown
 

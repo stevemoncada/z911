@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import io
 import logging
 import mimetypes
 import os
@@ -34,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+import segno
 from mcp.server.streamable_http_manager import StreamableHTTPASGIApp
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
@@ -236,6 +238,7 @@ def create_app(
         Route("/mad-xix/healthz", _healthz),
         Route("/mad-xix/teams", _teams),
         Route("/mad-xix/audio", _audio),
+        Route("/mad-xix/join.svg", _join_qr(config.auth.public_url)),
         Route("/mad-xix/auth/login", login.login),
         Route("/mad-xix/auth/callback", login.callback),
         Route("/mad-xix/auth/logout", login.logout, methods=["POST"]),
@@ -332,6 +335,36 @@ def audio_manifest() -> dict[str, str]:
 def _audio(_request: Request) -> Response:
     """Which cues have custom sound files (computed per request, so a new file needs no restart)."""
     return JSONResponse({"cues": audio_manifest()}, headers={"Cache-Control": "no-cache"})
+
+
+PLAY_PATH = "/mad-xix/play"
+
+
+def join_qr_svg(public_url: str) -> bytes:
+    """QR code (SVG) for ``<public_url>/mad-xix/play``: black modules on white with the full
+    4-module quiet zone, sized by its viewBox only (the board scales it)."""
+    qr = segno.make(public_url.rstrip("/") + PLAY_PATH, error="m", micro=False)
+    buf = io.BytesIO()
+    qr.save(
+        buf,
+        kind="svg",
+        border=4,
+        dark="#000",
+        light="#fff",
+        xmldecl=False,
+        omitsize=True,
+        title="Scan to join MAD XIX",
+    )
+    return buf.getvalue()
+
+
+def _join_qr(public_url: str) -> Callable[[Request], Response]:
+    svg = join_qr_svg(public_url)  # the URL is fixed per process: render once
+
+    def endpoint(_request: Request) -> Response:
+        return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-cache"})
+
+    return endpoint
 
 
 def _healthz(request: Request) -> Response:
