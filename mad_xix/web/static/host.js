@@ -407,6 +407,7 @@
     renderClock(s);
     renderToolsSheet(s);
     renderSettingsSheet(s);
+    renderTeamNames(s);
 
     let headline = "";
     let subline = "";
@@ -869,6 +870,53 @@
     d.textContent = allDefault ? "Defaults (in use)" : "Defaults";
   }
 
+  // Team names: inputs are refilled from state only while the host isn't editing them (not
+  // focused, and not holding unsaved text that differs from the saved name).
+  const DEFAULT_TEAM_NAMES = { left: "Left", center: "Center", right: "Right" }; // content.DEFAULT_TEAM_NAMES
+  let teamNamesSaving = false;
+  const teamInputs = () => Array.from(document.querySelectorAll("#team-names input[data-team]"));
+  const intendedName = (inp) => inp.value.trim() || DEFAULT_TEAM_NAMES[inp.dataset.team];
+
+  function renderTeamNames(s) {
+    let allSaved = true;
+    for (const inp of teamInputs()) {
+      const saved = nameOf(s, inp.dataset.team);
+      if (inp.dataset.dirty && intendedName(inp) === saved) delete inp.dataset.dirty;
+      if (inp.dataset.dirty) allSaved = false;
+      if (document.activeElement === inp || inp.dataset.dirty) continue;
+      if (inp.value !== saved) inp.value = saved;
+    }
+    if (teamNamesSaving && allSaved) {
+      teamNamesSaving = false;
+      toast("Team names saved", 1500);
+    }
+  }
+
+  function buildTeamNames() {
+    const form = $("team-names");
+    for (const inp of teamInputs()) {
+      inp.addEventListener("input", () => {
+        inp.dataset.dirty = "1";
+      });
+    }
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      if (!last) return;
+      const names = {};
+      for (const inp of teamInputs()) {
+        if (intendedName(inp) !== nameOf(last, inp.dataset.team)) names[inp.dataset.team] = inp.value.trim();
+      }
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (!Object.keys(names).length) {
+        for (const inp of teamInputs()) delete inp.dataset.dirty;
+        renderTeamNames(last);
+        return;
+      }
+      teamNamesSaving = true;
+      send("set_team_names", { names });
+    });
+  }
+
   function buildSettingsSheet() {
     $("settings-open").addEventListener("click", () => show($("settings"), true, null));
     $("settings-close").addEventListener("click", () => show($("settings"), false, null));
@@ -876,6 +924,7 @@
       if (ev.target === $("settings")) show($("settings"), false, null);
     });
     $("settings-defaults").addEventListener("click", () => send("reset_settings"));
+    buildTeamNames();
   }
 
   function askReset() {
@@ -912,6 +961,7 @@
       },
       onError(m) {
         for (const k of Object.keys(pendingSettings)) delete pendingSettings[k];
+        teamNamesSaving = false;
         toast(m.message || "Something went wrong");
       },
       onState(s) {

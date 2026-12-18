@@ -121,8 +121,11 @@ def test_set_category_update_clue_final_teams_and_daily_doubles() -> None:
             c, "update_clue", round="single", category=1, row=1, value=200, game=gid
         )
         await call(c, "set_final", category="Space", clue="Big red", response="Mars", game=gid)
-        teams = await call(c, "set_team_names", left="Sharks", right="  ", game=gid)
-        assert teams["team_names"] == {"left": "Sharks", "center": "Center", "right": "Right"}
+        teams = await call(c, "set_team_names", left="Sharks", right="Jets", game=gid)
+        assert teams["team_names"] == {"left": "Sharks", "center": "Center", "right": "Jets"}
+        teams = await call(c, "set_team_names", left=" Rays ", right="  ", game=gid)
+        assert teams["team_names"] == {"left": "Rays", "center": "Center", "right": "Right"}
+        assert "too long" in await fails(c, "set_team_names", center="y" * 25, game=gid)
 
         await call(
             c,

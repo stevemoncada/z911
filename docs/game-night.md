@@ -129,6 +129,12 @@ A change applies to the next clock started; one already running keeps its time. 
 restarts, Reset and Undo, and carry over when you switch the active game, so tune them on Rehearsal
 Friday and MAD XIX plays with them Saturday.
 
+**Team names** sit at the bottom of the same sheet: type the Left / Center / Right names (max 24
+characters; blank = the default "Left"/"Center"/"Right") and tap **Save team names**. The TV and
+every phone pick them up straight away; scores and the game in progress are untouched. They're saved
+into the active game's clues (the same as the Clue Editor's `set_team_names`), so they stay with that
+game: switching games brings that game's own names.
+
 ## Reset the game
 
 Host phone → **Scores ⋯** → **Reset game…** → confirm. Scores go to $0 and a fresh Single Jeopardy board

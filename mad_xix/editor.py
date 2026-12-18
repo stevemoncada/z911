@@ -20,12 +20,14 @@ from pydantic import BaseModel, Field
 
 from .content import (
     DAILY_DOUBLE_COUNT,
+    MAX_TEAM_NAME_LEN,
     NUM_CATEGORIES,
     NUM_ROWS,
     TEAMS,
     ContentError,
     Game,
     RoundId,
+    apply_team_names,
     clue_value,
 )
 from .store import ActiveGame, StoreError
@@ -415,21 +417,20 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
 
     @mcp.tool(
         description="Rename the three teams (podiums left, center, right as seen on the TV). "
-        "Only the names you pass change."
+        f"Only the names you pass change; a blank name resets that team to its default "
+        f"(Left/Center/Right); max {MAX_TEAM_NAME_LEN} characters. The host can also rename "
+        "teams from the host phone's Settings sheet."
     )
     async def set_team_names(
-        left: Annotated[str | None, Field(max_length=40)] = None,
-        center: Annotated[str | None, Field(max_length=40)] = None,
-        right: Annotated[str | None, Field(max_length=40)] = None,
+        left: str | None = None,
+        center: str | None = None,
+        right: str | None = None,
         game: GameArg = None,
     ) -> dict[str, Any]:
         new = {"left": left, "center": center, "right": right}
 
         def fn(g: Game) -> None:
-            for t in TEAMS:
-                name = new[t]
-                if name is not None and name.strip():
-                    g.team_names[t] = name.strip()
+            apply_team_names(g, new)
 
         gid, saved, is_active = edit(game, fn)
         return summary(gid, saved, is_active, team_names={t: saved.team_name(t) for t in TEAMS})

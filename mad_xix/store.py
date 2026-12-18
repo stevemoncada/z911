@@ -238,6 +238,12 @@ class ActiveGame:
         """Pick up content edits to the active game (live state untouched)."""
         self.engine.set_content(self.store.get_game(self.game_id))
 
+    def edit_content(self, fn: Callable[[Game], None]) -> Game:
+        """Read-modify-write the active game's content, then ``reload_content`` (broadcasts)."""
+        saved = self.store.update_game(self.game_id, fn)
+        self.reload_content()
+        return saved
+
 
 def activate_offline(store: GameStore, game_id: int) -> None:
     """Make ``game_id`` active without a running engine (``make activate-game``), carrying the

@@ -9,6 +9,10 @@ Client -> server
     {"type": "leave"}                               -- back to un-greeted (phone re-picking team)
     {"type": "ping"}
     {"type": <engine command>, ...args, "id": <optional, echoed on errors/results>}
+    {"type": "set_team_names", "names": {"left"?: str, "center"?: str, "right"?: str}}
+        -- host only, handled here (not the engine): saves the active game's team names (only the
+           keys passed; trimmed; blank = default name; max 24 chars) via the store, then
+           ``ActiveGame.reload_content`` (live state untouched; everyone gets the new names)
 
 Final (players): each team has ONE shared wager and ONE shared response; phones send them live as
 teammates type (debounced, and on blur), last write wins, and every phone on the team sees the saved
@@ -68,7 +72,15 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
-from .content import PLAYER_NAME_RULE, TEAMS, TeamId, is_team, normalize_player_name
+from .content import (
+    PLAYER_NAME_RULE,
+    TEAMS,
+    ContentError,
+    TeamId,
+    is_team,
+    normalize_player_name,
+    normalize_team_names,
+)
 from .engine import HOST_COMMANDS, PLAYER_COMMANDS, BuzzResult, GameEngine, GameError, Phase
 
 log = logging.getLogger("mad_xix.hub")
@@ -94,6 +106,8 @@ TEAM_LOCK_PHASES = frozenset(
     }
 )
 TEAMS_LOCKED = "teams are locked during Final"
+# Host commands the hub handles itself (content edits, not engine transitions).
+HUB_HOST_COMMANDS = frozenset({"set_team_names"})
 
 ViewKey = tuple[str, TeamId | None]  # ("host", None) | ("public", None) | ("public", team)
 
@@ -123,8 +137,15 @@ class Connection:
 
 
 class Hub:
-    def __init__(self, engine_getter: Callable[[], GameEngine]) -> None:
+    def __init__(
+        self,
+        engine_getter: Callable[[], GameEngine],
+        set_team_names: Callable[[Mapping[str, Any]], object] | None = None,
+    ) -> None:
         self._engine = engine_getter
+        # Hub-level host command ``set_team_names``: saves content (not engine state), so the
+        # server wires it to the store + ``ActiveGame.reload_content`` (which broadcasts).
+        self._set_team_names = set_team_names
         self.connections: set[Connection] = set()
         self._views: dict[ViewKey, dict[str, Any]] = {}
         self._views_seq: int | None = None
@@ -234,12 +255,15 @@ class Hub:
         if kind == "leave":
             self._leave(conn)
             return
-        if kind in HOST_COMMANDS:
+        if kind in HOST_COMMANDS or kind in HUB_HOST_COMMANDS:
             if conn.role != "host":
                 raise GameError("that's a host action")
             if not conn.authed:
                 raise GameError("sign in as the host first")
-            self._engine().apply(msg)
+            if kind == "set_team_names":
+                self._team_names(msg)
+            else:
+                self._engine().apply(msg)
             return
         if kind in PLAYER_COMMANDS:
             if conn.role != "player" or conn.team is None or conn.device is None:
@@ -250,6 +274,17 @@ class Hub:
                 self._buzz_result(conn, result, ref)
             return
         raise GameError(f"unknown message type {kind[:40]!r}")
+
+    def _team_names(self, msg: Mapping[str, Any]) -> None:
+        if self._set_team_names is None:
+            raise GameError("renaming teams isn't available here")
+        names = msg.get("names")
+        try:
+            normalize_team_names(names)  # validate up front: bad input never reaches the store
+        except ContentError as e:
+            raise GameError(str(e)) from e
+        assert isinstance(names, Mapping)
+        self._set_team_names(names)
 
     def _hello(self, conn: Connection, msg: Mapping[str, Any]) -> None:
         role = msg.get("role")

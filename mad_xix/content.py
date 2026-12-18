@@ -13,6 +13,7 @@ Clue values are not stored: they are derived from the round and row
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
@@ -67,6 +68,37 @@ def normalize_player_name(value: object) -> str | None:
         return None
     name = re.sub(r" {2,}", " ", value.strip())
     return name if is_player_name(name) else None
+
+
+MAX_TEAM_NAME_LEN = 24
+
+
+def normalize_team_names(names: object) -> dict[TeamId, str]:
+    """Validate a partial ``{team: name}`` rename (host ``set_team_names`` and the MCP tool).
+
+    Only the teams passed change (``None`` values are skipped); names are trimmed, a blank one
+    means the default name ("Left"...), and anything over ``MAX_TEAM_NAME_LEN`` is refused.
+    Raises ``ContentError`` (user-safe message) and changes nothing on bad input.
+    """
+    if not isinstance(names, Mapping):
+        raise ContentError("names must be an object like {left: name, center: name, right: name}")
+    out: dict[TeamId, str] = {}
+    for key, value in names.items():
+        team = as_team(key)
+        if value is None:
+            continue
+        if not isinstance(value, str):
+            raise ContentError(f"{team} team name must be text")
+        name = value.strip()
+        if len(name) > MAX_TEAM_NAME_LEN:
+            raise ContentError(f"{team} team name is too long (max {MAX_TEAM_NAME_LEN} characters)")
+        out[team] = name or DEFAULT_TEAM_NAMES[team]
+    return out
+
+
+def apply_team_names(game: Game, names: object) -> None:
+    """Validate ``names`` (see ``normalize_team_names``), then rename those teams in ``game``."""
+    game.team_names.update(normalize_team_names(names))
 
 
 def as_round(value: object) -> RoundId:

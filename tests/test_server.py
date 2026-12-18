@@ -403,6 +403,82 @@ def test_host_gets_connected_device_counts(tmp_path: Path) -> None:
     run(_device_counts, tmp_path)
 
 
+# ---- host renames teams ----------------------------------------------------------------------
+
+
+def _names(state: Msg) -> dict[str, str]:
+    return {t["id"]: t["name"] for t in state["teams"]}
+
+
+async def _team_names(tmp_path: Path) -> None:
+    async with (
+        game_server(tmp_path) as addr,
+        host_page(addr) as host,
+        client(addr, {"role": "board"}) as board,
+        client(addr, {"role": "player", "team": "left", "device": "L1", "name": "Pl L1"}) as left,
+        client(addr, {"role": "host"}) as anon,
+        httpx.AsyncClient(base_url=f"http://{addr}") as http,
+    ):
+        await host.send({"type": "set_control", "team": "right"})
+        before = await host.state(lambda s: s["control"] == "right")
+
+        # Partial update, trimmed; other teams untouched; live state untouched.
+        await host.send({"type": "set_team_names", "names": {"left": "  Sharks  "}})
+        renamed = await host.state(lambda s: _names(s)["left"] == "Sharks")
+        assert _names(renamed) == {"left": "Sharks", "center": "Center", "right": "Right"}
+        assert renamed["control"] == "right" and renamed["phase"] == before["phase"]
+        assert renamed["seq"] > before["seq"]
+        assert _names(await board.state(lambda s: _names(s)["left"] == "Sharks"))["left"]
+        assert _names(await left.state(lambda s: _names(s)["left"] == "Sharks"))["left"]
+        r = await http.get("/mad-xix/teams")
+        assert {t["id"]: t["name"] for t in r.json()["teams"]}["left"] == "Sharks"
+
+        # Blank -> default; a 24-char name is fine.
+        await host.send(
+            {"type": "set_team_names", "names": {"left": " ", "right": "x" * 24, "center": None}}
+        )
+        s = await host.state(lambda s: _names(s)["right"] == "x" * 24)
+        assert _names(s) == {"left": "Left", "center": "Center", "right": "x" * 24}
+
+        # Bad input: an error to the sender only, nothing saved.
+        for bad, why in [
+            ({"center": "y" * 25}, "too long"),
+            ({"middle": "Z"}, "unknown team"),
+            ({"left": 7}, "must be text"),
+            ("Sharks", "names must be an object"),
+        ]:
+            await host.send({"type": "set_team_names", "names": bad, "id": 9})
+            err = await host.expect(lambda m: m["type"] == "error")
+            assert why in err["message"] and err["id"] == 9, bad
+        await host.alive()
+
+        # Not the host: refused.
+        await anon.send({"type": "set_team_names", "names": {"left": "Hax"}})
+        assert await anon.error() == "sign in as the host first"
+        await left.send({"type": "set_team_names", "names": {"left": "Hax"}})
+        assert await left.error() == "that's a host action"
+        await board.send({"type": "set_team_names", "names": {"left": "Hax"}})
+        assert await board.error() == "that's a host action"
+        await host.alive()
+
+    # Persisted in the store.
+    store = GameStore(tmp_path / "game.db")
+    gid = store.active_game_id()
+    assert gid is not None
+    game = store.get_game(gid)
+    store.close()
+    assert {t: game.team_name(t) for t in ("left", "center", "right")} == {
+        "left": "Left",
+        "center": "Center",
+        "right": "x" * 24,
+    }
+    assert not [m for m in board.seen if m["type"] == "error" and "long" in m["message"]]
+
+
+def test_host_sets_team_names(tmp_path: Path) -> None:
+    run(_team_names, tmp_path)
+
+
 # ---- HTTP ------------------------------------------------------------------------------------
 
 

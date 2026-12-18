@@ -52,7 +52,7 @@ from .auth import (
     parse_user_list,
 )
 from .clock import AsyncioScheduler, Scheduler
-from .content import TEAMS
+from .content import TEAMS, apply_team_names
 from .editor import build_editor
 from .hub import Hub
 from .store import ActiveGame, GameStore, open_active_engine
@@ -177,7 +177,10 @@ def create_app(
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
         store = GameStore(config.db_path)
         active = open_active_engine(store, scheduler_factory())
-        hub = Hub(lambda: active.engine)
+        hub = Hub(
+            lambda: active.engine,
+            set_team_names=lambda names: active.edit_content(lambda g: apply_team_names(g, names)),
+        )
         unsubscribe = hub.attach(active.engine)
         app.state.store = store
         app.state.active = active
