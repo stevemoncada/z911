@@ -128,16 +128,37 @@ def test_restore_mid_game_after_restart(db: Path) -> None:
     assert e2.state.scores["right"] == 0
 
 
-def test_restore_answering_restarts_lead_in(sched: ManualScheduler, game: Game) -> None:
+def test_restore_answering_restarts_answer_clock(sched: ManualScheduler, game: Game) -> None:
     e1 = GameEngine(game, sched)
     e1.set_control("left")
     open_clue(e1)
     e1.buzz("left", "l1")
-    sched.advance(10)  # deep into the answer clock
+    sched.advance(8)  # deep into the answer clock
     snap = json.loads(json.dumps(e1.snapshot()))
     sched2 = ManualScheduler()
     e2 = GameEngine.restore(game, sched2, snap)
     assert e2.state.timer is not None and e2.state.timer.kind == TimerKind.ANSWER
+    sched2.advance(9.9)
+    assert not e2.state.times_up
+    sched2.advance(0.1)
+    assert e2.state.times_up
+
+
+def test_restore_old_lead_in_timer_as_fresh_answer_clock(
+    sched: ManualScheduler, game: Game
+) -> None:
+    """Snapshots from before the lead-in was removed may hold a ``lead_in`` timer."""
+    e1 = GameEngine(game, sched)
+    e1.set_control("left")
+    open_clue(e1)
+    e1.buzz("left", "l1")
+    snap = json.loads(json.dumps(e1.snapshot()))
+    snap["timer"].update(kind="lead_in", duration=3.0)
+    sched2 = ManualScheduler()
+    e2 = GameEngine.restore(game, sched2, snap)
+    timer = e2.state.timer
+    assert timer is not None and timer.kind == TimerKind.ANSWER and timer.duration == 10
+    assert e2.state.phase == Phase.ANSWERING
     sched2.advance(9.9)
     assert not e2.state.times_up
     sched2.advance(0.1)

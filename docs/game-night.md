@@ -105,7 +105,7 @@ one tiebreaker clue per game and it **never changes any score**.
 2. **Show clue**: the clue goes up; read it. Buzzers are still locked.
 3. **Open buzzers**: only the tied teams can buzz. Everyone else's phone says "Tiebreaker: <teams>
    only" and their buzzes are refused.
-4. A buzz works like a regular clue: name on the TV, 3 s lead-in, answer clock.
+4. A buzz works like a regular clue: name on the TV, answer clock starts at once.
    **✓ Correct**: that team wins; the TV shows "<Team> wins!" and the response.
    **✗ Wrong**: that team is locked out and the buzzers reopen for the other tied team(s). If nobody
    is left, or nobody buzzes before the buzz window runs out, the TV shows the response and
@@ -119,14 +119,14 @@ the other tied team(s); undoing a Wrong puts that team back on the answer clock.
 tiebreaker Undo only touches tiebreaker judgments; undo from the standings afterwards goes back
 into it. Teams are locked (no switching) while the tiebreaker is live.
 
-Timers (defaults): 10 s buzz window (no buzz = dead clue), 3 s lead-in + 10 s answer clock after a
-buzz, 60 s Final.
+Timers (defaults): 10 s buzz window (no buzz = dead clue), 10 s answer clock starting the moment a
+team buzzes in, 60 s Final.
 
 **Settings** (header chip, beside **Scores ⋯**) tunes the three timers with − / + steppers: buzz
 window 3–30 s, answer 5–60 s (1 s steps), Final 15–180 s (5 s steps). **Defaults** puts them back.
 A change applies to the next clock started; one already running keeps its time. Settings survive
 restarts, Reset and Undo, and carry over when you switch the active game, so tune them on Rehearsal
-Friday and MAD XIX plays with them Saturday. The 3 s lead-in is fixed.
+Friday and MAD XIX plays with them Saturday.
 
 ## Reset the game
 

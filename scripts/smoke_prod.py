@@ -508,8 +508,9 @@ class Smoke:
                 s["phase"] == "answering"
                 and s["current"]["buzzed_team"] == w_team
                 and s["current"]["buzzed_player"] == f"Smoke {winners[0]}"
+                and (s["timer"] or {}).get("kind") == "answer"
             ),
-            "board shows winner (team + player name)",
+            "board shows winner (team + player name) on the answer clock",
         )
         self.ok(
             "buzz race: exactly one winner", f"{results}, named {bs['current']['buzzed_player']}"
@@ -925,7 +926,9 @@ class Smoke:
         check(r == "won", f"center tiebreaker buzz: {r}")
         await board.state(
             lambda s: (
-                s["phase"] == "tiebreak_answering" and s["tiebreak"]["buzzed_player"] == "Smoke C1"
+                s["phase"] == "tiebreak_answering"
+                and s["tiebreak"]["buzzed_player"] == "Smoke C1"
+                and (s["timer"] or {}).get("kind") == "answer"
             ),
             "board shows the tiebreaker buzzer's name",
         )

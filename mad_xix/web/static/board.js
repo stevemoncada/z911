@@ -464,7 +464,6 @@
       const team = who ? nameOf(s, who) : "";
       const name = player ? `${player} · ${team}` : team;
       if (s.times_up) setClock(clueClock, name, "answer", 0, 0, true);
-      else if (t && t.kind === "lead_in") setClock(clueClock, name, "lead_in", left, t.duration, false);
       else if (t && t.kind === "answer") setClock(clueClock, name, "answer", left, t.duration, false);
       else setClock(clueClock, name, "answer", 0, 0, false);
     }
@@ -473,7 +472,7 @@
       const team = tb.buzzed_team ? nameOf(s, tb.buzzed_team) : "";
       const name = tb.buzzed_player ? `${tb.buzzed_player} · ${team}` : team;
       if (s.times_up) setClock(clueClock, name, "answer", 0, 0, true);
-      else if (t && (t.kind === "lead_in" || t.kind === "answer")) setClock(clueClock, name, t.kind, left, t.duration, false);
+      else if (t && t.kind === "answer") setClock(clueClock, name, "answer", left, t.duration, false);
       else setClock(clueClock, name, "answer", 0, 0, false);
     }
     if (s.phase === "final_answering") {

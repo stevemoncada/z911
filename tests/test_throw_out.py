@@ -81,7 +81,7 @@ def test_undo_wrong_returns_to_that_team_with_a_fresh_clock(
 ) -> None:
     open_clue(engine)
     engine.buzz("left", "l1", "Ann")
-    sched.advance(3 + engine.state.settings["answer"])  # lead-in + answer clock run out
+    sched.advance(engine.state.settings["answer"])  # answer clock runs out
     assert engine.state.times_up
     engine.judge(False)
     engine.buzz("center", "c1")  # another team buzzes after the Wrong

@@ -234,9 +234,8 @@
           // answering (regular clue)
           headline = clueTag;
           if (cur.buzzed_team === t) {
-            const leadIn = s.timer && s.timer.kind === "lead_in";
-            subline = s.times_up ? "Time's up!" : leadIn ? "You're in — get ready to answer" : "Answer now!";
-            if (!leadIn) timer = left;
+            subline = s.times_up ? "Time's up!" : "Answer now!";
+            timer = left;
             buzzer("won", "YOU'RE IN!");
           } else {
             subline = cur.buzzed_player
@@ -377,9 +376,8 @@
               buzzer(penalty ? "penalty" : "open", penalty ? "WAIT" : "BUZZ!");
             }
           } else if (tb.buzzed_team === t) {
-            const leadIn = s.timer && s.timer.kind === "lead_in";
-            subline = s.times_up ? "Time's up!" : leadIn ? "You're in — get ready to answer" : "Answer now!";
-            if (!leadIn) timer = left;
+            subline = s.times_up ? "Time's up!" : "Answer now!";
+            timer = left;
             buzzer("won", "YOU'RE IN!");
             celebrateKey(`tb:${tb.locked_teams.length}`);
           } else {

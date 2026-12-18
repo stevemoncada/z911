@@ -89,16 +89,16 @@ def test_buzz_ignored_outside_clue(engine: GameEngine) -> None:
     assert engine.buzz("right", "r1") == BuzzResult.IGNORED  # revealed
 
 
-def test_lead_in_then_answer_clock_then_times_up(
+def test_buzz_starts_answer_clock_at_once_then_times_up(
     engine: GameEngine, sched: ManualScheduler
 ) -> None:
     open_clue(engine)
-    engine.buzz("left", "l1")
-    assert engine.state.timer is not None
-    assert engine.state.timer.kind == TimerKind.LEAD_IN
-    sched.advance(3.0)
-    assert engine.state.timer is not None
-    assert engine.state.timer.kind == TimerKind.ANSWER
+    assert engine.buzz("left", "l1") == BuzzResult.WON
+    assert engine.state.phase == Phase.ANSWERING
+    timer = engine.state.timer
+    assert timer is not None  # no lead-in: the answer clock starts with the buzz
+    assert timer.kind == TimerKind.ANSWER and timer.duration == 10
+    assert timer.started_at == sched.now()
     assert not engine.state.times_up
     sched.advance(9.9)
     assert not engine.state.times_up
@@ -112,7 +112,7 @@ def test_lead_in_then_answer_clock_then_times_up(
     assert engine.state.scores["left"] == -200
 
 
-def test_host_can_judge_during_lead_in(engine: GameEngine, sched: ManualScheduler) -> None:
+def test_host_can_judge_early_in_the_clock(engine: GameEngine, sched: ManualScheduler) -> None:
     open_clue(engine, 2, 1)
     engine.buzz("center", "c1")
     sched.advance(1.0)

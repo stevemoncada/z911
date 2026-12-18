@@ -11,7 +11,7 @@
   const MIN_DD_WAGER = 5; // engine.MIN_DD_WAGER
   const SETTINGS = [
     { key: "buzz_window", label: "Buzz window", hint: "No buzz in time = dead clue" },
-    { key: "answer", label: "Answer clock", hint: "After the 3 s lead-in" },
+    { key: "answer", label: "Answer clock", hint: "Starts on a winning buzz" },
     { key: "final", label: "Final clock", hint: "Final Jeopardy! think time" },
   ];
   const $ = (id) => document.getElementById(id);
@@ -142,7 +142,7 @@
     const left = MadXix.timeLeft(s);
     box.dataset.kind = t.kind;
     $("clock-label").textContent =
-      { buzz_window: "Buzz in", lead_in: "Lead-in", answer: "Answer", final: "Final" }[t.kind] || t.kind;
+      { buzz_window: "Buzz in", answer: "Answer", final: "Final" }[t.kind] || t.kind;
     $("clock-fill").style.width = `${Math.max(0, Math.min(100, (left / t.duration) * 100))}%`;
     $("clock-num").textContent = left < 10 ? left.toFixed(1) : left.toFixed(0);
   }
@@ -509,11 +509,7 @@
           : cur.buzzed_player
             ? `${cur.buzzed_player} (${nameOf(s, team)}) buzzed in!`
             : `${nameOf(s, team)} buzzed in!`;
-        subline = s.times_up
-          ? "Time's up — mark it."
-          : s.timer && s.timer.kind === "lead_in"
-            ? `Acknowledge them. ±${money(amt)}`
-            : `Answering for ±${money(amt)}`;
+        subline = s.times_up ? "Time's up — mark it." : `Answering for ±${money(amt)}`;
         clue = true;
         renderClue(s, cur.daily_double ? { wager: `Daily Double wager ${money(cur.wager)}` } : {});
         primary.push([
@@ -680,11 +676,7 @@
         const tb = s.tiebreak;
         const team = nameOf(s, tb.buzzed_team);
         headline = tb.buzzed_player ? `${tb.buzzed_player} (${team}) buzzed in!` : `${team} buzzed in!`;
-        subline = s.times_up
-          ? "Time's up — mark it."
-          : s.timer && s.timer.kind === "lead_in"
-            ? "Acknowledge them. Right wins the game."
-            : "Right wins the game; wrong locks them out.";
+        subline = s.times_up ? "Time's up — mark it." : "Right wins the game; wrong locks them out.";
         clue = true;
         renderTbClue(s);
         primary.push([

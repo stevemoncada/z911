@@ -77,12 +77,10 @@ def test_change_applies_to_next_timer_only(engine: GameEngine, sched: ManualSche
     assert engine.state.phase == Phase.REVEALED
 
 
-def test_answer_setting_after_constant_lead_in(engine: GameEngine, sched: ManualScheduler) -> None:
+def test_answer_setting_starts_with_the_buzz(engine: GameEngine, sched: ManualScheduler) -> None:
     engine.set_setting("answer", 5)
     open_clue(engine)
     engine.buzz("left", "l1")
-    assert engine.state.timer is not None and engine.state.timer.duration == 3
-    sched.advance(3)
     assert engine.state.timer is not None
     assert engine.state.timer.kind == TimerKind.ANSWER and engine.state.timer.duration == 5
     sched.advance(5)

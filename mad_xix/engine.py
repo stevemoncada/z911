@@ -58,15 +58,16 @@ The buzz window, answer clock and Final clock are live settings (``LiveState.set
 defaults 10 / 10 / 60, ranges in ``SETTING_LIMITS``), changed by the host with ``set_setting``
 / ``reset_settings``. A change applies to the next timer started; a running timer keeps its
 duration. Settings are not game state: undo never reverts them, ``reset_game`` keeps them, and
-``store.ActiveGame.switch`` carries them into the next game. The 3 s lead-in and the 0.25 s
-early-buzz lockout are constants.
+``store.ActiveGame.switch`` carries them into the next game. The 0.25 s early-buzz lockout is a
+constant. A winning buzz goes straight to ``answering`` with the answer clock running (no
+lead-in).
 
 Tiebreaker
 ----------
 One sudden-death clue (``Game.tiebreaker``), offered in ``final_standings`` when two or more
 teams share the top score (any score, $0 or below included) and the clue has a clue and a
 response. Only the tied teams (``TiebreakState.tied``, fixed at ``play_tiebreaker``) can buzz;
-others get ``team_locked``. Buzz, 3 s lead-in and answer clock work like a regular clue. Right
+others get ``team_locked``. Buzz and answer clock work like a regular clue. Right
 wins; Wrong locks that team and reopens the buzzers for the rest. **It never changes scores**:
 its judgments go on the undo stack with a zero delta (``clue_key == "tiebreaker"``) and undo
 follows the regular-clue rules (undoing a Right reopens the buzzers for the remaining tied teams;
@@ -78,9 +79,9 @@ shows there) and is cleared only by ``cancel_clue`` (before buzzers open) or ``r
 Restore policy
 --------------
 ``GameEngine.restore`` rebuilds from a snapshot. **In-flight timers restart from their full
-duration** (the current setting for the buzz window, answer and Final clocks; 3 s for the lead-in)
-— a restart never kills a clue or skips a Final response window. The 0.25 s early-buzz device
-lockouts are transient and are not persisted.
+duration** (the current setting for the buzz window, answer and Final clocks; an old snapshot's
+``lead_in`` timer restores as a fresh answer clock) — a restart never kills a clue or skips a
+Final response window. The 0.25 s early-buzz device lockouts are transient and are not persisted.
 """
 
 from __future__ import annotations
@@ -155,12 +156,12 @@ TIEBREAK_KEY = "tiebreaker"  # Judgment.clue_key of tiebreaker judgments
 
 class TimerKind(StrEnum):
     BUZZ_WINDOW = "buzz_window"
-    LEAD_IN = "lead_in"
     ANSWER = "answer"
     FINAL = "final"
 
 
-LEAD_IN_SECONDS = 3.0
+# Timer kinds that no longer exist, mapped to what an old snapshot's timer restores as.
+LEGACY_TIMER_KINDS = {"lead_in": TimerKind.ANSWER}
 
 
 @dataclass(frozen=True)
@@ -291,7 +292,8 @@ class TimerState:
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> TimerState:
-        return cls(TimerKind(d["kind"]), float(d["duration"]), float(d["started_at"]))
+        kind = LEGACY_TIMER_KINDS.get(d["kind"]) or TimerKind(d["kind"])
+        return cls(kind, float(d["duration"]), float(d["started_at"]))
 
 
 @dataclass
@@ -908,7 +910,7 @@ class GameEngine:
         cur.buzzed_player = player
         s.phase = Phase.ANSWERING
         s.times_up = False
-        self._start_timer(TimerKind.LEAD_IN)
+        self._start_timer(TimerKind.ANSWER)
         self._commit()
         return BuzzResult.WON
 
@@ -935,7 +937,7 @@ class GameEngine:
         tb.buzzed_player = player
         s.phase = Phase.TIEBREAK_ANSWERING
         s.times_up = False
-        self._start_timer(TimerKind.LEAD_IN)
+        self._start_timer(TimerKind.ANSWER)
         self._commit()
         return BuzzResult.WON
 
@@ -1346,12 +1348,9 @@ class GameEngine:
         return s.phase not in TIEBREAK_PHASES or s.undo[-1].clue_key == TIEBREAK_KEY
 
     def _restart_answer_clock(self) -> None:
-        """After undoing a Wrong: the team answering again gets a fresh answer clock (a lead-in
-        still running was re-armed by the restore)."""
+        """After undoing a Wrong: the team answering again gets a fresh answer clock."""
         s = self._state
-        if s.phase in (Phase.ANSWERING, Phase.TIEBREAK_ANSWERING) and (
-            s.timer is None or s.timer.kind == TimerKind.ANSWER
-        ):
+        if s.phase in (Phase.ANSWERING, Phase.TIEBREAK_ANSWERING):
             s.times_up = False
             self._start_timer(TimerKind.ANSWER)
 
@@ -1408,8 +1407,6 @@ class GameEngine:
 
     def timer_duration(self, kind: TimerKind) -> float:
         """Seconds the next timer of this kind will run for."""
-        if kind == TimerKind.LEAD_IN:
-            return LEAD_IN_SECONDS
         return float(self._state.settings[kind])
 
     # ---- internals -------------------------------------------------------------------------
@@ -1566,8 +1563,6 @@ class GameEngine:
             self._finish_clue("dead")
         elif kind == TimerKind.BUZZ_WINDOW and s.phase == Phase.TIEBREAK_OPEN:
             self._finish_tiebreak("still_tied")
-        elif kind == TimerKind.LEAD_IN and answering:
-            self._start_timer(TimerKind.ANSWER)
         elif kind == TimerKind.ANSWER and answering:
             s.times_up = True
         elif kind == TimerKind.FINAL and s.phase == Phase.FINAL_ANSWERING:

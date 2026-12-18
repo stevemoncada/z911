@@ -52,9 +52,9 @@ def to_open(engine: GameEngine) -> None:
 def answering(engine: GameEngine, sched: ManualScheduler, team: TeamId, name: str = "Ann") -> None:
     assert engine.buzz(team, f"{team}-phone", name) == BuzzResult.WON
     assert engine.state.phase == Phase.TIEBREAK_ANSWERING
-    sched.advance(3)  # lead-in
-    timer = engine.state.timer
+    timer = engine.state.timer  # no lead-in: the answer clock starts with the buzz
     assert timer is not None and timer.kind == TimerKind.ANSWER
+    assert timer.started_at == sched.now()
 
 
 def tb_view(engine: GameEngine, team: TeamId | None = None) -> dict[str, object]:

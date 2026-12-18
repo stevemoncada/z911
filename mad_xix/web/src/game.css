@@ -406,13 +406,6 @@
   text-align: left;
   color: var(--color-jeopardy-gold);
 }
-.clock[data-kind="lead_in"] .clock-fill {
-  background: #fff;
-  box-shadow: 0 0 calc(var(--u) * 1.2) #fff;
-}
-.clock[data-kind="lead_in"] .clock-num {
-  color: #fff;
-}
 .clock[data-kind="up"] .clock-label,
 .clock[data-kind="up"] .clock-num {
   color: #ff5a4f;
@@ -1068,9 +1061,6 @@
   font-family: var(--font-display);
   font-size: 1.6rem;
   font-variant-numeric: tabular-nums;
-}
-.host-clock[data-kind="lead_in"] .host-clock-fill {
-  background: #93c5fd;
 }
 .host-clock[data-kind="up"] .host-clock-label,
 .host-clock[data-kind="up"] .host-clock-num {
