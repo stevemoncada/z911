@@ -61,10 +61,12 @@
         </div>
 
         <!-- buzzer -->
-        <div id="buzz-wrap" class="flex flex-1 items-center justify-center py-2">
+        <div id="buzz-wrap" class="flex flex-1 flex-col items-center justify-center gap-4 py-2">
           <button id="buzz" type="button" data-mode="idle" class="buzzer" aria-label="Buzz in">
             <span id="buzz-label">WAIT</span>
           </button>
+          <!-- drains over the answer clock (on the clock) or the early-buzz lockout -->
+          <div id="buzz-bar" class="buzz-bar" data-kind="clock" hidden><i id="buzz-bar-fill"></i></div>
         </div>
 
         <!-- Final Jeopardy: wager -->
@@ -116,7 +118,10 @@
         <p id="message" class="min-h-5 text-center text-sm text-red-300"></p>
       </section>
     </div>
+    <!-- buzz feedback: brief full-screen flash (play.js), never blocks taps -->
+    <div id="flash" class="buzz-flash" hidden aria-live="assertive"><p id="flash-text"></p></div>
     <script src="/mad-xix/static/client.js"></script>
+    <script src="/mad-xix/static/phone-sounds.js"></script>
     <script src="/mad-xix/static/play.js"></script>
   </body>
 </html>

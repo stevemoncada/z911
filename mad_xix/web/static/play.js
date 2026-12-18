@@ -3,6 +3,11 @@
 // the name and team choice, the device id (client.js), short-lived buzz feedback, and the Final
 // boxes' typing state.
 //
+// Buzz feedback: every `buzz_result` gets a brief full-screen flash (#flash), a synthesized sound
+// (phone-sounds.js, unlocked inside the buzz tap) and a vibration. While this team is answering,
+// the buzzer shows the answer clock's seconds ("You're on the clock" / "<Name> is on the clock").
+// An early buzz disables the buzzer and drains a bar until its lockout (`locked_until`) ends.
+//
 // Final: each team has ONE shared wager box and ONE shared response box. This phone sends what's
 // typed (debounced ~250 ms, and on blur); the server keeps the last write and every teammate's
 // phone shows it. While this phone is typing (input in the last 1.5 s, or focused with unsent
@@ -25,6 +30,9 @@
   let last = null; // newest state for *this* team
   let names = { ...DEFAULT_NAMES };
   let penaltyUntil = 0; // performance.now() ms: device locked after an early buzz
+  let penaltyMs = 0; // length of that lockout (for the draining bar)
+  let wonKey = null; // clue/rebound key this phone itself won the buzz for
+  let flashTimer = null;
   let noteUntil = 0; // performance.now() ms: transient note in the subline
   let note = "";
   let vibedFor = null; // clue/rebound key we already celebrated a win for
@@ -114,12 +122,59 @@
 
   // ---- rendering ---------------------------------------------------------------------------
 
-  function buzzer(mode, label) {
+  function buzzer(mode, label, big = false) {
     const b = $("buzz");
     b.dataset.mode = mode;
-    b.disabled = mode === "hidden";
+    b.disabled = mode === "hidden" || mode === "penalty";
+    b.toggleAttribute("data-big", big);
     $("buzz-label").textContent = label;
     show($("buzz-wrap"), mode !== "hidden");
+  }
+
+  // The bar under the buzzer: null hides it; otherwise {frac: 0..1 left, kind}.
+  function buzzBar(bar) {
+    const el = $("buzz-bar");
+    el.hidden = !bar;
+    if (!bar) return;
+    el.dataset.kind = bar.kind;
+    $("buzz-bar-fill").style.width = `${Math.max(0, Math.min(1, bar.frac)) * 100}%`;
+  }
+
+  // Brief full-screen flash: kind won | early | miss. Purely visual (pointer-events: none).
+  function flash(kind, text, flashTeam = null) {
+    const el = $("flash");
+    el.dataset.kind = kind;
+    if (flashTeam) el.dataset.flashTeam = flashTeam;
+    else delete el.dataset.flashTeam;
+    $("flash-text").textContent = text;
+    el.hidden = false;
+    el.classList.remove("go");
+    void el.offsetWidth; // restart the animation
+    el.classList.add("go");
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => {
+      el.hidden = true;
+      el.classList.remove("go");
+    }, 600);
+  }
+
+  // The answering view for this team's phones: big seconds in the buzzer + draining bar.
+  // Returns the headline. `by` is the clue (current or tiebreak) with buzzed_player.
+  function onTheClock(s, by, key) {
+    const left = MadXix.timeLeft(s);
+    const total = (s.timer && s.timer.duration) || 0;
+    const mine = wonKey === key || (by.buzzed_player && by.buzzed_player === playerName());
+    if (s.times_up || !s.timer || left <= 0) {
+      buzzer("won", "TIME'S UP");
+      buzzBar(null);
+      return "Time's up!";
+    }
+    const hurry = left < 3;
+    buzzer("won", String(Math.ceil(left)), true);
+    $("buzz").toggleAttribute("data-hurry", hurry);
+    buzzBar({ frac: total ? left / total : 0, kind: hurry ? "hurry" : "clock" });
+    if (mine) return "You're on the clock!";
+    return by.buzzed_player ? `${by.buzzed_player} is on the clock` : "Your team is on the clock";
   }
 
   function countdown(seconds) {
@@ -189,6 +244,8 @@
     let standings = false;
     const now = performance.now();
     const penalty = now < penaltyUntil;
+    $("buzz").removeAttribute("data-hurry");
+    buzzBar(penalty ? { frac: (penaltyUntil - now) / penaltyMs, kind: "penalty" } : null);
 
     if (!s) {
       headline = "Joining…";
@@ -234,9 +291,8 @@
           // answering (regular clue)
           headline = clueTag;
           if (cur.buzzed_team === t) {
-            subline = s.times_up ? "Time's up!" : "Answer now!";
-            timer = left;
-            buzzer("won", "YOU'RE IN!");
+            headline = onTheClock(s, cur, winKey(cur));
+            subline = clueTag;
           } else {
             subline = cur.buzzed_player
               ? `${cur.buzzed_player} (${nameOf(cur.buzzed_team)}) buzzed in`
@@ -376,10 +432,9 @@
               buzzer(penalty ? "penalty" : "open", penalty ? "WAIT" : "BUZZ!");
             }
           } else if (tb.buzzed_team === t) {
-            subline = s.times_up ? "Time's up!" : "Answer now!";
-            timer = left;
-            buzzer("won", "YOU'RE IN!");
-            celebrateKey(`tb:${tb.locked_teams.length}`);
+            headline = onTheClock(s, tb, tbKey(tb));
+            subline = `Tiebreaker · ${tb.category}`;
+            celebrateKey(tbKey(tb), tb.buzzed_player);
           } else {
             subline = tb.buzzed_player
               ? `${tb.buzzed_player} (${nameOf(tb.buzzed_team)}) buzzed in`
@@ -395,7 +450,8 @@
       }
 
       // Teammates' phones celebrate too (not only the one that buzzed).
-      if (s.phase === "answering" && cur && !cur.daily_double && cur.buzzed_team === t) celebrate(cur);
+      if (s.phase === "answering" && cur && !cur.daily_double && cur.buzzed_team === t)
+        celebrateKey(winKey(cur), cur.buzzed_player);
       if (standings) renderStandings(s);
     }
 
@@ -413,14 +469,16 @@
     return `${cur.round}:${cur.cat}:${cur.row}:${cur.locked_teams.length}`;
   }
 
-  function celebrate(cur) {
-    celebrateKey(winKey(cur));
-  }
+  const tbKey = (tb) => `tb:${tb.locked_teams.length}`;
 
-  function celebrateKey(key) {
+  // Once per clue/rebound: this team has it. The buzzing phone already flashed from its
+  // buzz_result; teammates' phones flash here (from state) with the player's name.
+  function celebrateKey(key, player) {
     if (vibedFor === key) return;
     vibedFor = key;
     vibrate([120, 60, 240]);
+    const mine = wonKey === key || (player && player === playerName());
+    flash("won", mine ? "You're on the clock!" : player ? `${player} is on the clock!` : "Your team is on the clock!", team());
     const b = $("buzz");
     b.classList.remove("flash");
     void b.offsetWidth; // restart the animation
@@ -443,45 +501,72 @@
       onState(s) {
         if (s.teams) setNames(s.teams);
         if (s.my_team !== team()) return; // stale frame from before a team switch
+        if (!last) {
+          // First frame after joining: don't celebrate a buzz that was already under way.
+          const tb = s.phase === "tiebreak_answering" ? s.tiebreak : null;
+          if (tb && tb.buzzed_team === s.my_team) vibedFor = tbKey(tb);
+          else if (s.phase === "answering" && s.current && s.current.buzzed_team === s.my_team) vibedFor = winKey(s.current);
+        }
         last = s;
         render();
       },
       onBuzz(m) {
         const cur = last && last.current;
+        const tb = last && last.phase.startsWith("tiebreak_") ? last.tiebreak : null;
+        const by = tb || cur;
+        const who = by && by.buzzed_team
+          ? by.buzzed_player
+            ? `${by.buzzed_player} (${nameOf(by.buzzed_team)})`
+            : nameOf(by.buzzed_team)
+          : null;
         switch (m.result) {
-          case "won":
-            if (cur) celebrate(cur);
-            else if (last && last.tiebreak) celebrateKey(`tb:${last.tiebreak.locked_teams.length}`);
+          case "won": {
+            // The frame we have may still be the pre-buzz one: same key either way.
+            const key = tb ? tbKey(tb) : cur ? winKey(cur) : null;
+            wonKey = key;
+            MadXixPhoneSound.won();
+            if (key) celebrateKey(key);
+            else flash("won", "You're on the clock!", team());
             break;
+          }
           case "early":
           case "locked_out": {
-            let ms = 250;
+            let ms = 1000;
             if (m.locked_until && last) {
               const serverNow = last.server_time + (performance.now() - last.receivedAt) / 1000;
-              ms = Math.min(2000, Math.max(250, (m.locked_until - serverNow) * 1000));
+              ms = Math.min(4000, Math.max(250, (m.locked_until - serverNow) * 1000));
             }
+            penaltyMs = ms;
             penaltyUntil = performance.now() + ms;
             setTimeout(render, ms + 20);
-            vibrate(40);
-            setNote("Too early! Wait for the host to open buzzers.", 1500);
+            vibrate([60, 40, 60]);
+            MadXixPhoneSound.early();
+            flash("early", m.result === "early" ? "Too early!" : "Still locked!");
+            setNote("Too early! Wait until the host opens the buzzers.", ms);
             break;
           }
           case "team_locked": {
-            const tb = last && last.tiebreak;
-            if (tb && last.phase.startsWith("tiebreak_") && !tb.tied.includes(team()))
-              setNote(`Tiebreaker: ${tb.tied.map(nameOf).join(" & ")} only`, 1500);
-            else setNote("Your team is locked out of this clue.", 1500);
+            const msg =
+              tb && !tb.tied.includes(team())
+                ? `Tiebreaker: ${tb.tied.map(nameOf).join(" & ")} only`
+                : "Your team is locked out";
+            vibrate(30);
+            MadXixPhoneSound.miss();
+            flash("miss", msg);
+            setNote(tb && !tb.tied.includes(team()) ? msg : "Your team already answered this clue.", 1500);
             break;
           }
           case "too_late": {
-            const tb = last && last.phase.startsWith("tiebreak_") ? last.tiebreak : null;
-            const by = tb || cur;
-            setNote(
-              by && by.buzzed_team
-                ? `Too late — ${by.buzzed_player ? `${by.buzzed_player} (${nameOf(by.buzzed_team)})` : nameOf(by.buzzed_team)} got it.`
-                : "Too late!",
-              1500,
-            );
+            vibrate(30);
+            MadXixPhoneSound.miss();
+            flash("miss", "Beaten to it");
+            setNote(who ? `Too late — ${who} got it.` : "Too late!", 1500);
+            break;
+          }
+          case "ignored": {
+            MadXixPhoneSound.miss();
+            flash("miss", "Buzzers aren't open");
+            setNote("Buzzers aren't open right now.", 1500);
             break;
           }
           default:
@@ -574,6 +659,7 @@
 
   function buzz() {
     if (!ready()) return;
+    MadXixPhoneSound.unlock(); // inside the tap gesture, so iOS allows the feedback sounds
     game.send({ type: "buzz", id: ++buzzSeq });
     const b = $("buzz");
     b.classList.add("pressed");

@@ -13,6 +13,10 @@
   --color-jeopardy-gold: #ffcc00;
   --color-jeopardy-ink: #05051f;
   --color-control: #7fe3ff; /* TV podium outline for the team in control (picks next) */
+  /* Team colours (phone buzz flash). */
+  --color-team-left: #ff6a13;
+  --color-team-center: #12b76a;
+  --color-team-right: #b44dff;
   --font-display: "Archivo Black", "Arial Black", Impact, system-ui, sans-serif;
   --font-clue: "Korinna", "ITC Korinna", Georgia, serif;
 }
@@ -137,12 +141,127 @@
     transform: scale(1.04);
   }
 }
+.buzzer[data-mode="penalty"]:disabled {
+  opacity: 0.75;
+  filter: saturate(0.6);
+}
+/* On the clock: the seconds left fill the buzzer. */
+.buzzer[data-big] {
+  font-size: calc(var(--size) * 0.42);
+  font-variant-numeric: tabular-nums;
+}
+.buzzer[data-mode="won"][data-hurry] {
+  background: radial-gradient(circle at 35% 30%, #ffb0a8, #ff4b3e 55%, #b3121f);
+  color: #fff;
+}
+
+/* Bar under the buzzer: drains over the answer clock or the early-buzz lockout. */
+.buzz-bar {
+  width: min(78vw, 22rem);
+  height: 0.75rem;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.35);
+  overflow: hidden;
+}
+.buzz-bar > i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  background: var(--color-jeopardy-gold);
+  transition: width 100ms linear;
+}
+.buzz-bar[data-kind="hurry"] > i {
+  background: #ff4b3e;
+}
+.buzz-bar[data-kind="penalty"] > i {
+  background: #ff3b30;
+}
+
+/* Full-screen buzz-result flash (play.js): brief, never takes taps. `data-kind` = won | early |
+   miss; a won flash uses the team's colour (`data-flash-team`). */
+.buzz-flash {
+  --flash-bg: #5b5b6b;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  pointer-events: none;
+  background: var(--flash-bg);
+  opacity: 0;
+  color: #fff;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 12vw, 3.75rem);
+  line-height: 1.05;
+  text-transform: uppercase;
+  text-shadow: 0 4px 0 rgb(0 0 0 / 0.35);
+}
+.buzz-flash[data-kind="won"] {
+  --flash-bg: var(--color-jeopardy-gold);
+  color: var(--color-jeopardy-deep);
+  text-shadow: 0 3px 0 rgb(255 255 255 / 0.45);
+}
+.buzz-flash[data-kind="won"][data-flash-team="left"] {
+  --flash-bg: var(--color-team-left);
+}
+.buzz-flash[data-kind="won"][data-flash-team="center"] {
+  --flash-bg: var(--color-team-center);
+}
+.buzz-flash[data-kind="won"][data-flash-team="right"] {
+  --flash-bg: var(--color-team-right);
+}
+.buzz-flash[data-kind="won"][data-flash-team] {
+  color: #fff;
+  text-shadow: 0 4px 0 rgb(0 0 0 / 0.35);
+}
+.buzz-flash[data-kind="early"] {
+  --flash-bg: #d0101f;
+}
+.buzz-flash.go {
+  animation: buzz-flash 0.55s ease-out forwards;
+}
+.buzz-flash.go > p {
+  animation: buzz-flash-text 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+@keyframes buzz-flash {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  70% {
+    opacity: 0.96;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes buzz-flash-text {
+  0% {
+    transform: scale(1.35);
+  }
+  35%,
+  100% {
+    transform: scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .buzzer,
   .buzzer.flash,
   .buzzer[data-mode="open"],
   .buzzer[data-mode="penalty"] {
     animation: none;
+  }
+  /* Keep the colour change, drop the pop. */
+  .buzz-flash.go > p {
+    animation: none;
+  }
+  .buzz-flash.go {
+    animation-timing-function: linear;
   }
 }
 
