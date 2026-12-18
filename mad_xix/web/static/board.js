@@ -119,7 +119,6 @@
       num: root.querySelector(".clock-num"),
     };
   }
-  const clueClock = makeClock($("clue-clock"));
   const finalClock = makeClock($("final-clock"));
 
   // ---- views ---------------------------------------------------------------------------------
@@ -208,13 +207,13 @@
     const thrownOut = s.phase === "revealed" && cur.outcome === "thrown_out";
     $("clue-text").textContent = thrownOut ? "Clue voided" : cur.clue || "";
     const revealed = s.phase === "revealed" && !thrownOut;
-    // Give the response the room it needs once revealed: the clue gets a smaller budget.
+    // Give the response the room it needs once revealed: the clue gets a smaller budget. The
+    // footer is settled first so fit() measures the clue box at its final size.
     $("v-clue").classList.toggle("revealed", revealed);
-    fit($("clue-box"), $("clue-text"), revealed ? 4.4 : 6.2, 1.6);
-    const answering = s.phase === "answering";
     show($("clue-open"), s.phase === "open");
-    show($("clue-clock"), answering);
+    show($("clue-band"), s.phase === "answering");
     show($("clue-reveal"), revealed);
+    fit($("clue-box"), $("clue-text"), revealed ? 4.4 : 6.2, 1.6);
     if (revealed) {
       $("reveal-text").textContent = cur.response || "";
       fit($("reveal-box"), $("reveal-text"), 6, 2.2);
@@ -242,10 +241,10 @@
     $("clue-text").textContent = tb.clue || "";
     const done = s.phase === "tiebreak_done";
     $("v-clue").classList.toggle("revealed", done);
-    fit($("clue-box"), $("clue-text"), done ? 4.4 : 6.2, 1.6);
     show($("clue-open"), s.phase === "tiebreak_open");
-    show($("clue-clock"), s.phase === "tiebreak_answering");
+    show($("clue-band"), s.phase === "tiebreak_answering");
     show($("clue-reveal"), done);
+    fit($("clue-box"), $("clue-text"), done ? 4.4 : 6.2, 1.6);
     if (done) {
       $("reveal-text").textContent = tb.response || "";
       fit($("reveal-box"), $("reveal-text"), 6, 2.2);
@@ -453,27 +452,46 @@
     clock.num.textContent = up ? "0" : String(Math.ceil(left));
   }
 
+  // The answering band (clue screen): team colour, team + player name, big countdown + draining
+  // bar; "Time's up" once the answer clock has run out. Runs every frame, so DOM writes only on
+  // change.
+  const band = {
+    root: $("clue-band"),
+    teamBox: $("band-team-box"),
+    team: $("band-team"),
+    player: $("band-player"),
+    fill: $("band-fill"),
+    num: $("band-num"),
+  };
+  const setText = (el, text) => {
+    if (el.textContent !== text) el.textContent = text;
+  };
+  function setBand(s, teamId, player, t, left) {
+    const up = !!s.times_up;
+    const running = !up && t && t.kind === "answer";
+    if (band.root.dataset.team !== (teamId || "")) band.root.dataset.team = teamId || "";
+    band.root.classList.toggle("up", up);
+    band.root.classList.toggle("low", !!running && left <= 3);
+    setText(band.team, teamId ? nameOf(s, teamId) : "");
+    setText(band.player, player || "");
+    show(band.player, !!player);
+    fit(band.teamBox, band.team, 4.6, 2);
+    const frac = running && t.duration ? Math.min(1, left / t.duration) : 0;
+    band.fill.style.transform = `scaleX(${frac})`;
+    setText(band.num, running ? String(Math.ceil(left)) : up ? "0" : "");
+  }
+
   function tickClocks() {
     const s = state;
     if (!s) return;
     const t = s.timer;
     const left = MadXix.timeLeft(s);
     if (s.phase === "answering" && s.current) {
-      const who = s.current.daily_double ? s.control : s.current.buzzed_team;
-      const player = s.current.daily_double ? null : s.current.buzzed_player;
-      const team = who ? nameOf(s, who) : "";
-      const name = player ? `${player} · ${team}` : team;
-      if (s.times_up) setClock(clueClock, name, "answer", 0, 0, true);
-      else if (t && t.kind === "answer") setClock(clueClock, name, "answer", left, t.duration, false);
-      else setClock(clueClock, name, "answer", 0, 0, false);
+      const dd = s.current.daily_double;
+      setBand(s, dd ? s.control : s.current.buzzed_team, dd ? null : s.current.buzzed_player, t, left);
     }
     if (s.phase === "tiebreak_answering" && s.tiebreak) {
-      const tb = s.tiebreak;
-      const team = tb.buzzed_team ? nameOf(s, tb.buzzed_team) : "";
-      const name = tb.buzzed_player ? `${tb.buzzed_player} · ${team}` : team;
-      if (s.times_up) setClock(clueClock, name, "answer", 0, 0, true);
-      else if (t && t.kind === "answer") setClock(clueClock, name, "answer", left, t.duration, false);
-      else setClock(clueClock, name, "answer", 0, 0, false);
+      setBand(s, s.tiebreak.buzzed_team, s.tiebreak.buzzed_player, t, left);
     }
     if (s.phase === "final_answering") {
       if (t && t.kind === "final") setClock(finalClock, "Final answers", "final", left, t.duration, false);
@@ -486,6 +504,38 @@
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+
+  // ---- buzz-in wash -------------------------------------------------------------------------
+  // A team won the buzz: a full-stage sweep in its colour, the team name sliding in from the
+  // right in big block letters, then gone again (WASH_MS in all; the clue is never hidden longer).
+
+  const WASH_MS = 900;
+  let washTimer = null;
+  function wash(s, teamId, player) {
+    const el = $("buzz-wash");
+    el.dataset.team = teamId;
+    $("wash-team").textContent = nameOf(s, teamId);
+    $("wash-player").textContent = player || "";
+    show($("wash-player"), !!player);
+    el.classList.remove("go");
+    show(el, true);
+    fit($("wash-team-box"), $("wash-team"), 17, 4);
+    void el.offsetWidth; // restart the animation
+    el.classList.add("go");
+    clearTimeout(washTimer);
+    washTimer = setTimeout(() => {
+      el.classList.remove("go");
+      show(el, false);
+    }, WASH_MS);
+  }
+
+  // Anton may arrive after the first fit(): re-fit the block-letter names once it has loaded.
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load("1em Anton").then(() => {
+      for (const id of ["wash-team", "band-team"]) delete $(id).dataset.fit;
+      render();
+    }, () => {});
+  }
 
   // ---- transitions → sounds + splashes -------------------------------------------------------
 
@@ -510,8 +560,10 @@
     if (s.tiebreak && s.phase.startsWith("tiebreak_")) {
       const pt = p.tiebreak;
       const st = s.tiebreak;
-      if (s.phase === "tiebreak_answering" && st.buzzed_team && (p.phase !== "tiebreak_answering" || !pt || pt.buzzed_team !== st.buzzed_team))
+      if (s.phase === "tiebreak_answering" && st.buzzed_team && (p.phase !== "tiebreak_answering" || !pt || pt.buzzed_team !== st.buzzed_team)) {
         S.buzz();
+        wash(s, st.buzzed_team, st.buzzed_player);
+      }
       if (pt && st.locked_teams.length > pt.locked_teams.length) S.wrong();
       const windowUp = p.phase === "tiebreak_open" && s.phase === "tiebreak_done" && st.outcome === "still_tied" && pt && st.locked_teams.length === pt.locked_teams.length;
       if ((s.times_up && !p.times_up) || windowUp) S.timesUp();
@@ -528,6 +580,7 @@
       (p.phase !== "answering" || !pc || pc.buzzed_team !== sc.buzzed_team)
     ) {
       S.buzz();
+      wash(s, sc.buzzed_team, sc.buzzed_player);
     }
     // Wrong: a regular clue's locked_teams grew (same clue), or a Daily Double became "wrong".
     // When the last team's wrong also ends the clue, this is still the only sound.

@@ -10,6 +10,7 @@
     <link rel="icon" href="/mad-xix/static/art/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/png" sizes="192x192" href="/mad-xix/static/art/icon-192.png" />
     <link rel="apple-touch-icon" href="/mad-xix/static/art/apple-touch-icon.png" />
+    <link rel="preload" href="/mad-xix/static/fonts/anton-regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/mad-xix/static/game.css" />
   </head>
   <body class="board-body">
@@ -32,7 +33,16 @@
           <div id="clue-box" class="fit-box"><p id="clue-text" class="clue-text"></p></div>
           <footer class="clue-foot">
             <p id="clue-open" class="open-pill" hidden>Buzzers open</p>
-            <div id="clue-clock" class="clock" hidden></div>
+            <!-- who's answering + answer clock (team colour), "Time's up" at 0 -->
+            <div id="clue-band" class="answer-band" hidden>
+              <div class="band-who">
+                <div id="band-team-box" class="band-team-box"><p id="band-team" class="band-team"></p></div>
+                <p id="band-player" class="band-player"></p>
+              </div>
+              <div class="band-track"><div id="band-fill" class="band-fill"></div></div>
+              <span id="band-num" class="band-num"></span>
+              <span class="band-up">Time's up</span>
+            </div>
             <div id="clue-reveal" class="reveal" hidden>
               <span class="reveal-label">Correct response</span>
               <div id="reveal-box" class="fit-box"><p id="reveal-text" class="reveal-text"></p></div>
@@ -90,6 +100,16 @@
 
       <!-- three podiums (built by board.js) -->
       <footer id="podiums" class="podiums"></footer>
+
+      <!-- buzz-in wash: team-colour sweep + team name, ~0.9 s over everything (board.js) -->
+      <div id="buzz-wash" class="buzz-wash" hidden aria-hidden="true">
+        <div class="wash-streak"></div>
+        <div class="wash-bg"></div>
+        <div class="wash-text">
+          <div id="wash-team-box" class="wash-team-box"><p id="wash-team" class="wash-team"></p></div>
+          <p id="wash-player" class="wash-player"></p>
+        </div>
+      </div>
     </div>
 
     <p id="conn" class="conn" hidden>reconnecting…</p>
