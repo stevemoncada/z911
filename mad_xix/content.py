@@ -262,6 +262,7 @@ class Game:
     final: FinalClue = field(default_factory=FinalClue)
     tiebreaker: TiebreakerClue = field(default_factory=TiebreakerClue)
     team_names: dict[TeamId, str] = field(default_factory=lambda: dict(DEFAULT_TEAM_NAMES))
+    theme: dict[str, str] = field(default_factory=dict)
 
     def round(self, round_id: RoundId) -> Round:
         return self.single if round_id == "single" else self.double
@@ -312,6 +313,7 @@ class Game:
             "final": self.final.to_dict(),
             "tiebreaker": self.tiebreaker.to_dict(),
             "team_names": {t: self.team_name(t) for t in TEAMS},
+            "theme": dict(self.theme),
         }
 
     @classmethod
@@ -319,10 +321,14 @@ class Game:
         names = dict(DEFAULT_TEAM_NAMES)
         for k, v in (d.get("team_names") or {}).items():
             names[as_team(k)] = str(v)
+        from mad_xix.theme import normalize_theme  # lazy: theme imports ContentError from here
+
+        theme = {k: v for k, v in normalize_theme(d.get("theme") or {}).items() if v}
         return cls(
             single=Round.from_dict(d.get("single") or {}),
             double=Round.from_dict(d.get("double") or {}),
             final=FinalClue.from_dict(d.get("final") or {}),
             tiebreaker=TiebreakerClue.from_dict(d.get("tiebreaker") or {}),
             team_names=names,
+            theme=theme,
         )
