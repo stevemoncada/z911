@@ -173,6 +173,7 @@
 
   function renderGrid(s) {
     const board = s.board;
+    let flipped = 0;
     for (let c = 0; c < 6; c++) {
       const cat = board && board.categories[c];
       const title = cat ? cat.title : null;
@@ -181,6 +182,7 @@
         text.classList.remove("cat-in");
         void text.offsetWidth; // restart the animation
         text.classList.add("cat-in");
+        flipped++;
       } else if (title == null) {
         text.classList.remove("cat-in");
       }
@@ -194,6 +196,8 @@
         el.classList.toggle("played", !(cell && cell.available));
       }
     }
+    // One whoosh per reveal, however many titles flipped in together ("Reveal all").
+    if (flipped && started) S.whoosh();
   }
 
   function renderClue(s) {
@@ -564,7 +568,15 @@
         S.buzz();
         wash(s, st.buzzed_team, st.buzzed_player);
       }
-      if (pt && st.locked_teams.length > pt.locked_teams.length) S.wrong();
+      const tbWrong = pt && st.locked_teams.length > pt.locked_teams.length;
+      if (tbWrong) S.wrong();
+      // Buzzers (re)open: after the wrong sting when a Wrong reopened them.
+      if (s.phase === "tiebreak_open" && p.phase !== "tiebreak_open") S.buzzersOpen(tbWrong ? 0.5 : 0);
+      // Tiebreaker won: the Right sting, then the winner fanfare right after it.
+      if (st.outcome === "won" && !(pt && pt.outcome === "won")) {
+        S.right();
+        S.fanfare(0.45);
+      }
       const windowUp = p.phase === "tiebreak_open" && s.phase === "tiebreak_done" && st.outcome === "still_tied" && pt && st.locked_teams.length === pt.locked_teams.length;
       if ((s.times_up && !p.times_up) || windowUp) S.timesUp();
       return;
@@ -585,14 +597,21 @@
     // Wrong: a regular clue's locked_teams grew (same clue), or a Daily Double became "wrong".
     // When the last team's wrong also ends the clue, this is still the only sound.
     const sameClue = pc && sc && pc.round === sc.round && pc.cat === sc.cat && pc.row === sc.row;
-    if (
+    const wrong =
       sameClue &&
       sc.outcome !== "thrown_out" &&
       (sc.daily_double
         ? sc.outcome === "wrong" && pc.outcome !== "wrong"
-        : sc.locked_teams.length > pc.locked_teams.length)
-    ) {
-      S.wrong();
+        : sc.locked_teams.length > pc.locked_teams.length);
+    if (wrong) S.wrong();
+    // Right: the same clue (regular or Daily Double) just became "correct".
+    if (sameClue && sc.outcome === "correct" && pc.outcome !== "correct") S.right();
+    // Buzzers open (from reading, or reopened): after the wrong sting when a Wrong reopened them.
+    if (s.phase === "open" && p.phase !== "open") S.buzzersOpen(wrong ? 0.5 : 0);
+    // Winner fanfare on reaching the standings, but not coming back from a tiebreaker (its
+    // winner was already celebrated; a cancelled/still-tied one has nothing to celebrate).
+    if (s.phase === "final_standings" && p.phase !== "final_standings" && !p.phase.startsWith("tiebreak_")) {
+      S.fanfare();
     }
     const answerUp = s.times_up && !p.times_up;
     const buzzWindowUp = p.phase === "open" && s.phase === "revealed" && sc && sc.outcome === "dead";

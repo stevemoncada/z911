@@ -33,3 +33,4 @@ site/public/icon-192.png
 site/public/icon-512.png
 site/public/apple-touch-icon.png
 site/public/img/*.jpg
+.claude/settings.local.json
