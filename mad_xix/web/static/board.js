@@ -527,7 +527,7 @@
   // A team won the buzz: a full-stage sweep in its colour, the team name sliding in from the
   // right in big block letters, then gone again (WASH_MS in all; the clue is never hidden longer).
 
-  const WASH_MS = 900;
+  const WASH_MS = 1350;
   let washTimer = null;
   function wash(s, teamId, player) {
     const el = $("buzz-wash");
