@@ -472,7 +472,9 @@
   animation: board-pulse 0.7s ease-in-out infinite alternate;
 }
 
-/* "buzzers open" lights down both sides of the main area */
+/* "buzzers open" lights down both sides of the main area. The dim track stays put; the lit
+   fill drains from the top down (scaleY from the bottom, set every frame by board.js) as the
+   buzz window runs out. */
 .side-light {
   position: absolute;
   z-index: 5;
@@ -481,9 +483,6 @@
   width: calc(var(--u) * 0.7);
   border-radius: 9999px;
   background: rgb(255 255 255 / 0.06);
-  transition:
-    background 120ms ease,
-    box-shadow 120ms ease;
 }
 .side-light-l {
   left: calc(var(--u) * -1.25);
@@ -491,11 +490,20 @@
 .side-light-r {
   right: calc(var(--u) * -1.25);
 }
-.side-light.on {
+.side-light-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
   background: #fff;
   box-shadow:
     0 0 calc(var(--u) * 1) #fff,
     0 0 calc(var(--u) * 3) var(--color-jeopardy-gold);
+  transform-origin: 50% 100%;
+  opacity: 0; /* off: instant (no fade showing a refilled bar) */
+}
+.side-light.on .side-light-fill {
+  opacity: 1;
+  transition: opacity 120ms ease;
 }
 
 /* clocks: label | shrinking bar | seconds */
@@ -1116,20 +1124,22 @@
 .podium-tag {
   position: absolute;
   z-index: 2;
-  top: calc(var(--u) * -1.6);
+  top: calc(var(--u) * -2.4);
   left: 50%;
   transform: translateX(-50%);
-  padding: calc(var(--u) * 0.2) calc(var(--u) * 1);
+  padding: calc(var(--u) * 0.35) calc(var(--u) * 1.8);
   border-radius: 9999px;
   white-space: nowrap;
-  max-width: 96%; /* a buzzing player's name (up to 20 chars) shows here */
+  max-width: 104%; /* a buzzing player's name (up to 20 chars) shows here */
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--font-display);
-  font-size: calc(var(--u) * 1.15);
+  font-size: calc(var(--u) * 2.1);
+  line-height: 1.15;
   text-transform: uppercase;
   color: var(--color-jeopardy-ink);
   background: #fff;
+  box-shadow: 0 calc(var(--u) * 0.3) calc(var(--u) * 0.8) rgb(0 0 0 / 0.55);
 }
 .podium.lit {
   box-shadow:
