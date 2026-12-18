@@ -1,9 +1,20 @@
 # Game sounds: provenance
 
-All Board audio is **synthesized at runtime with the Web Audio API** in
-`mad_xix/web/static/sounds.js`. There are no audio files in the repo, and nothing is sampled,
-transcribed or imitated from the TV show (no theme, no "Think!" music, no show sound effects),
-per the spec's anti-goals.
+The built-in Board audio is **synthesized at runtime with the Web Audio API** in
+`mad_xix/web/static/sounds.js`. Nothing is sampled, transcribed or imitated from the TV show (no
+theme, no "Think!" music, no show sound effects), per the spec's anti-goals.
+
+## Custom sound files (`mad_xix/web/static/audio/`, Z91-1031)
+
+Any cue can be replaced by a file named after it (`buzz.m4a`, `think.m4a`, `phone-won.m4a`, ...;
+cue list and file spec in `docs/sound-cues.md`); cues without a file keep the synth below. Same
+rule: nothing from the show. Add a row here for every file you commit:
+
+| File | Source | License |
+| --- | --- | --- |
+| _(none yet)_ | | |
+
+## Built-in synthesized sounds
 
 | Sound | Where it plays | How it's made (all original, written for MAD XIX) |
 | --- | --- | --- |

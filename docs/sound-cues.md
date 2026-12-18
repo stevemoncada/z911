@@ -37,9 +37,14 @@ score changes.
 
 ## Using your own audio files
 
-The game can't play audio files yet. Each cue above is generated in code. To use recorded sounds
-it needs a small change: a loader that plays your file for a cue and falls back to the built-in
-sound when no file is there. Deliver files to this spec and that change is quick.
+Drop a file named after its cue into `mad_xix/web/static/audio/` (e.g. `buzz.m4a`), commit, and
+deploy (`make deploy-game`). No code change. The board and phones play your file for that cue;
+every cue without a file keeps its built-in synthesized sound. If a file is missing, can't be
+downloaded or won't decode, the built-in sound plays instead (the page logs one console warning
+for that file). Files load in the background when the page opens and are ready after "Tap to
+start" (board) or the first buzz tap (phones); until then the built-in sound plays. If a cue has
+more than one file, `.m4a` wins over `.mp3` over `.wav`. To check which files the server sees,
+open `/mad-xix/audio`.
 
 ### Format
 
