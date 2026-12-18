@@ -51,6 +51,13 @@
     return b;
   }
 
+  // A small secondary button with a one-line muted hint under it, as one grid cell.
+  function withHint(btn, hint) {
+    const wrap = el("div", "flex flex-col gap-1");
+    wrap.append(btn, el("p", "px-1 text-xs leading-snug text-white/55", hint));
+    return wrap;
+  }
+
   function send(type, args) {
     if (!game || !game.send({ type, ...(args || {}) })) toast("Not connected — try again in a moment.");
   }
@@ -209,21 +216,30 @@
     return s.board.categories.reduce((n, c) => n + c.cells.filter((x) => x.available).length, 0);
   }
 
-  // Throw out voids the clue (bad or misread): reverses its judgments, control back to who
-  // picked, response never shown on the TV. Kill clue stays the "nobody got it" button.
+  // "End clue" (wire: kill_clue) = nobody gets it: response shown, back to the board.
+  function endClueAction() {
+    return withHint(
+      button("End clue", "host-btn-dark py-3 text-sm", () => send("kill_clue")),
+      "Nobody gets it — shows the response, back to the board.",
+    );
+  }
+
+  // "Void clue" (wire: throw_out) = bad or misread clue: reverses its judgments, control back to
+  // who picked, response never shown on the TV.
   function throwOutAction(s) {
     const cur = s.current;
     const judged = cur.outcome === "correct" || cur.outcome === "wrong" || cur.locked_teams.length > 0;
-    return button("Throw out…", "host-btn-dark py-3 text-sm", () =>
+    const b = button("Void clue…", "host-btn-dark py-3 text-sm", () =>
       ask(
-        "Throw out this clue?",
+        "Void this clue?",
         (judged ? "Every score change judged on it is reversed. " : "") +
           "Control goes back to the team that picked it, the cell stays used, " +
-          "and the TV shows “Clue thrown out” without the response. Manual adjustments stay. Undo brings it back.",
-        "Throw out",
+          "and the TV shows “Clue voided” without the response. Manual adjustments stay. Undo brings it back.",
+        "Void",
         () => send("throw_out"),
       ),
     );
+    return withHint(b, "Bad or misread clue — takes back its points, never shows the response.");
   }
 
   function endRoundAction(s) {
@@ -338,7 +354,10 @@
   const tiedNames = (s) => s.tiebreak.tied.map((t) => nameOf(s, t)).join(" & ");
 
   function killTbAction() {
-    return button("Kill clue (still tied)", "host-btn-dark py-3 text-sm", () => send("kill_clue"));
+    return withHint(
+      button("End clue (still tied)", "host-btn-dark py-3 text-sm", () => send("kill_clue")),
+      "Nobody gets it — ends still tied.",
+    );
   }
 
   function renderFinalList(s, mode) {
@@ -461,7 +480,7 @@
         keypad = true;
         primary.push([wagerButton(s)]);
         secondary.push(button("Cancel pick", "host-btn-dark py-3 text-sm", () => send("cancel_clue")));
-        secondary.push(button("Kill clue", "host-btn-dark py-3 text-sm", () => send("kill_clue")));
+        secondary.push(endClueAction());
         secondary.push(throwOutAction(s));
         break;
 
@@ -488,7 +507,7 @@
           primary.push([button("Open buzzers", "host-btn-primary py-5 text-2xl", () => send("open_buzzers"))]);
         }
         secondary.push(button("Cancel pick (mis-tap)", "host-btn-dark py-3 text-sm", () => send("cancel_clue")));
-        secondary.push(button("Kill clue", "host-btn-dark py-3 text-sm", () => send("kill_clue")));
+        secondary.push(endClueAction());
         secondary.push(throwOutAction(s));
         break;
 
@@ -499,7 +518,7 @@
           : "Waiting for a buzz…";
         clue = true;
         renderClue(s);
-        secondary.push(button("Kill clue", "host-btn-dark py-3 text-sm", () => send("kill_clue")));
+        secondary.push(endClueAction());
         secondary.push(throwOutAction(s));
         break;
 
@@ -518,7 +537,7 @@
           button("✗ Wrong", "host-btn-bad py-6 text-2xl", () => send("judge", { correct: false })),
           button("✓ Correct", "host-btn-good py-6 text-2xl", () => send("judge", { correct: true })),
         ]);
-        secondary.push(button("Kill clue", "host-btn-dark py-3 text-sm", () => send("kill_clue")));
+        secondary.push(endClueAction());
         secondary.push(throwOutAction(s));
         break;
       }
@@ -526,7 +545,7 @@
       case "revealed":
         if (cur.outcome === "correct") headline = `${ctrl} got it!`;
         else if (cur.outcome === "wrong") headline = "Wrong";
-        else if (cur.outcome === "thrown_out") headline = "Clue thrown out";
+        else if (cur.outcome === "thrown_out") headline = "Clue voided";
         else headline = "Nobody got it";
         if (cur.outcome === "thrown_out")
           subline = `Any scores judged on it are reversed. TV hides the response.${ctrl ? ` ${ctrl} picks.` : ""}`;

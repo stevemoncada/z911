@@ -203,10 +203,10 @@
     $("clue-val").textContent = cur.daily_double
       ? `Daily Double${cur.wager != null ? " · " + money(cur.wager) : ""}`
       : money(cur.value);
-    // A thrown-out clue is void: the TV says so and never shows its response (the public view
+    // A voided (thrown-out) clue: the TV says "Clue voided" and never shows its response (the public view
     // doesn't carry it).
     const thrownOut = s.phase === "revealed" && cur.outcome === "thrown_out";
-    $("clue-text").textContent = thrownOut ? "Clue thrown out" : cur.clue || "";
+    $("clue-text").textContent = thrownOut ? "Clue voided" : cur.clue || "";
     const revealed = s.phase === "revealed" && !thrownOut;
     // Give the response the room it needs once revealed: the clue gets a smaller budget.
     $("v-clue").classList.toggle("revealed", revealed);

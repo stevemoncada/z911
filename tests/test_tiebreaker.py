@@ -250,7 +250,7 @@ def test_kill_and_cancel(engine: GameEngine, sched: ManualScheduler) -> None:
     to_open(engine)
     with pytest.raises(GameError):
         engine.cancel_clue()  # buzzers open: kill it instead
-    with pytest.raises(GameError, match="no clue to throw out"):
+    with pytest.raises(GameError, match="no clue to void"):
         engine.throw_out()
     answering(engine, sched, "left")
     engine.kill_clue()

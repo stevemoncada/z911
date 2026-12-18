@@ -72,9 +72,10 @@ wins; Wrong locks that team and reopens the buzzers for the rest. **It never cha
 its judgments go on the undo stack with a zero delta (``clue_key == "tiebreaker"``) and undo
 follows the regular-clue rules (undoing a Right reopens the buzzers for the remaining tied teams;
 undoing a Wrong puts that team back to answering with a fresh clock). While a tiebreaker phase is
-up, Undo only applies to tiebreaker judgments. Kill clue ends it "still tied"; Throw out doesn't
-apply (nothing to reverse). ``LiveState.tiebreak`` stays set after ``show_standings`` (the winner
-shows there) and is cleared only by ``cancel_clue`` (before buzzers open) or ``reset_game``.
+up, Undo only applies to tiebreaker judgments. Kill clue (UI "End clue") ends it "still tied";
+Throw out (UI "Void clue") doesn't apply (nothing to reverse). ``LiveState.tiebreak`` stays set
+after ``show_standings`` (the winner shows there) and is cleared only by ``cancel_clue`` (before
+buzzers open) or ``reset_game``.
 
 Restore policy
 --------------
@@ -1036,21 +1037,21 @@ class GameEngine:
             self._commit()
             return
         if s.phase not in (Phase.DD_WAGER, Phase.READING, Phase.OPEN, Phase.ANSWERING):
-            raise GameError("no live clue to kill")
+            raise GameError("no live clue to end")
         self._finish_clue("dead")
         self._commit()
 
     def throw_out(self) -> None:
         """Host voids the clue (bad or misread clue): every score change judged on it is reversed,
         control goes back to who had it at the pick, and the cell stays played. Manual score
-        adjustments are kept. The TV says "Clue thrown out" without the response. Undoable."""
+        adjustments are kept. The TV says "Clue voided" without the response. Undoable."""
         s = self._state
         cur = s.current
         live = (Phase.DD_WAGER, Phase.READING, Phase.OPEN, Phase.ANSWERING, Phase.REVEALED)
         if cur is None or s.round == "final" or s.phase not in live:
-            raise GameError("no clue to throw out")
+            raise GameError("no clue to void")
         if cur.outcome == "thrown_out":
-            raise GameError("this clue was already thrown out")
+            raise GameError("this clue was already voided")
         n = 0
         while n < len(s.undo) and s.undo[-1 - n].clue_key == cur.key:
             n += 1

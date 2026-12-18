@@ -264,7 +264,7 @@
               : cur.outcome === "wrong"
                 ? "Wrong"
                 : cur.outcome === "thrown_out"
-                  ? "Clue thrown out"
+                  ? "Clue voided"
                   : "Nobody got it";
           if (cur.outcome === "correct" && s.control) headline = `${nameOf(s.control)} got it!`;
           subline = cur.response ? `Correct response: ${cur.response}` : "";

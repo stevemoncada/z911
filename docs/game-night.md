@@ -59,13 +59,13 @@ the rest in one tap. Clues can't be picked until all six are up; you can set who
 
 The next likely action is always in the bottom bar: choose the starting team, pick a clue, open
 buzzers, judge right/wrong, back to the board. Daily Double: enter the wager on the keypad ($5 minimum; "True
-Daily Double" bets the max). Rarer actions (cancel pick, kill clue, throw out, end round, change who
+Daily Double" bets the max). Rarer actions (cancel pick, End clue, Void clue, end round, change who
 picks) are the smaller buttons under the content. **Scores ⋯** has score adjust, undo and reset.
 
-**Kill clue vs Throw out.** *Kill clue* = nobody's getting it: the TV shows the response, scores
-already judged on it stand, control stays. *Throw out…* (asks to confirm) = the clue itself is bad
+**End clue vs Void clue.** Each has a one-line hint under it. *End clue* = nobody gets it: the TV shows the response, scores
+already judged on it stand, control stays. *Void clue…* (asks to confirm) = the clue itself is bad
 or was misread: every right/wrong judged on it is reversed (Daily Double too), control goes back to
-the team that picked it, the cell stays used, and the TV says "Clue thrown out" **without** the
+the team that picked it, the cell stays used, and the TV says "Clue voided" **without** the
 response (you still see it). Manual score adjustments are kept. Works while the clue is up and right
 after it's revealed. Undo straight after brings the clue back as it was.
 
@@ -113,7 +113,7 @@ one tiebreaker clue per game and it **never changes any score**.
 5. **Back to standings**: the standings show the tiebreaker winner (or "still tied").
 
 **Cancel tiebreaker** (before buzzers open) goes back to the standings without using it up.
-**Kill clue (still tied)** ends it with the response shown. There's no Throw out in the tiebreaker
+**End clue (still tied)** ends it with the response shown. There's no Void clue in the tiebreaker
 (nothing to reverse). **Undo** works like a regular clue: undoing a Correct reopens the buzzers for
 the other tied team(s); undoing a Wrong puts that team back on the answer clock. During the
 tiebreaker Undo only touches tiebreaker judgments; undo from the standings afterwards goes back
@@ -217,7 +217,7 @@ Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.m
 | Phone on the wrong team | "change name / team" under the score. Not during Final (wagers through answering): teams are locked then, so settle it before you end Double. |
 | Host page back at the Sign in screen | Session expired or cookie cleared: sign in again. The game itself is unaffected. |
 | Wrong judgment | Undo chip in the host header (or Scores ⋯ → Undo). Or adjust a score by hand in Scores ⋯. |
-| Bad / misread clue | Throw out… (under the clue): reverses its judgments, control back to the picker, TV hides the response. |
+| Bad / misread clue | Void clue… (under the clue): reverses its judgments, control back to the picker, TV hides the response. |
 | Nothing loads / 502 | `make game-run CMD='systemctl status madxix --no-pager; journalctl -u madxix -n 100 --no-pager'`, then `make game-run CMD='systemctl restart madxix'`. State is saved on every change, and timers restart from full on restart. |
 | Need a code fix | Fix, `make check`, `make deploy-game`. A failed health check rolls back to the previous release automatically. |
 | Roll back by hand | `make game-run CMD='ls -1 /opt/z911/releases; readlink /opt/z911/current'`, then `make game-run CMD='ln -sfn /opt/z911/releases/<previous> /opt/z911/current && systemctl restart madxix'`. |
