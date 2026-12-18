@@ -45,7 +45,7 @@ def test_first_buzz_wins_by_arrival_order(engine: GameEngine) -> None:
     assert engine.state.phase == Phase.ANSWERING
 
 
-def test_early_buzz_locks_device_for_quarter_second(
+def test_early_buzz_locks_device_for_a_second_by_default(
     engine: GameEngine, sched: ManualScheduler
 ) -> None:
     engine.pick_clue(0, 0)
@@ -60,8 +60,10 @@ def test_early_buzz_locks_device_for_quarter_second(
 def test_early_buzz_penalty_expires(engine: GameEngine, sched: ManualScheduler) -> None:
     engine.pick_clue(0, 0)
     engine.buzz("center", "c1")
-    sched.advance(0.25)
+    sched.advance(0.99)
     engine.open_buzzers()
+    assert engine.buzz("center", "c1") == BuzzResult.LOCKED_OUT
+    sched.advance(0.01)
     assert engine.buzz("center", "c1") == BuzzResult.WON
 
 

@@ -439,3 +439,20 @@ def test_hub_non_tied_phone_gets_team_locked_and_teams_lock(
     assert tb["buzzed_team"] == "left" and tb["buzzed_player"] == "Lou"
     engine.judge(True)
     assert _joined(_say(hub, rita, _hello("left", "R1", "Rita")), "left")  # done: unlocked
+
+
+def test_tiebreak_early_buzz_uses_lockout_setting(
+    engine: GameEngine, sched: ManualScheduler
+) -> None:
+    engine.set_setting("early_lockout", 1.75)
+    to_standings(engine, sched, {"left": 300, "center": 300})
+    engine.play_tiebreaker()
+    engine.show_tiebreaker_clue()
+    t0 = sched.now()
+    assert engine.buzz("left", "l") == BuzzResult.EARLY
+    assert engine.device_locked_until("l") == pytest.approx(t0 + 1.75)
+    engine.open_buzzers()
+    sched.advance(1.7)
+    assert engine.buzz("left", "l") == BuzzResult.LOCKED_OUT
+    sched.advance(0.05)
+    assert engine.buzz("left", "l", "Ann") == BuzzResult.WON

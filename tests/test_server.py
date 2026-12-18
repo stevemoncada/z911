@@ -480,7 +480,7 @@ async def _device_pinned(tmp_path: Path) -> None:
         await phone.state(phase("open"))
         await phone.send({"type": "buzz"})
         result = (await phone.expect(lambda m: m["type"] == "buzz_result"))["result"]
-        assert result in ("locked_out", "won")  # won only if 0.25 s already elapsed
+        assert result in ("locked_out", "won")  # won only if the 1 s lockout elapsed
 
         await phone.send({"type": "leave"})
         m = await host.expect(lambda m: m["type"] == "devices" and m["teams"]["right"] == 0)

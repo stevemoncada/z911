@@ -258,5 +258,5 @@ def test_device_lockouts_pruned(engine: GameEngine, sched: ManualScheduler) -> N
     engine.pick_clue(0, 0)
     for i in range(100):
         engine.buzz("left", f"dev{i}")
-        sched.advance(0.3)
+        sched.advance(1.1)  # past the 1 s default lockout
     assert len(engine._device_lockouts) == 1

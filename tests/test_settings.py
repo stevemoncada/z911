@@ -11,6 +11,7 @@ from mad_xix.content import Game
 from mad_xix.engine import (
     HOST_COMMANDS,
     PLAYER_COMMANDS,
+    BuzzResult,
     GameEngine,
     GameError,
     LiveState,
@@ -23,7 +24,8 @@ from tests.helpers import open_clue
 
 
 def test_defaults() -> None:
-    assert default_settings() == {"buzz_window": 10, "answer": 10, "final": 60}
+    expected = {"buzz_window": 10, "answer": 10, "final": 60, "early_lockout": 1.0}
+    assert default_settings() == expected
     assert LiveState().settings == default_settings()
 
 
@@ -95,7 +97,7 @@ def test_undo_never_reverts_settings(engine: GameEngine) -> None:
     engine.set_setting("final", 90)
     engine.undo()  # restores the pre-judgment snapshot on the same clue
     assert engine.state.phase == Phase.ANSWERING
-    assert engine.state.settings == {"buzz_window": 20, "answer": 10, "final": 90}
+    assert engine.state.settings == {**default_settings(), "buzz_window": 20, "final": 90}
 
 
 def test_reset_game_keeps_settings(engine: GameEngine) -> None:
@@ -116,7 +118,7 @@ def test_snapshot_roundtrip_and_missing_values(game: Game, sched: ManualSchedule
     del snap["settings"]
     assert LiveState.from_dict(snap).settings == default_settings()
     snap["settings"] = {"buzz_window": 999, "answer": "x", "final": 45}
-    assert LiveState.from_dict(snap).settings == {"buzz_window": 10, "answer": 10, "final": 45}
+    assert LiveState.from_dict(snap).settings == {**default_settings(), "final": 45}
 
 
 def test_restore_rearms_with_current_setting(game: Game, sched: ManualScheduler) -> None:
@@ -157,7 +159,7 @@ def test_switch_copies_settings_into_incoming_game(game: Game, sched: ManualSche
     active.switch(real)
     s = active.engine.state
     assert s.scores["left"] == 800  # its own live state resumed...
-    assert s.settings == {"buzz_window": 8, "answer": 10, "final": 75}  # ...with carried settings
+    assert s.settings == {**default_settings(), "buzz_window": 8, "final": 75}  # ...carried over
     saved = store.load_live_state(real)
     assert saved is not None and saved["settings"]["buzz_window"] == 8
 
@@ -186,6 +188,104 @@ def test_offline_activate_copies_settings(game: Game, sched: ManualScheduler) ->
 def test_host_projection_has_settings(engine: GameEngine) -> None:
     engine.set_setting("final", 100)
     host = engine.projection("host")
-    assert host["settings"] == {"buzz_window": 10, "answer": 10, "final": 100}
+    assert host["settings"] == {**default_settings(), "final": 100}
     assert host["setting_limits"]["final"] == {"default": 60, "min": 15, "max": 180, "step": 5}
+    assert host["setting_limits"]["early_lockout"] == {
+        "default": 1.0,
+        "min": 0.25,
+        "max": 3.0,
+        "step": 0.25,
+    }
     assert "settings" not in engine.projection("public")
+
+
+# ---- early-buzz lockout (0.25 s steps) ---------------------------------------------------------
+
+
+def test_early_lockout_steps_and_bounds(engine: GameEngine) -> None:
+    for ok in (0.25, 0.5, 0.75, 1, 2.25, 3.0):
+        engine.set_setting("early_lockout", ok)
+        assert engine.state.settings["early_lockout"] == ok
+        assert isinstance(engine.state.settings["early_lockout"], float)
+    for bad in (0, 0.2, 0.3, 1.1, 3.25, -0.25, float("nan"), float("inf")):
+        with pytest.raises(GameError):
+            engine.set_setting("early_lockout", bad)
+    assert engine.state.settings["early_lockout"] == 3.0
+
+
+def test_early_lockout_apply_validation(engine: GameEngine) -> None:
+    engine.apply({"type": "set_setting", "key": "early_lockout", "seconds": 1.75})
+    assert engine.state.settings["early_lockout"] == 1.75
+    engine.apply({"type": "set_setting", "key": "early_lockout", "seconds": 2})
+    assert engine.state.settings["early_lockout"] == 2.0
+    for bad in (True, "1", None, 0.1, 5):
+        with pytest.raises(GameError):
+            engine.apply({"type": "set_setting", "key": "early_lockout", "seconds": bad})
+    assert engine.state.settings["early_lockout"] == 2.0
+
+
+def test_timer_settings_stay_whole_seconds(engine: GameEngine) -> None:
+    engine.apply({"type": "set_setting", "key": "answer", "seconds": 12.0})
+    assert engine.state.settings["answer"] == 12
+    assert isinstance(engine.state.settings["answer"], int)
+    for bad in (12.5, 12.25):
+        with pytest.raises(GameError, match="whole seconds"):
+            engine.set_setting("answer", bad)
+
+
+def test_default_lockout_is_one_second(engine: GameEngine, sched: ManualScheduler) -> None:
+    engine.pick_clue(0, 0)
+    assert engine.buzz("left", "l1") == BuzzResult.EARLY
+    assert engine.device_locked_until("l1") == pytest.approx(sched.now() + 1.0)
+
+
+def test_changed_lockout_sets_duration(engine: GameEngine, sched: ManualScheduler) -> None:
+    engine.set_setting("early_lockout", 2.5)
+    engine.pick_clue(0, 0)
+    t0 = sched.now()
+    assert engine.buzz("left", "l1") == BuzzResult.EARLY
+    assert engine.device_locked_until("l1") == pytest.approx(t0 + 2.5)
+    engine.open_buzzers()
+    sched.advance(2.4)
+    assert engine.buzz("left", "l1") == BuzzResult.LOCKED_OUT
+    sched.advance(0.1)
+    assert engine.buzz("left", "l1") == BuzzResult.WON
+
+
+def test_short_lockout(engine: GameEngine, sched: ManualScheduler) -> None:
+    engine.set_setting("early_lockout", 0.25)
+    engine.pick_clue(0, 0)
+    engine.buzz("left", "l1")
+    engine.open_buzzers()
+    sched.advance(0.25)
+    assert engine.buzz("left", "l1") == BuzzResult.WON
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [(None, 1.0), ("x", 1.0), (True, 1.0), (0.3, 1.0), (5, 1.0), (0, 1.0), (2, 2.0), (0.75, 0.75)],
+)
+def test_snapshot_early_lockout_values(game: Game, raw: object, expected: float) -> None:
+    snap = json.loads(json.dumps(GameEngine(game, ManualScheduler()).snapshot()))
+    snap["settings"]["early_lockout"] = raw
+    assert LiveState.from_dict(snap).settings["early_lockout"] == expected
+    del snap["settings"]["early_lockout"]
+    assert LiveState.from_dict(snap).settings["early_lockout"] == 1.0
+
+
+def test_early_lockout_lifecycle(game: Game, sched: ManualScheduler) -> None:
+    store = GameStore(":memory:")
+    rehearsal = store.create_game("Rehearsal", game)
+    real = store.create_game("MAD XIX", game)
+    store.set_active_game(rehearsal)
+    active = open_active_engine(store, sched)
+    e = active.engine
+    e.set_setting("early_lockout", 1.5)
+    e.reset_game()
+    assert e.state.settings["early_lockout"] == 1.5
+    restarted = open_active_engine(store, ManualScheduler()).engine
+    assert restarted.state.settings["early_lockout"] == 1.5
+    active.switch(real)
+    assert active.engine.state.settings["early_lockout"] == 1.5
+    active.engine.reset_settings()
+    assert active.engine.state.settings["early_lockout"] == 1.0

@@ -13,6 +13,7 @@
     { key: "buzz_window", label: "Buzz window", hint: "No buzz in time = dead clue" },
     { key: "answer", label: "Answer clock", hint: "Starts on a winning buzz" },
     { key: "final", label: "Final clock", hint: "Final Jeopardy! think time" },
+    { key: "early_lockout", label: "Early-buzz lockout", hint: "Buzzing before open locks that phone" },
   ];
   const $ = (id) => document.getElementById(id);
 
@@ -819,13 +820,18 @@
   // Taps faster than the WebSocket round trip step from the last value sent, not the last render.
   const pendingSettings = {};
 
+  // Seconds as shown: "10 s", "1 s", "0.75 s", "1.5 s" (values are on a 0.25 s grid at worst).
+  const fmtSeconds = (v) => `${+Number(v).toFixed(2)} s`;
+
   function stepSetting(def, lim, v, dir) {
     const base = pendingSettings[def.key] ?? v;
-    const next = Math.min(lim.max, Math.max(lim.min, base + dir * lim.step));
+    // Snap to the step grid so fractional steps (0.25 s) never accumulate float drift.
+    const stepped = Math.round((base + dir * lim.step) / lim.step) * lim.step;
+    const next = Math.min(lim.max, Math.max(lim.min, +stepped.toFixed(2)));
     if (next === base) return;
     pendingSettings[def.key] = next;
     const num = document.querySelector(`[data-setting="${def.key}"]`);
-    if (num) num.textContent = `${next} s`;
+    if (num) num.textContent = fmtSeconds(next);
     send("set_setting", { key: def.key, seconds: next });
   }
 
@@ -848,10 +854,10 @@
       down.setAttribute("aria-label", `${def.label} shorter`);
       const mid = el("div", "min-w-0 text-center");
       mid.append(el("p", "truncate text-xs font-bold uppercase tracking-wider text-white/70", def.label));
-      const num = el("p", "font-display text-3xl tabular-nums text-jeopardy-gold", `${shown} s`);
+      const num = el("p", "font-display text-3xl tabular-nums text-jeopardy-gold", fmtSeconds(shown));
       num.dataset.setting = def.key;
       mid.append(num);
-      mid.append(el("p", "truncate text-[11px] text-white/50", `${def.hint} · ${lim.min}–${lim.max} s`));
+      mid.append(el("p", "truncate text-[11px] text-white/50", `${def.hint} · ${lim.min}–${fmtSeconds(lim.max)}`));
       const up = button("+", "host-btn-dark py-3 text-2xl", () => stepSetting(def, lim, v, 1));
       up.disabled = shown >= lim.max;
       up.setAttribute("aria-label", `${def.label} longer`);

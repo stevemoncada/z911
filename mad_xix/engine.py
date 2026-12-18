@@ -54,13 +54,13 @@ starts (``reset_game``, advancing to Double); a snapshot saved before this field
 
 Timer settings
 --------------
-The buzz window, answer clock and Final clock are live settings (``LiveState.settings``, seconds;
-defaults 10 / 10 / 60, ranges in ``SETTING_LIMITS``), changed by the host with ``set_setting``
+The buzz window, answer clock and Final clock (whole seconds; defaults 10 / 10 / 60) and the
+early-buzz lockout (``early_lockout``: 1 s default, 0.25-3 s in 0.25 s steps) are live settings
+(``LiveState.settings``, ranges in ``SETTING_LIMITS``), changed by the host with ``set_setting``
 / ``reset_settings``. A change applies to the next timer started; a running timer keeps its
 duration. Settings are not game state: undo never reverts them, ``reset_game`` keeps them, and
-``store.ActiveGame.switch`` carries them into the next game. The 0.25 s early-buzz lockout is a
-constant. A winning buzz goes straight to ``answering`` with the answer clock running (no
-lead-in).
+``store.ActiveGame.switch`` carries them into the next game. A winning buzz goes straight to
+``answering`` with the answer clock running (no lead-in).
 
 Tiebreaker
 ----------
@@ -81,7 +81,7 @@ Restore policy
 ``GameEngine.restore`` rebuilds from a snapshot. **In-flight timers restart from their full
 duration** (the current setting for the buzz window, answer and Final clocks; an old snapshot's
 ``lead_in`` timer restores as a fresh answer clock) — a restart never kills a clue or skips a
-Final response window. The 0.25 s early-buzz device lockouts are transient and are not persisted.
+Final response window. Early-buzz device lockouts are transient and are not persisted.
 """
 
 from __future__ import annotations
@@ -112,7 +112,6 @@ from .content import (
 
 SNAPSHOT_VERSION = 1
 
-EARLY_BUZZ_LOCKOUT = 0.25
 MAX_UNDO = 50
 MAX_FINAL_RESPONSE_LEN = 500
 MIN_DD_WAGER = 5
@@ -164,43 +163,70 @@ class TimerKind(StrEnum):
 LEGACY_TIMER_KINDS = {"lead_in": TimerKind.ANSWER}
 
 
+Seconds = int | float  # a setting value: whole seconds for timers, 0.25 s steps for the lockout
+
+
 @dataclass(frozen=True)
 class SettingLimit:
-    default: int
-    min: int
-    max: int
-    step: int  # host stepper increment
+    default: Seconds
+    min: Seconds
+    max: Seconds
+    step: Seconds  # host stepper increment
+    whole: bool = True  # whole seconds only (the timers); else any multiple of ``step``
 
-    def to_dict(self) -> dict[str, int]:
+    def to_dict(self) -> dict[str, Seconds]:
         return {"default": self.default, "min": self.min, "max": self.max, "step": self.step}
 
+    def normalize(self, value: object) -> Seconds | None:
+        """``value`` as a valid setting (int when ``whole``, else a float on the step grid),
+        or None when it isn't a finite number, isn't whole / on the step, or is out of range."""
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        if not math.isfinite(value):
+            return None
+        out: Seconds
+        if self.whole:
+            if not float(value).is_integer():
+                return None
+            out = int(value)
+        else:
+            steps = value / self.step
+            if abs(steps - round(steps)) > 1e-9:
+                return None
+            out = round(steps) * float(self.step)
+        return out if self.min <= out <= self.max else None
 
-# Host-tunable timer settings (whole seconds), keyed by the timer they drive.
+
+EARLY_LOCKOUT = "early_lockout"  # setting key: seconds a phone that buzzed early is locked out
+
+# Host-tunable settings: the timers (whole seconds, keyed by the timer they drive) and the
+# early-buzz lockout (0.25 s steps).
 SETTING_LIMITS: dict[str, SettingLimit] = {
     str(TimerKind.BUZZ_WINDOW): SettingLimit(default=10, min=3, max=30, step=1),
     str(TimerKind.ANSWER): SettingLimit(default=10, min=5, max=60, step=1),
     str(TimerKind.FINAL): SettingLimit(default=60, min=15, max=180, step=5),
+    EARLY_LOCKOUT: SettingLimit(default=1.0, min=0.25, max=3.0, step=0.25, whole=False),
 }
 
 
-def default_settings() -> dict[str, int]:
+def default_settings() -> dict[str, Seconds]:
     return {k: lim.default for k, lim in SETTING_LIMITS.items()}
 
 
-def _settings_from(raw: object) -> dict[str, int]:
-    """Settings from a snapshot: missing or out-of-range values fall back to the default."""
+def _settings_from(raw: object) -> dict[str, Seconds]:
+    """Settings from a snapshot: missing or invalid values fall back to the default."""
     out = default_settings()
     if isinstance(raw, Mapping):
         for k, lim in SETTING_LIMITS.items():
-            v = raw.get(k)
-            if isinstance(v, int) and not isinstance(v, bool) and lim.min <= v <= lim.max:
+            v = lim.normalize(raw.get(k))
+            if v is not None:
                 out[k] = v
     return out
 
 
 class BuzzResult(StrEnum):
     WON = "won"  # this team has the clue
-    EARLY = "early"  # buzzed before buzzers opened: device locked out 0.25 s
+    EARLY = "early"  # buzzed before buzzers opened: device locked out (``early_lockout`` s)
     LOCKED_OUT = "locked_out"  # device still inside its early-buzz penalty
     TEAM_LOCKED = "team_locked"  # team already answered wrong on this clue
     TOO_LATE = "too_late"  # another team already won the buzz
@@ -450,7 +476,7 @@ class LiveState:
     final: FinalState | None = None
     undo: list[Judgment] = field(default_factory=list)
     seq: int = 0
-    settings: dict[str, int] = field(default_factory=default_settings)  # timer seconds
+    settings: dict[str, Seconds] = field(default_factory=default_settings)  # seconds
     categories_revealed: int = 0  # titles shown so far this round (left to right)
     tiebreak: TiebreakState | None = None  # set from play_tiebreaker on
 
@@ -532,6 +558,15 @@ def _legacy_revealed(d: Mapping[str, Any]) -> int:
         and not d.get("current")
     )
     return 0 if untouched else NUM_CATEGORIES
+
+
+def _as_number(value: object) -> Seconds:
+    """Strict finite number from a JSON value: rejects bools, strings and NaN/Infinity."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError("expected a number")
+    if not math.isfinite(value):
+        raise TypeError("expected a number")
+    return value
 
 
 def _as_int(value: object) -> int:
@@ -678,10 +713,10 @@ class GameEngine:
         game: Game,
         snapshot: Mapping[str, Any] | None = None,
         *,
-        settings: Mapping[str, int] | None = None,
+        settings: Mapping[str, Seconds] | None = None,
     ) -> None:
         """Switch to a different game: new content, plus its saved live state (or a fresh one).
-        ``settings`` (timer seconds) replace the loaded state's settings when given.
+        ``settings`` (seconds) replace the loaded state's settings when given.
 
         Use ``store.ActiveGame.switch`` rather than calling this directly, so persistence follows
         the new game's id (and the outgoing game's settings carry over).
@@ -752,7 +787,7 @@ class GameEngine:
                 case "reset_game":
                     return self.reset_game()
                 case "set_setting":
-                    return self.set_setting(str(a["key"]), _as_int(a["seconds"]))
+                    return self.set_setting(str(a["key"]), _as_number(a["seconds"]))
                 case "reset_settings":
                     return self.reset_settings()
                 case "buzz":
@@ -896,7 +931,7 @@ class GameEngine:
             return BuzzResult.IGNORED
         if s.phase == Phase.READING:
             self._device_lockouts = {d: t for d, t in self._device_lockouts.items() if t > now}
-            self._device_lockouts[device] = now + EARLY_BUZZ_LOCKOUT
+            self._device_lockouts[device] = now + self.early_lockout
             return BuzzResult.EARLY
         if s.phase == Phase.ANSWERING:
             return BuzzResult.TOO_LATE
@@ -925,7 +960,7 @@ class GameEngine:
             return BuzzResult.TEAM_LOCKED
         if s.phase == Phase.TIEBREAK_READING:
             self._device_lockouts = {d: t for d, t in self._device_lockouts.items() if t > now}
-            self._device_lockouts[device] = now + EARLY_BUZZ_LOCKOUT
+            self._device_lockouts[device] = now + self.early_lockout
             return BuzzResult.EARLY
         if s.phase == Phase.TIEBREAK_ANSWERING:
             return BuzzResult.TOO_LATE
@@ -1390,20 +1425,30 @@ class GameEngine:
         self._device_lockouts.clear()
         self._commit()
 
-    def set_setting(self, key: str, seconds: int) -> None:
-        """Host tunes a timer (whole seconds). Applies to the next timer started."""
+    def set_setting(self, key: str, seconds: Seconds) -> None:
+        """Host tunes a timer (whole seconds) or the early-buzz lockout (0.25 s steps).
+        Applies to the next timer started / early buzz."""
         lim = SETTING_LIMITS.get(key)
         if lim is None:
             raise GameError(f"unknown setting {key!r}")
-        if not lim.min <= seconds <= lim.max:
-            raise GameError(f"{key.replace('_', ' ')} must be {lim.min}-{lim.max} seconds")
-        self._state.settings[key] = seconds
+        value = lim.normalize(seconds)
+        if value is None:
+            name = key.replace("_", " ")
+            if lim.whole:
+                raise GameError(f"{name} must be {lim.min}-{lim.max} whole seconds")
+            raise GameError(f"{name} must be {lim.min}-{lim.max} seconds in {lim.step} s steps")
+        self._state.settings[key] = value
         self._commit()
 
     def reset_settings(self) -> None:
-        """Host puts every timer setting back to its default."""
+        """Host puts every setting (timers + early-buzz lockout) back to its default."""
         self._state.settings = default_settings()
         self._commit()
+
+    @property
+    def early_lockout(self) -> float:
+        """Seconds a phone that buzzes early is locked out (host setting)."""
+        return float(self._state.settings[EARLY_LOCKOUT])
 
     def timer_duration(self, kind: TimerKind) -> float:
         """Seconds the next timer of this kind will run for."""

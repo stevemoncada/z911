@@ -486,7 +486,7 @@ class Smoke:
         early = await r1.expect(lambda m: m["type"] == "buzz_result", "early buzz result")
         check(early["result"] == "early" and early["locked_until"], f"early buzz: {early}")
         check(early.get("id") == "early", "early buzz id echoed")
-        self.ok("early buzz -> 'early' + 0.25 s lockout", f"locked_until {early['locked_until']}")
+        self.ok("early buzz -> 'early' + lockout", f"locked_until {early['locked_until']}")
 
         for c in p.values():
             c.mark()
@@ -538,7 +538,7 @@ class Smoke:
             p[n].mark()
             r = await p[n].buzz(f"rebound-{n}")
             check(r == "team_locked", f"{n} after wrong answer: {r}")
-        # R1 buzzed early: prefer other phones, and let any 0.25 s lockout lapse anyway.
+        # R1 buzzed early (1 s default lockout): the rebound buzzer is always another phone.
         x_name = next(n for n in ("L1", "C1", "R1") if team_of[n] != w_team)
         await asyncio.sleep(0.3)
         x_team = team_of[x_name]
