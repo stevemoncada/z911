@@ -191,7 +191,7 @@ Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.m
 
 ## Before guests arrive (checklist)
 
-- [ ] `make smoke-prod` passes (about 2 minutes: reveal, buzzes, undo, Throw out, a Daily Double,
+- [ ] `make smoke-prod` passes (about 2 minutes: team rename + settings round trips (both restored), reveal, buzzes, early-buzz lockout, undo, Throw out, a Daily Double,
       the Final and a forced-tie tiebreaker). It plays the active game end to end and resets it, so only run it while
       **Rehearsal** is active. It refuses to run on any other game. **Close every player page (`/mad-xix/play`) first**: it also refuses to run while real phones are connected.
 - [ ] Host phone signed in. Board cast, tapped to start, sound on, Guided Access on.

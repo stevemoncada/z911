@@ -11,19 +11,23 @@ Host auth: a ``madxix_host`` session cookie is minted locally from the productio
 ``MAD_XIX_SESSION_SECRET`` (SSM SecureString, read into memory with the ``cdk`` AWS profile, never
 printed or written) for the first allowlisted ``MAD_XIX_HOST_USERS`` id; 10-minute expiry.
 
-Covered: HTTP pages + healthz, host sign-in state, MCP 401 + protected-resource metadata, category
+Covered: HTTP pages + healthz + the board's Anton font, host sign-in state, MCP 401 +
+protected-resource metadata, host team names (``set_team_names``: rename shows on the TV and
+``/mad-xix/teams``, then the Rehearsal names are restored), host settings (``set_setting
+early_lockout`` 0.5 s, ``reset_settings``, then the original settings are restored), category
 reveal (titles hidden, pick refused, one by one with intro lines; Reveal all in Double), buzz race
-(exactly one winner, buzzer's name on the TV), early-buzz lockout, wrong answer (the board sees
-``locked_teams`` grow: its wrong-sound cue) + rebound (team lockout), dead clue (buzz window
-setting), undo of a Correct (buzzers reopen, team locked) + Throw out (TV hides the response) + its
-undo, Daily Double ($5 minimum: $4 refused; max; judge), round change to Double (lowest score
-picks, Double DDs as authored), Final (eligibility, team switch refused, two left phones sharing
-one live wager and response box, a team at -$100 wagering $0, typed responses, Final clock, reveal
-order, the three-step reveal per team (response, ruling with wager hidden and score unchanged,
-wager + score), standings), a tie forced by score adjust and the tiebreaker played to a winner
-(untied team refused, wrong reopens, no score changes), reset. Every state frame the board and the
-players receive is checked: no response/note/hidden category title/Final response/other team's
-typed response or wager before its reveal.
+(exactly one winner, buzzer's name on the TV, straight to the answer clock: no lead-in), early-buzz
+lockout (``locked_until`` = the ``early_lockout`` setting, 1 s by default; a second early buzz
+re-arms it), wrong answer (the board sees ``locked_teams`` grow: its wrong-sound cue) + rebound
+(team lockout), dead clue (buzz window setting), undo of a Correct (buzzers reopen, team locked) +
+Throw out (TV hides the response) + its undo, Daily Double ($5 minimum: $4 refused; max; judge),
+round change to Double (lowest score picks, Double DDs as authored), Final (eligibility, team
+switch refused, two left phones sharing one live wager and response box, a team at -$100 wagering
+$0, typed responses, Final clock, reveal order, the three-step reveal per team (response, ruling
+with wager hidden and score unchanged, wager + score), standings), a tie forced by score adjust and
+the tiebreaker played to a winner (untied team refused, wrong reopens, no score changes), reset.
+Every state frame the board and the players receive is checked: no response/note/hidden category
+title/Final response/other team's typed response or wager before its reveal.
 """
 
 from __future__ import annotations
@@ -47,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from mad_xix.auth import SESSION_COOKIE, sign  # noqa: E402
 from mad_xix.content import NUM_CATEGORIES, TEAMS  # noqa: E402
+from mad_xix.engine import EARLY_LOCKOUT as EARLY  # noqa: E402
 from mad_xix.rehearsal import (  # noqa: E402
     DAILY_DOUBLES,
     FINAL_RESPONSE,
@@ -67,6 +72,7 @@ Pred = Callable[[Msg], bool]
 
 PROFILE, REGION = "cdk", "us-east-1"
 SSM_PREFIX = "/z911/game/"
+FONT = "anton-regular.woff2"  # board wash / band display face (mad_xix/web/static/fonts)
 TYPED = {t: f"smoke typed final {t} zq{i}" for i, t in enumerate(TEAMS)}  # unique markers
 
 
@@ -262,6 +268,10 @@ async def open_client(
     return c, welcome
 
 
+def latest_state(c: Client) -> Msg:
+    return next(dict(m["state"]) for m in reversed(c.seen) if m["type"] == "state")
+
+
 def scores(state: Msg) -> dict[str, int]:
     return {t["id"]: int(t["score"]) for t in state["teams"]}
 
@@ -333,6 +343,12 @@ class Smoke:
                 meta = (await h.get(f"/.well-known/oauth-protected-resource{path}")).json()
                 check(meta.get("resource") == f"{self.base}/mcp", f"PRM resource {meta}")
                 check(meta.get("authorization_servers"), f"PRM has no authorization server {meta}")
+            font = await h.get(f"/mad-xix/static/fonts/{FONT}")
+            check(
+                font.status_code == 200 and len(font.content) > 1000,
+                f"GET font {FONT} -> {font.status_code} ({len(font.content)} bytes)",
+            )
+            self.ok("board font served", f"{FONT}, {len(font.content)} bytes")
             asm = await h.get("/.well-known/oauth-authorization-server")
             check(
                 asm.status_code == 200 and "authorization_endpoint" in asm.json(),
@@ -384,6 +400,8 @@ class Smoke:
                 {"role": "player", "team": team, "device": dev, "name": f"Smoke {name}"},
             )
             everyone.append(players[name])
+        self.orig_settings: dict[str, float] | None = None
+        self.renamed = False
         try:
             devices = await host.expect(
                 lambda m: (
@@ -392,8 +410,11 @@ class Smoke:
                 "device counts (did a real phone join?)",
             )
             self.ok("sockets: host authed, board, 4 phones", f"devices {devices['teams']}")
+            await self.team_names(host, board)
+            await self.settings(host)
             await self.play(host, board, players, everyone)
         finally:
+            await self.restore(host)
             with contextlib.suppress(Exception):
                 await host.send({"type": "reset_game"})
                 await host.state(
@@ -413,6 +434,96 @@ class Smoke:
                 raise c.failure
         checked = sum(c.states_checked for c in everyone)
         self.ok("no response/note/Final/wager leaks in public frames", f"{checked} frames checked")
+
+    async def team_names(self, h: Client, board: Client) -> None:
+        """Host renames a team: the TV and /mad-xix/teams show it; then the names go back."""
+        new = "Smoke Left"
+        board.mark()
+        self.renamed = True
+        await self.host_cmd(
+            h,
+            {"type": "set_team_names", "names": {"left": new}},
+            lambda s: {t["id"]: t["name"] for t in s["teams"]} == {**TEAM_NAMES, "left": new},
+            "host renames left",
+        )
+        await board.state(
+            lambda s: {t["id"]: t["name"] for t in s["teams"]} == {**TEAM_NAMES, "left": new},
+            "board shows the new team name",
+        )
+        async with httpx.AsyncClient(base_url=self.base, timeout=15) as http:
+            teams = {t["id"]: t["name"] for t in (await http.get("/mad-xix/teams")).json()["teams"]}
+        check(teams == {**TEAM_NAMES, "left": new}, f"/mad-xix/teams after rename {teams}")
+        h.mark()
+        await h.send({"type": "set_team_names", "names": {"left": "x" * 25}})
+        err = await h.error("over-long team name refused")
+        check("24" in err, f"long team name error {err!r}")
+        await self.restore_names(h)
+        self.ok("host team names: rename on TV + /mad-xix/teams, long name refused, restored")
+
+    async def restore_names(self, h: Client) -> None:
+        board_names = lambda s: {t["id"]: t["name"] for t in s["teams"]} == TEAM_NAMES  # noqa: E731
+        await self.host_cmd(
+            h,
+            {"type": "set_team_names", "names": dict(TEAM_NAMES)},
+            board_names,
+            "team names restored",
+        )
+        async with httpx.AsyncClient(base_url=self.base, timeout=15) as http:
+            teams = {t["id"]: t["name"] for t in (await http.get("/mad-xix/teams")).json()["teams"]}
+        check(teams == TEAM_NAMES, f"/mad-xix/teams after restore {teams}")
+        self.renamed = False
+
+    async def settings(self, h: Client) -> None:
+        """set_setting early_lockout round trip + reset_settings; originals restored after."""
+        h.pos = 0
+        s = await h.state(lambda s: "settings" in s, "host settings")
+        self.orig_settings = dict(s["settings"])
+        defaults = {k: lim["default"] for k, lim in s["setting_limits"].items()}
+        check(defaults.get(EARLY) == 1.0, f"early_lockout default {defaults.get(EARLY)}")
+        s = await self.host_cmd(
+            h,
+            {"type": "set_setting", "key": EARLY, "seconds": 0.5},
+            lambda s: s["settings"][EARLY] == 0.5,
+            "early_lockout 0.5",
+        )
+        h.mark()
+        await h.send({"type": "set_setting", "key": EARLY, "seconds": 0.6})
+        err = await h.error("early_lockout off-step refused")
+        check("0.25" in err, f"early_lockout 0.6 error {err!r}")
+        await self.host_cmd(
+            h, {"type": "reset_settings"}, lambda s: s["settings"] == defaults, "reset_settings"
+        )
+        orig = self.orig_settings
+        await self.restore_settings(h)
+        self.ok(
+            "settings: early_lockout 0.5 s set, 0.6 refused, reset_settings to defaults, restored",
+            f"settings {orig}",
+        )
+
+    async def restore_settings(self, h: Client) -> None:
+        orig = self.orig_settings
+        if orig is None:
+            return
+        s = latest_state(h)
+        for key, value in orig.items():
+            if s["settings"].get(key) != value:
+                s = await self.host_cmd(
+                    h,
+                    {"type": "set_setting", "key": key, "seconds": value},
+                    lambda s, k=key, v=value: s["settings"][k] == v,  # type: ignore[misc]
+                    f"restore setting {key}",
+                )
+        check(s["settings"] == orig, f"settings not restored: {s['settings']} != {orig}")
+        self.orig_settings = None
+
+    async def restore(self, h: Client) -> None:
+        """Best-effort: put back the team names and settings if a failure left them changed."""
+        if self.renamed:
+            with contextlib.suppress(Exception):
+                await self.restore_names(h)
+        if self.orig_settings is not None:
+            with contextlib.suppress(Exception):
+                await self.restore_settings(h)
 
     async def host_cmd(self, host: Client, msg: Msg, pred: Pred, what: str, t: float = 5) -> Msg:
         host.mark()
@@ -479,14 +590,32 @@ class Smoke:
         await h.send({"type": "pick_clue", "cat": 0, "row": 0})
         bs = await board.state(is_phase("reading"), "board reading")
         check(bs["current"]["clue"] and "response" not in bs["current"], "board reading view")
-        await p["R1"].state(is_phase("reading"), "R1 reading")
+        rs = await p["R1"].state(is_phase("reading"), "R1 reading")
+        lockout = float(latest_state(h)["settings"][EARLY])
         r1 = p["R1"]
         r1.mark()
         await r1.send({"type": "buzz", "id": "early"})
         early = await r1.expect(lambda m: m["type"] == "buzz_result", "early buzz result")
         check(early["result"] == "early" and early["locked_until"], f"early buzz: {early}")
         check(early.get("id") == "early", "early buzz id echoed")
-        self.ok("early buzz -> 'early' + lockout", f"locked_until {early['locked_until']}")
+        # locked_until = buzz time + early_lockout; the reading frame was stamped just before the
+        # buzz (server clock both ways, so no local clock skew in this).
+        locked_for = float(early["locked_until"]) - float(rs["server_time"])
+        check(
+            lockout <= locked_for < lockout + 1.0,
+            f"early lockout {locked_for:.2f}s after the reading frame (setting {lockout} s)",
+        )
+        await r1.send({"type": "buzz", "id": "early-again"})
+        again = await r1.expect(lambda m: m.get("id") == "early-again", "second early buzz")
+        # Buzzing again while still reading re-arms the lockout from that buzz.
+        check(
+            again["result"] == "early" and again["locked_until"] > early["locked_until"],
+            f"second early buzz: {again}",
+        )
+        self.ok(
+            f"early buzz -> 'early' + {lockout:g} s lockout (setting); again re-arms it",
+            f"locked_until - reading server_time = {locked_for:.2f}s",
+        )
 
         for c in p.values():
             c.mark()
@@ -503,6 +632,7 @@ class Smoke:
         check(losers_ok, f"buzz race losers {results}")
         team_of = {"L1": "left", "L2": "left", "C1": "center", "R1": "right"}
         w_team = team_of[winners[0]]
+        race_from = board.pos
         bs = await board.state(
             lambda s: (
                 s["phase"] == "answering"
@@ -512,8 +642,17 @@ class Smoke:
             ),
             "board shows winner (team + player name) on the answer clock",
         )
+        race = board.seen[race_from : board.pos]
+        phases = [m["state"]["phase"] for m in race if m["type"] == "state"]
+        check("lead_in" not in phases, f"board saw a lead-in after the buzz: {phases}")
+        answer_secs = float(latest_state(h)["settings"]["answer"])
+        check(
+            bs["timer"]["duration"] == answer_secs and bs["timer"]["remaining"] > answer_secs - 1.5,
+            f"answer clock not started at the buzz: {bs['timer']} (setting {answer_secs} s)",
+        )
         self.ok(
-            "buzz race: exactly one winner", f"{results}, named {bs['current']['buzzed_player']}"
+            "buzz race: exactly one winner, straight to the answer clock (no lead-in)",
+            f"{results}, named {bs['current']['buzzed_player']}",
         )
 
         board.mark()
