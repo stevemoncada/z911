@@ -64,10 +64,32 @@ from .store import ActiveGame, GameStore, open_active_engine
 log = logging.getLogger("mad_xix.server")
 # Some hosts' mime tables (AL2023) lack woff2; StaticFiles would serve the TV font as octet-stream.
 mimetypes.add_type("font/woff2", ".woff2")
+# Same for custom sound files (Z91-1031): an unknown type would make some browsers refuse to decode.
+mimetypes.add_type("audio/mp4", ".m4a")
+mimetypes.add_type("audio/mpeg", ".mp3")
+mimetypes.add_type("audio/wav", ".wav")
 
 WEB_DIR = Path(__file__).parent / "web"
 PAGES_DIR = WEB_DIR / "pages"
 STATIC_DIR = WEB_DIR / "static"
+# Optional custom sound files, one per cue (Z91-1031; spec in docs/sound-cues.md). Served at
+# /mad-xix/static/audio/ and listed by /mad-xix/audio; a cue without a file keeps its synth sound.
+AUDIO_DIR = STATIC_DIR / "audio"
+AUDIO_CUES = (
+    "whoosh",
+    "dailyDouble",
+    "buzzersOpen",
+    "buzz",
+    "right",
+    "wrong",
+    "timesUp",
+    "think",
+    "fanfare",
+    "phone-won",
+    "phone-early",
+    "phone-miss",
+)
+AUDIO_EXTS = (".m4a", ".mp3", ".wav")  # preference order when a cue has several files
 
 PAGES = {
     "/mad-xix": "chooser.html",
@@ -209,10 +231,17 @@ def create_app(
     routes += [
         Route("/mad-xix/healthz", _healthz),
         Route("/mad-xix/teams", _teams),
+        Route("/mad-xix/audio", _audio),
         Route("/mad-xix/auth/login", login.login),
         Route("/mad-xix/auth/callback", login.callback),
         Route("/mad-xix/auth/logout", login.logout, methods=["POST"]),
         Route("/mad-xix/auth/me", login.me),
+        # Before the general static mount; read at app build time so tests can patch AUDIO_DIR.
+        Mount(
+            "/mad-xix/static/audio",
+            app=_NoCacheStatic(directory=AUDIO_DIR, check_dir=False),
+            name="audio",
+        ),
         Mount("/mad-xix/static", app=_NoCacheStatic(directory=STATIC_DIR), name="static"),
         WebSocketRoute("/ws", _ws),
         Route("/mcp", mcp_app, methods=["GET", "POST", "DELETE", "OPTIONS"]),
@@ -281,6 +310,24 @@ def _page(name: str) -> Callable[[Request], Response]:
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
     return endpoint
+
+
+def audio_manifest() -> dict[str, str]:
+    """Cue name -> content-hashed URL, for each cue that has a sound file (others are omitted)."""
+    cues: dict[str, str] = {}
+    for cue in AUDIO_CUES:
+        for ext in AUDIO_EXTS:
+            path = AUDIO_DIR / f"{cue}{ext}"
+            if path.is_file():
+                v = hashlib.sha256(path.read_bytes()).hexdigest()[:10]
+                cues[cue] = f"/mad-xix/static/audio/{cue}{ext}?v={v}"
+                break
+    return cues
+
+
+def _audio(_request: Request) -> Response:
+    """Which cues have custom sound files (computed per request, so a new file needs no restart)."""
+    return JSONResponse({"cues": audio_manifest()}, headers={"Cache-Control": "no-cache"})
 
 
 def _healthz(request: Request) -> Response:

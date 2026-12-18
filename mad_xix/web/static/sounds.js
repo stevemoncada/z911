@@ -1,6 +1,7 @@
-// MAD XIX Board sounds, synthesized live with WebAudio. No audio files, nothing sampled or
-// transcribed from the TV show: every sound here is an original tone pattern written in this
-// file (provenance: mad_xix/web/SOUNDS.md).
+// MAD XIX Board sounds, synthesized live with WebAudio. Nothing sampled or transcribed from the
+// TV show: every sound here is an original tone pattern written in this file (provenance:
+// mad_xix/web/SOUNDS.md). A cue with a custom file in static/audio/ (Z91-1031, loaded by
+// audio-files.js) plays that file instead, once it has decoded; otherwise the synth plays.
 //
 //   MadXixSound.unlock()        // call from the tap handler (iOS only allows audio after a tap)
 //   MadXixSound.buzz() / .timesUp() / .dailyDouble() / .wrong() / .right() / .whoosh()
@@ -12,7 +13,12 @@
 
   let ctx = null;
   let out = null; // master gain -> compressor -> speakers
-  let thinking = null; // { gain, timer }
+  let thinking = null; // { gain, timer?, src? }
+
+  const CUES = ["whoosh", "dailyDouble", "buzzersOpen", "buzz", "right", "wrong", "timesUp"];
+  const files = window.MadXixAudioFiles
+    ? MadXixAudioFiles.load(Object.fromEntries([...CUES, "think", "fanfare"].map((c) => [c, c])))
+    : { attach() {}, buffer: () => null };
 
   const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
@@ -34,6 +40,7 @@
       comp.connect(ctx.destination);
     }
     resume();
+    files.attach(ctx);
     // A one-sample silent buffer started inside the gesture fully unlocks older iOS.
     const buf = ctx.createBuffer(1, 1, 22050);
     const src = ctx.createBufferSource();
@@ -48,6 +55,22 @@
   }
 
   const ready = () => ctx && ctx.state !== "closed";
+
+  // Play a cue's custom file (`delay` s from now) on the master bus. False when it has none
+  // (yet), so the caller plays its synthesized sound. Overlaps a still-playing copy, like the synth.
+  function playFile(cue, delay = 0) {
+    const buf = files.buffer(cue);
+    if (!buf) return false;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(out);
+      src.start(ctx.currentTime + delay);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   // One enveloped oscillator note. `to` glides the pitch; `dest` defaults to the master bus.
   function tone({ type = "sine", freq, to, at = 0, dur = 0.2, vol = 0.25, attack = 0.005, dest }) {
@@ -87,14 +110,14 @@
 
   // Buzz-in: a bright two-voice "ding" that drops a little.
   function buzz() {
-    if (!ready()) return;
+    if (!ready() || playFile("buzz")) return;
     tone({ type: "square", freq: 988, to: 880, dur: 0.32, vol: 0.12 });
     tone({ type: "triangle", freq: 1480, to: 1320, dur: 0.32, vol: 0.18 });
   }
 
   // Time's up: three falling low tones.
   function timesUp() {
-    if (!ready()) return;
+    if (!ready() || playFile("timesUp")) return;
     [392, 330, 262].forEach((f, i) =>
       tone({ type: "sawtooth", freq: f, at: i * 0.24, dur: 0.22, vol: 0.12, attack: 0.01 })
     );
@@ -103,7 +126,7 @@
 
   // Wrong: a short, low, slightly detuned buzz (two square waves a few Hz apart) that sags.
   function wrong() {
-    if (!ready()) return;
+    if (!ready() || playFile("wrong")) return;
     tone({ type: "square", freq: 147, to: 123, dur: 0.42, vol: 0.13, attack: 0.01 });
     tone({ type: "square", freq: 151, to: 126, dur: 0.42, vol: 0.1, attack: 0.01 });
     tone({ type: "sine", freq: 73, dur: 0.45, vol: 0.22, attack: 0.01 });
@@ -111,7 +134,7 @@
 
   // Daily Double: a rising whoosh into a sparkling major arpeggio.
   function dailyDouble() {
-    if (!ready()) return;
+    if (!ready() || playFile("dailyDouble")) return;
     tone({ type: "sine", freq: 180, to: 1400, dur: 0.75, vol: 0.2, attack: 0.3 });
     tone({ type: "triangle", freq: 90, to: 700, dur: 0.75, vol: 0.12, attack: 0.3 });
     [72, 76, 79, 84, 88].forEach((n, i) =>
@@ -122,7 +145,7 @@
 
   // Right: a quick bright rising major-third + fifth (E5 -> B5) with a soft octave shimmer.
   function right() {
-    if (!ready()) return;
+    if (!ready() || playFile("right")) return;
     tone({ type: "triangle", freq: midi(76), dur: 0.18, vol: 0.2 });
     tone({ type: "triangle", freq: midi(80), at: 0.07, dur: 0.2, vol: 0.17 });
     tone({ type: "triangle", freq: midi(83), at: 0.14, dur: 0.34, vol: 0.2 });
@@ -131,14 +154,14 @@
 
   // Buzzers open: a short, quiet upward blip (A5 -> E6), much softer than the buzz-in.
   function buzzersOpen(delay = 0) {
-    if (!ready()) return;
+    if (!ready() || playFile("buzzersOpen", delay)) return;
     tone({ type: "sine", freq: 880, to: 1319, at: delay, dur: 0.18, vol: 0.09, attack: 0.01 });
     tone({ type: "triangle", freq: 440, to: 660, at: delay, dur: 0.14, vol: 0.05, attack: 0.01 });
   }
 
   // Category reveal whoosh: white noise through a band-pass that sweeps up then back down.
   function whoosh() {
-    if (!ready()) return;
+    if (!ready() || playFile("whoosh")) return;
     const dur = 0.55;
     const t0 = ctx.currentTime;
     const len = Math.floor(ctx.sampleRate * dur);
@@ -195,7 +218,7 @@
   // Winner fanfare: an original C-major call (G4 C5 E5 G5, then an E5-G5 pickup) into a held
   // C-major chord over a low C, ~2.2 s.
   function fanfare(delay = 0) {
-    if (!ready()) return;
+    if (!ready() || playFile("fanfare", delay)) return;
     const a = delay;
     [
       [67, 0, 0.14],
@@ -240,6 +263,17 @@
       gain.gain.setValueAtTime(0.0001, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.8, ctx.currentTime + 0.4);
       gain.connect(out);
+      const buf = files.buffer("think");
+      if (buf) {
+        // Custom file: loop it seamlessly (cut to exact bars, see docs/sound-cues.md).
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.connect(gain);
+        src.start(ctx.currentTime);
+        thinking = { gain, src };
+        return;
+      }
       let step = 0;
       let next = ctx.currentTime + 0.1;
       const timer = setInterval(() => {
@@ -253,12 +287,13 @@
       }, 60);
       thinking = { gain, timer };
     } else if (!on && thinking) {
-      const { gain, timer } = thinking;
+      const { gain, timer, src } = thinking;
       thinking = null;
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
       gain.gain.cancelScheduledValues(ctx.currentTime);
       gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);
       gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.3);
+      if (src) src.stop(ctx.currentTime + 0.35);
       setTimeout(() => gain.disconnect(), 1500);
     }
   }

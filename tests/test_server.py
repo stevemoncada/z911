@@ -11,9 +11,11 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 import uvicorn
 from websockets.asyncio.client import ClientConnection, connect
 
+from mad_xix import server
 from mad_xix.server import Config, create_app
 from mad_xix.store import GameStore
 from tests.authkit import STEVE, STRANGER, FakeClerk, auth_config, session_cookie
@@ -511,6 +513,54 @@ async def _pages(tmp_path: Path) -> None:
 
 def test_pages_and_static_are_served(tmp_path: Path) -> None:
     run(_pages, tmp_path)
+
+
+async def _audio_files(tmp_path: Path) -> None:
+    audio = tmp_path / "audio"
+    audio.mkdir()
+    for name in ("buzz.wav", "buzz.mp3", "think.wav", "phone-won.m4a", "fanfare.ogg", "nope.m4a"):
+        (audio / name).write_bytes(b"fake " + name.encode())
+    (audio / "README.md").write_text("x")
+    async with game_server(tmp_path) as addr, httpx.AsyncClient(base_url=f"http://{addr}") as http:
+        r = await http.get("/mad-xix/audio")
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+        cues = r.json()["cues"]
+        # Only known cues with a supported extension; mp3 beats wav, ogg and odd names ignored.
+        assert set(cues) == {"buzz", "think", "phone-won"}
+        assert re.fullmatch(r"/mad-xix/static/audio/buzz\.mp3\?v=[0-9a-f]{10}", cues["buzz"])
+        assert cues["think"].startswith("/mad-xix/static/audio/think.wav?v=")
+        types = {"buzz": "audio/mpeg", "think": "audio/wav", "phone-won": "audio/mp4"}
+        for cue, ctype in types.items():
+            r = await http.get(cues[cue])
+            assert r.status_code == 200, cue
+            assert r.headers["content-type"] == ctype
+            assert r.headers["cache-control"] == "no-cache"
+        # The hash follows the content: replacing a file changes its URL.
+        (audio / "phone-won.m4a").write_bytes(b"new take")
+        r = await http.get("/mad-xix/audio")
+        assert r.json()["cues"]["phone-won"] != cues["phone-won"]
+        # Replacing the preferred file with a better format switches to it.
+        (audio / "buzz.m4a").write_bytes(b"m4a")
+        r = await http.get("/mad-xix/audio")
+        assert r.json()["cues"]["buzz"].startswith("/mad-xix/static/audio/buzz.m4a?v=")
+        assert (await http.get("/mad-xix/static/audio/missing.m4a")).status_code == 404
+
+
+def test_audio_manifest_and_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(server, "AUDIO_DIR", tmp_path / "audio")
+    run(_audio_files, tmp_path)
+
+
+async def _audio_none(tmp_path: Path) -> None:
+    async with game_server(tmp_path) as addr, httpx.AsyncClient(base_url=f"http://{addr}") as http:
+        assert (await http.get("/mad-xix/audio")).json() == {"cues": {}}
+
+
+def test_audio_manifest_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    empty = tmp_path / "audio"
+    empty.mkdir()
+    monkeypatch.setattr(server, "AUDIO_DIR", empty)
+    run(_audio_none, tmp_path)
 
 
 # ---- review regressions ----------------------------------------------------------------------
