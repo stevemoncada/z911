@@ -3,7 +3,8 @@
 // file (provenance: mad_xix/web/SOUNDS.md).
 //
 //   MadXixSound.unlock()        // call from the tap handler (iOS only allows audio after a tap)
-//   MadXixSound.buzz() / .timesUp() / .dailyDouble() / .wrong()
+//   MadXixSound.buzz() / .timesUp() / .dailyDouble() / .wrong() / .right() / .whoosh()
+//   MadXixSound.buzzersOpen(delay?) / .fanfare(delay?)  // delay in seconds, to follow another sound
 //   MadXixSound.think(true|false)  // original "thinking" loop for the Final Jeopardy clock
 //   MadXixSound.resume()        // after the page comes back to the foreground
 (function () {
@@ -119,6 +120,96 @@
     tone({ type: "sine", freq: midi(96), at: 1.1, dur: 0.9, vol: 0.08 });
   }
 
+  // Right: a quick bright rising major-third + fifth (E5 -> B5) with a soft octave shimmer.
+  function right() {
+    if (!ready()) return;
+    tone({ type: "triangle", freq: midi(76), dur: 0.18, vol: 0.2 });
+    tone({ type: "triangle", freq: midi(80), at: 0.07, dur: 0.2, vol: 0.17 });
+    tone({ type: "triangle", freq: midi(83), at: 0.14, dur: 0.34, vol: 0.2 });
+    tone({ type: "sine", freq: midi(95), at: 0.14, dur: 0.34, vol: 0.06 });
+  }
+
+  // Buzzers open: a short, quiet upward blip (A5 -> E6), much softer than the buzz-in.
+  function buzzersOpen(delay = 0) {
+    if (!ready()) return;
+    tone({ type: "sine", freq: 880, to: 1319, at: delay, dur: 0.18, vol: 0.09, attack: 0.01 });
+    tone({ type: "triangle", freq: 440, to: 660, at: delay, dur: 0.14, vol: 0.05, attack: 0.01 });
+  }
+
+  // Category reveal whoosh: white noise through a band-pass that sweeps up then back down.
+  function whoosh() {
+    if (!ready()) return;
+    const dur = 0.55;
+    const t0 = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    const bp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    src.buffer = buf;
+    bp.type = "bandpass";
+    bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(350, t0);
+    bp.frequency.exponentialRampToValueAtTime(2800, t0 + 0.3);
+    bp.frequency.exponentialRampToValueAtTime(900, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.22);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(out);
+    src.start(t0);
+    src.stop(t0 + dur + 0.02);
+  }
+
+  // One brass-ish note: two slightly detuned sawtooths through a low-pass whose cutoff swells
+  // open on the attack (the "blat"), then settles.
+  function brass(freq, at, dur, vol) {
+    const t0 = ctx.currentTime + at;
+    const lp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    lp.type = "lowpass";
+    lp.Q.value = 1;
+    lp.frequency.setValueAtTime(freq * 1.5, t0);
+    lp.frequency.exponentialRampToValueAtTime(freq * 6, t0 + 0.05);
+    lp.frequency.exponentialRampToValueAtTime(freq * 3, t0 + Math.min(0.3, dur));
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.03);
+    g.gain.exponentialRampToValueAtTime(vol * 0.75, t0 + dur * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    lp.connect(g);
+    g.connect(out);
+    for (const cents of [-6, 6]) {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.value = freq;
+      osc.detune.value = cents;
+      osc.connect(lp);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }
+  }
+
+  // Winner fanfare: an original C-major call (G4 C5 E5 G5, then an E5-G5 pickup) into a held
+  // C-major chord over a low C, ~2.2 s.
+  function fanfare(delay = 0) {
+    if (!ready()) return;
+    const a = delay;
+    [
+      [67, 0, 0.14],
+      [72, 0.14, 0.14],
+      [76, 0.28, 0.14],
+      [79, 0.42, 0.3],
+      [76, 0.74, 0.12],
+      [79, 0.86, 0.12],
+    ].forEach(([n, at, dur]) => brass(midi(n), a + at, dur, 0.07));
+    [72, 76, 79, 84].forEach((n) => brass(midi(n), a + 1.0, 1.2, 0.045));
+    tone({ type: "sine", freq: midi(48), at: a + 1.0, dur: 1.2, vol: 0.22, attack: 0.03 });
+    tone({ type: "triangle", freq: midi(96), at: a + 1.0, dur: 0.8, vol: 0.05, attack: 0.02 });
+  }
+
   // ---- think loop ------------------------------------------------------------------------
   // Original 4-bar loop in D minor, 120 bpm, eighth-note grid: a plucked melody over a walking
   // root/fifth bass, with a clock tick on every beat. 32 steps = 8 s; repeats until stopped.
@@ -172,5 +263,17 @@
     }
   }
 
-  window.MadXixSound = { unlock, resume, buzz, timesUp, dailyDouble, wrong, think };
+  window.MadXixSound = {
+    unlock,
+    resume,
+    buzz,
+    timesUp,
+    dailyDouble,
+    wrong,
+    right,
+    buzzersOpen,
+    whoosh,
+    fanfare,
+    think,
+  };
 })();
