@@ -333,7 +333,17 @@
 }
 
 /* ---- board grid ---- */
+/* Camera frame for the category reveal (board.js): #grid is scaled/translated inside it while
+   zoomed (transform-origin top-left), and the frame clips it then. At rest the grid is untouched
+   (no clip, so its outer shadow shows as before). */
+.grid-cam.zoomed {
+  overflow: hidden;
+}
 .board-grid {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  transform-origin: 0 0;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   grid-template-rows: 1.35fr repeat(5, 1fr);
@@ -366,7 +376,11 @@
   color: #fff;
   text-shadow: calc(var(--u) * 0.15) calc(var(--u) * 0.15) 0 #000;
 }
-/* Category reveal: a hidden title is a blank tile; a revealed one flips in (board.js). */
+/* Category reveal: a hidden title is a blank tile; a revealed one flips in (board.js). While the
+   camera is still moving to its tile, a just-revealed title waits invisible (.cat-wait). */
+.cell-cat.cat-wait {
+  opacity: 0;
+}
 .cell-cat.cat-in {
   animation: cat-reveal 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
@@ -457,19 +471,6 @@
 .clue-screen.revealed .clue-foot {
   height: calc(var(--u) * 17);
   margin-top: calc(var(--u) * 1);
-}
-
-.open-pill {
-  margin: 0;
-  padding: calc(var(--u) * 0.8) calc(var(--u) * 3);
-  border-radius: 9999px;
-  font-family: var(--font-display);
-  font-size: calc(var(--u) * 2.8);
-  text-transform: uppercase;
-  color: var(--color-jeopardy-ink);
-  background: #fff;
-  box-shadow: 0 0 calc(var(--u) * 3) color-mix(in srgb, var(--color-jeopardy-gold) 80%, transparent);
-  animation: board-pulse 0.7s ease-in-out infinite alternate;
 }
 
 /* "buzzers open" lights down both sides of the main area. The dim track stays put; the lit
@@ -1377,7 +1378,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .open-pill,
   .dd-word,
   .start-cta,
   .podium-score.bump,

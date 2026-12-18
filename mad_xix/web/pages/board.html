@@ -21,8 +21,9 @@
         <div id="light-l" class="side-light side-light-l"><div class="side-light-fill"></div></div>
         <div id="light-r" class="side-light side-light-r"><div class="side-light-fill"></div></div>
 
-        <!-- the 6x5 board (cells built by board.js) -->
-        <section id="v-grid" class="screen board-grid" hidden></section>
+        <!-- the 6x5 board (cells built by board.js). #v-grid is the camera frame for the category
+             reveal: board.js zooms/slides #grid inside it (only the board, never the podiums). -->
+        <section id="v-grid" class="screen grid-cam" hidden><div id="grid" class="board-grid"></div></section>
 
         <!-- full-screen clue -->
         <section id="v-clue" class="screen clue-screen" hidden>
@@ -32,7 +33,6 @@
           </header>
           <div id="clue-box" class="fit-box"><p id="clue-text" class="clue-text"></p></div>
           <footer class="clue-foot">
-            <p id="clue-open" class="open-pill" hidden>Buzzers open</p>
             <!-- who's answering + answer clock (team colour), "Time's up" at 0 -->
             <div id="clue-band" class="answer-band" hidden>
               <div class="band-who">

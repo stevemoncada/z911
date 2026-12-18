@@ -67,7 +67,7 @@
   const gridCats = [];
   const gridCells = []; // [cat][row]
   (function buildGrid() {
-    const grid = $("v-grid");
+    const grid = $("grid");
     for (let c = 0; c < 6; c++) {
       const cell = document.createElement("div");
       cell.className = "cell cell-head";
@@ -154,6 +154,9 @@
     $("light-r").classList.toggle("on", lightsOn);
 
     renderPodiums(s);
+    // The reveal camera only lives on the board: a pick, a splash, etc. cuts straight back to the
+    // full board (no animation).
+    if (view !== "v-grid" || s.phase !== "board") camReset();
     if (view === "v-grid") renderGrid(s);
     else if (view === "v-clue") (isTb(s) ? renderTbClue(s) : renderClue(s));
     else if (view === "v-dd") renderDD(s);
@@ -181,23 +184,135 @@
   // rendered. Hidden -> shown flips the title in; a first render or a reconnect never animates.
   const shownTitles = [];
 
+  // ---- category reveal camera ----------------------------------------------------------------
+  // Live reveals one at a time: the board zooms in on the newly revealed header tile (the first),
+  // or slides across to it (the next ones), and only then does the title flip in with its whoosh.
+  // After the sixth it holds for ZOOM_HOLD_MS, then zooms back out. "Reveal all" (a jump of more
+  // than one) zooms out first (if zoomed) and flips the rest together. Anything else (first render,
+  // reconnect, a count going down, a pick, a new round, reduced motion) cuts to the full board.
+  const ZOOM_SCALE = 2.8; // header tile magnification (capped so the tile stays inside the frame)
+  const ZOOM_IN_MS = 800;
+  const SLIDE_MS = 700;
+  const ZOOM_OUT_MS = 900;
+  const ZOOM_HOLD_MS = 2000;
+  const reduceMotion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const cam = {
+    target: null, // header column the camera is on (or heading to); null = full board
+    pending: [], // revealed columns waiting for the camera to arrive before they flip in
+    moveTimer: null,
+    holdTimer: null,
+    round: null,
+  };
+
+  function camTransform(c) {
+    const frame = $("v-grid");
+    const box = gridCats[c].box;
+    const W = frame.clientWidth;
+    const H = frame.clientHeight;
+    const w = box.offsetWidth;
+    const h = box.offsetHeight;
+    if (!W || !H || !w || !h) return "none";
+    const k = Math.min(ZOOM_SCALE, (0.92 * W) / w, (0.8 * H) / h);
+    const grid = $("grid");
+    const clamp = (v, lo) => Math.min(0, Math.max(lo, v)); // never show past the board's edges
+    const tx = clamp(W / 2 - k * (box.offsetLeft + w / 2), W - k * grid.offsetWidth);
+    const ty = clamp(H / 2 - k * (box.offsetTop + h / 2), H - k * grid.offsetHeight);
+    return `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${k.toFixed(4)})`;
+  }
+
+  function camApply(ms, ease) {
+    const grid = $("grid");
+    grid.style.transition = ms ? `transform ${ms}ms ${ease}` : "none";
+    grid.style.transform = cam.target == null ? "" : camTransform(cam.target);
+  }
+
+  function flipIn(cols, whoosh) {
+    for (const c of cols) {
+      const text = gridCats[c].text;
+      text.classList.remove("cat-wait", "cat-in");
+      void text.offsetWidth; // restart the animation
+      text.classList.add("cat-in");
+    }
+    // One whoosh per reveal, however many titles flipped in together ("Reveal all").
+    if (cols.length && whoosh && started) S.whoosh();
+  }
+
+  // Move the camera to column `c` (null = full board) over `ms`, then flip `cols` in.
+  function camMove(c, ms, ease, cols) {
+    clearTimeout(cam.moveTimer);
+    clearTimeout(cam.holdTimer);
+    // A reveal arriving mid-move: whatever was still waiting flips now; the camera retargets from
+    // where it is (the CSS transition picks up from the current transform).
+    if (cam.pending.length) flipIn(cam.pending.splice(0), false);
+    cam.pending = cols.slice();
+    for (const col of cols) gridCats[col].text.classList.add("cat-wait");
+    cam.target = c;
+    $("v-grid").classList.add("zoomed");
+    camApply(ms, ease);
+    cam.moveTimer = setTimeout(() => {
+      cam.moveTimer = null;
+      flipIn(cam.pending.splice(0), true);
+      if (c == null) $("v-grid").classList.remove("zoomed");
+      else if (c === 5) cam.holdTimer = setTimeout(() => camMove(null, ZOOM_OUT_MS, "cubic-bezier(0.45, 0, 0.2, 1)", []), ZOOM_HOLD_MS);
+    }, ms);
+  }
+
+  // Straight back to the full board, no animation; anything still waiting just shows.
+  function camReset() {
+    clearTimeout(cam.moveTimer);
+    clearTimeout(cam.holdTimer);
+    cam.moveTimer = cam.holdTimer = null;
+    for (const c of cam.pending.splice(0)) gridCats[c].text.classList.remove("cat-wait");
+    if (cam.target == null && !$("v-grid").classList.contains("zoomed")) return;
+    cam.target = null;
+    camApply(0);
+    $("v-grid").classList.remove("zoomed");
+  }
+
   function renderGrid(s) {
     const board = s.board;
-    let flipped = 0;
+    const titles = [];
     for (let c = 0; c < 6; c++) {
       const cat = board && board.categories[c];
-      const title = cat ? cat.title : null;
-      const text = gridCats[c].text;
-      if (shownTitles[c] === null && title != null) {
-        text.classList.remove("cat-in");
-        void text.offsetWidth; // restart the animation
-        text.classList.add("cat-in");
-        flipped++;
-      } else if (title == null) {
-        text.classList.remove("cat-in");
+      titles.push(cat ? cat.title : null);
+    }
+    const count = (list) => list.filter((t) => t != null).length;
+    const firstRender = shownTitles.length < 6 || cam.round !== s.round;
+    const before = firstRender ? null : count(shownTitles);
+    const now = count(titles);
+    const fresh = []; // columns going hidden -> shown in this render
+    for (let c = 0; c < 6; c++) {
+      if (shownTitles[c] === null && titles[c] != null) fresh.push(c);
+      if (titles[c] == null) gridCats[c].text.classList.remove("cat-in", "cat-wait");
+    }
+    cam.round = s.round;
+
+    const live = before != null && started && !(reduceMotion && reduceMotion.matches);
+    if (!live || now < before) {
+      // No camera: cut to the full board, titles flip in place as before.
+      camReset();
+      flipIn(fresh, true);
+    } else if (fresh.length === 1 && now === before + 1) {
+      // One more title: zoom in on it (from the full board) or slide over to it (already zoomed).
+      const zoomed = cam.target != null || cam.moveTimer != null;
+      if (zoomed) camMove(fresh[0], SLIDE_MS, "cubic-bezier(0.65, 0, 0.35, 1)", fresh);
+      else camMove(fresh[0], ZOOM_IN_MS, "cubic-bezier(0.3, 0, 0.2, 1)", fresh);
+    } else if (fresh.length) {
+      // Reveal all: zoom back out first if zoomed, then the rest flip in together.
+      if (cam.target != null) camMove(null, ZOOM_OUT_MS, "cubic-bezier(0.45, 0, 0.2, 1)", fresh);
+      else {
+        camReset();
+        flipIn(fresh, true);
       }
-      shownTitles[c] = title;
-      text.textContent = title || "";
+    } else if (cam.target != null && !cam.moveTimer) {
+      camApply(0); // re-render at rest (e.g. a resize): keep the camera on its tile
+    }
+
+    for (let c = 0; c < 6; c++) {
+      const cat = board && board.categories[c];
+      const text = gridCats[c].text;
+      shownTitles[c] = titles[c];
+      text.textContent = titles[c] || "";
       fit(gridCats[c].box, text, 2.6, 1);
       for (let r = 0; r < 5; r++) {
         const cell = cat && cat.cells[r];
@@ -206,8 +321,6 @@
         el.classList.toggle("played", !(cell && cell.available));
       }
     }
-    // One whoosh per reveal, however many titles flipped in together ("Reveal all").
-    if (flipped && started) S.whoosh();
   }
 
   function renderClue(s) {
@@ -224,7 +337,6 @@
     // Give the response the room it needs once revealed: the clue gets a smaller budget. The
     // footer is settled first so fit() measures the clue box at its final size.
     $("v-clue").classList.toggle("revealed", revealed);
-    show($("clue-open"), s.phase === "open");
     show($("clue-band"), s.phase === "answering");
     show($("clue-reveal"), revealed);
     fit($("clue-box"), $("clue-text"), revealed ? 4.4 : 6.2, 1.6);
@@ -255,7 +367,6 @@
     $("clue-text").textContent = tb.clue || "";
     const done = s.phase === "tiebreak_done";
     $("v-clue").classList.toggle("revealed", done);
-    show($("clue-open"), s.phase === "tiebreak_open");
     show($("clue-band"), s.phase === "tiebreak_answering");
     show($("clue-reveal"), done);
     fit($("clue-box"), $("clue-text"), done ? 4.4 : 6.2, 1.6);
