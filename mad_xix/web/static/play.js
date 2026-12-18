@@ -722,7 +722,7 @@
     const el = boxEl(box);
     if (el.disabled) return;
     const raw = el.value;
-    if (canon(box, raw) === canon(box, box.sent ?? "")) return;
+    if (canon(box, raw) === canon(box, (box.sent == null ? "" : box.sent))) return;
     let msg;
     if (box.kind === "wager") {
       if (wagerProblem(raw, wagerMax())) return; // shown inline; never sent
@@ -761,7 +761,7 @@
     }
     const awaitingEcho = box.pending != null && canon(box, local) === canon(box, box.pending);
     // Unsent local text (debounce pending, or a send that failed while offline) is never replaced.
-    const unsent = canon(box, local) !== canon(box, box.sent ?? "");
+    const unsent = canon(box, local) !== canon(box, (box.sent == null ? "" : box.sent));
     const recent = now - box.typedAt < TYPING_MS;
     const typing = recent || unsent || awaitingEcho || !!problem;
     const same = canon(box, local) === canon(box, teamValue);
@@ -776,10 +776,10 @@
     if (problem) {
       text = `${problem} Not saved — team wager: ${shown}.`;
       bad = true;
-    } else if (box.offline && canon(box, el.value) !== canon(box, box.sent ?? "")) {
+    } else if (box.offline && canon(box, el.value) !== canon(box, (box.sent == null ? "" : box.sent))) {
       text = "Not connected — will send when back.";
       bad = true;
-    } else if (typing && !same && !awaitingEcho && canon(box, teamValue) !== canon(box, box.sent ?? "")) {
+    } else if (typing && !same && !awaitingEcho && canon(box, teamValue) !== canon(box, (box.sent == null ? "" : box.sent))) {
       text = `Teammate edited: ${shown}`;
     } else if (unsent || box.timer || awaitingEcho) {
       text = "Saving…";

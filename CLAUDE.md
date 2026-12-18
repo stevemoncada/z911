@@ -139,6 +139,7 @@ Runbook: `docs/game-night.md` (URLs, host sign-in, casting, reset, switching gam
 
 ## Conventions
 
+- Player/board JS (`play.js`, `board.js`, `client.js`, `sounds.js`, `phone-sounds.js`, `audio-files.js`) must stay ES2018 (no `?.`, `??`, `??=`, etc.) so friends' older iPads/iPhones can run it (Z91-1040: `??` in play.js left an old iPad stuck on "connecting…"). Check: `npx -y es-check@7 es2018 mad_xix/web/static/<file>.js`.
 - Plain HTML + vanilla JS, Tailwind for styling; theme tokens in `site/src/styles.css` `@theme` so the look is easy to reshape.
 - Don't commit `bin/`, `site/public/styles.css`, `infra/cdk.out/`.
 
