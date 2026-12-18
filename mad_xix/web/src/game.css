@@ -1238,10 +1238,10 @@
 }
 @keyframes join-bounce {
   from {
-    transform: translateY(0) scale(1) rotate(-1.5deg);
+    transform: translateY(0) scale(1) rotate(-0.6deg);
   }
   to {
-    transform: translateY(calc(var(--u) * -0.6)) scale(1.05) rotate(1.5deg);
+    transform: translateY(calc(var(--u) * -0.6)) scale(1.04) rotate(0.6deg);
   }
 }
 .join-title {
