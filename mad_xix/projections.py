@@ -217,6 +217,7 @@ def _common(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str,
         "times_up": s.times_up,
         "final": _final(engine, host=host, team=team),
         "tiebreak": _tiebreak(engine, host=host),
+        "theme": dict(g.theme),  # per-game color overrides (Z91-1043)
         "teams_locked": engine.teams_locked,  # phones can't switch teams (Z91-1037)
     }
 

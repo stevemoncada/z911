@@ -61,6 +61,9 @@ def test_tool_list_and_descriptions_explain_clue_vs_response() -> None:
             "set_daily_doubles",
             "set_final",
             "set_team_names",
+            "get_theme_spec",
+            "get_theme",
+            "set_theme",
             "set_tiebreaker",
             "validate_game",
         }
@@ -286,5 +289,65 @@ def test_descriptions_no_longer_tie_the_intro_to_row1_notes() -> None:
         assert "row 1 it is" not in text and "row-1" not in text
         assert "intro" in (tools["set_category_intro"].description or "")
         assert "intro" in str(tools["set_category"].input_schema)
+
+    run(body)
+
+
+def test_get_theme_spec_lists_all_slots() -> None:
+    from mad_xix.theme import THEME_SLOTS
+
+    async def body(c: Client, _a: ActiveGame) -> None:
+        spec = await call(c, "get_theme_spec")
+        assert [s["name"] for s in spec["slots"]] == list(THEME_SLOTS)
+        assert all({"name", "default", "paints"} == set(s) for s in spec["slots"])
+
+    run(body)
+
+
+def test_set_theme_active_game_broadcasts_and_keeps_live_state() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        active.engine.adjust_score("left", 400)
+        seq = active.engine.state.seq
+        out = await call(c, "set_theme", colors={"accent": "#C8102E"})
+        assert out["ok"] and out["theme"] == {"accent": "#c8102e"}
+        assert active.engine.state.scores["left"] == 400
+        assert active.engine.state.seq > seq
+        assert active.engine.projection("public")["theme"] == {"accent": "#c8102e"}
+        got = await call(c, "get_theme")
+        assert got["theme"] == {"accent": "#c8102e"}
+        assert got["palette"]["accent"] == "#c8102e" and got["palette"]["board"] == "#060ce9"
+
+    run(body)
+
+
+def test_set_theme_blank_and_reset() -> None:
+    async def body(c: Client, _a: ActiveGame) -> None:
+        await call(c, "set_theme", colors={"accent": "#111111", "board": "#222222"})
+        out = await call(c, "set_theme", colors={"accent": ""})
+        assert out["theme"] == {"board": "#222222"}
+        out = await call(c, "set_theme", colors={"text": "#333333"}, reset=True)
+        assert out["theme"] == {"text": "#333333"}
+        out = await call(c, "set_theme", reset=True)
+        assert out["theme"] == {}
+
+    run(body)
+
+
+def test_set_theme_rejects_bad_hex() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        await call(c, "set_theme", colors={"board": "#222222"})
+        assert "#rrggbb" in await fails(c, "set_theme", colors={"accent": "red"})
+        assert "unknown theme slot" in await fails(c, "set_theme", colors={"nope": "#111111"})
+        assert (await call(c, "get_theme"))["theme"] == {"board": "#222222"}
+
+    run(body)
+
+
+def test_get_game_and_copy_game_include_theme() -> None:
+    async def body(c: Client, _a: ActiveGame) -> None:
+        await call(c, "set_theme", colors={"accent": "#c8102e"})
+        assert (await call(c, "get_game"))["theme"] == {"accent": "#c8102e"}
+        await call(c, "copy_game", source="Party", new_name="Copy")
+        assert (await call(c, "get_theme", game="Copy"))["theme"] == {"accent": "#c8102e"}
 
     run(body)

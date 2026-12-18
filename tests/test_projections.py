@@ -175,3 +175,11 @@ def test_projections_are_json_serializable(engine: GameEngine) -> None:
     open_clue(engine)
     json.dumps(engine.projection("host"))
     json.dumps(engine.projection("public", "center"))
+
+
+def test_public_and_host_projection_carry_theme(engine: GameEngine) -> None:
+    assert engine.projection("public")["theme"] == {}
+    assert engine.projection("host")["theme"] == {}
+    engine.game.theme["accent"] = "#c8102e"
+    assert engine.projection("public", "left")["theme"] == {"accent": "#c8102e"}
+    assert engine.projection("host")["theme"] == {"accent": "#c8102e"}
