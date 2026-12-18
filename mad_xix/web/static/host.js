@@ -13,7 +13,7 @@
     { key: "buzz_window", label: "Buzz window", hint: "No buzz in time = dead clue" },
     { key: "answer", label: "Answer clock", hint: "Starts on a winning buzz" },
     { key: "final", label: "Final clock", hint: "Final Jeopardy! think time" },
-    { key: "early_lockout", label: "Early-buzz lockout", hint: "Buzzing before open locks that phone" },
+    { key: "early_lockout", label: "Early-buzz lockout", hint: "Penalty for buzzing early" },
   ];
   const $ = (id) => document.getElementById(id);
 
