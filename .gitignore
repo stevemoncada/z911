@@ -34,3 +34,6 @@ site/public/icon-512.png
 site/public/apple-touch-icon.png
 site/public/img/*.jpg
 .claude/settings.local.json
+# Deploy-only audio (may be copyrighted show audio; the repo is public). Only the README is tracked.
+mad_xix/web/static/audio/*
+!mad_xix/web/static/audio/README.md
