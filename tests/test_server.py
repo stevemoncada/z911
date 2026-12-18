@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
@@ -489,8 +490,13 @@ async def _pages(tmp_path: Path) -> None:
             assert r.status_code == 200, path
             assert r.headers["content-type"].startswith("text/html")
             assert "/mad-xix/static/game.css" in r.text
+            # Stale-cache guard: pages stamp scripts with a content hash, statics are no-cache.
+            assert r.headers["cache-control"] == "no-cache"
+            if path != "/mad-xix":  # the chooser loads no scripts
+                assert re.search(r'"/mad-xix/static/client\.js\?v=[0-9a-f]{10}"', r.text), path
         r = await http.get("/mad-xix/static/client.js")
         assert r.status_code == 200 and "MadXix" in r.text
+        assert r.headers["cache-control"] == "no-cache"
         r = await http.get("/mad-xix/static/play.js")
         assert r.status_code == 200 and "pointerdown" in r.text
         r = await http.get("/mad-xix/static/host.js")

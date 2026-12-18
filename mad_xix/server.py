@@ -24,9 +24,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import logging
 import mimetypes
 import os
+import re
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,9 +38,10 @@ from mcp.server.streamable_http_manager import StreamableHTTPASGIApp
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import BaseRoute, Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
+from starlette.types import Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from .auth import (
@@ -210,7 +213,7 @@ def create_app(
         Route("/mad-xix/auth/callback", login.callback),
         Route("/mad-xix/auth/logout", login.logout, methods=["POST"]),
         Route("/mad-xix/auth/me", login.me),
-        Mount("/mad-xix/static", app=StaticFiles(directory=STATIC_DIR), name="static"),
+        Mount("/mad-xix/static", app=_NoCacheStatic(directory=STATIC_DIR), name="static"),
         WebSocketRoute("/ws", _ws),
         Route("/mcp", mcp_app, methods=["GET", "POST", "DELETE", "OPTIONS"]),
         Route("/.well-known/oauth-protected-resource", prm),
@@ -229,11 +232,53 @@ def app_from_env() -> Starlette:
 # ---- HTTP ------------------------------------------------------------------------------------
 
 
+# Static files carry no freshness info of their own (the deploy bundle zeroes mtimes to 1980), so
+# Safari would cache them heuristically for years and pair a new page with an old script. Two
+# guards: every static response is ``no-cache`` (always revalidated by ETag), and page shells
+# stamp each script/stylesheet URL with a content hash, so a device holding a stale copy from
+# before this fix fetches the new file anyway.
+_ASSET_REF = re.compile(r'"/mad-xix/static/([\w./-]+\.(?:js|css))"')
+
+
+class _NoCacheStatic(StaticFiles):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_no_cache(message: dict[str, object]) -> None:
+            if message["type"] == "http.response.start":
+                headers = [
+                    (k, v)
+                    for k, v in message.get("headers", [])  # type: ignore[attr-defined]
+                    if k.lower() != b"cache-control"
+                ]
+                message = {**message, "headers": [*headers, (b"cache-control", b"no-cache")]}
+            await send(message)
+
+        await super().__call__(scope, receive, send_no_cache)  # type: ignore[arg-type]
+
+
+def _asset_version(rel: str) -> str | None:
+    path = (STATIC_DIR / rel).resolve()
+    if STATIC_DIR.resolve() not in path.parents or not path.is_file():
+        return None
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:10]
+
+
+def versioned_page(html: str) -> str:
+    """Add ``?v=<content hash>`` to each static script/stylesheet URL (missing files untouched)."""
+
+    def stamp(m: re.Match[str]) -> str:
+        v = _asset_version(m.group(1))
+        return m.group(0) if v is None else f'"/mad-xix/static/{m.group(1)}?v={v}"'
+
+    return _ASSET_REF.sub(stamp, html)
+
+
 def _page(name: str) -> Callable[[Request], Response]:
     path = PAGES_DIR / name
 
     def endpoint(_request: Request) -> Response:
-        return FileResponse(path, headers={"Cache-Control": "no-cache"})
+        # Hashed per request: a handful of small files, and dev edits show up without a restart.
+        html = versioned_page(path.read_text(encoding="utf-8"))
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
     return endpoint
 
