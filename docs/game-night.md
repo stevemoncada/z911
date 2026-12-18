@@ -204,7 +204,7 @@ Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.m
 
 ## Afterwards: export and teardown
 
-1. `make export-game`: saves every game (clues, live state, final scores) to `exports/mad-xix-<ts>.json`.
+1. `make export-game`: saves every game (clues, live state, final scores) to `exports/mad-xix-<ts>.json`. The `exports/` folder is gitignored (the repo is public and exports hold every response), so it stays on this machine.
    Commit that file.
 2. `make destroy-game`: exports again, detaches the game from CloudFront, then destroys
    `Z911GameStack` (EC2, Elastic IP, VPC). The landing page stays up. `SKIP_EXPORT=1` skips the export.

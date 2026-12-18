@@ -37,3 +37,6 @@ site/public/img/*.jpg
 # Deploy-only audio (may be copyrighted show audio; the repo is public). Only the README is tracked.
 mad_xix/web/static/audio/*
 !mad_xix/web/static/audio/README.md
+
+# Game exports hold every clue + response; the repo is public, so they stay local (Z91-1036)
+exports/
