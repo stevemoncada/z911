@@ -17,7 +17,7 @@ from mad_xix.store import GameStore, open_active_engine
 
 def test_rehearsal_loads_valid_active_and_idempotent(tmp_path: Path) -> None:
     store = GameStore(tmp_path / "game.db")
-    store.set_active_game(store.create_game("Demo"))
+    store.set_active_game(store.create_game("Other"))
     active = open_active_engine(store, ManualScheduler())
     out = asyncio.run(load_rehearsal(active))
     assert out["validate_game"]["ready"] is True
@@ -34,7 +34,7 @@ def test_rehearsal_loads_valid_active_and_idempotent(tmp_path: Path) -> None:
     assert sorted(game.double.daily_double_cells()) == [(1, 2), (4, 4)]
     assert game.double.clue(5, 4).response == response_text("double", 6, 5)
     asyncio.run(load_rehearsal(active))  # re-run: same game, still one Rehearsal
-    assert [g.name for g in store.list_games()] == ["Demo", REHEARSAL_GAME_NAME]
+    assert [g.name for g in store.list_games()] == ["Other", REHEARSAL_GAME_NAME]
     assert len(set(all_secrets())) == len(all_secrets()) == 135
     store.close()
 

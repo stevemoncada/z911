@@ -1,10 +1,10 @@
-"""End-to-end smoke test of MAD XIX on production: plays the Rehearsal game over real wss.
+"""End-to-end smoke test of MAD XIX on production: plays the Demo game over real wss.
 
     make smoke-prod                                   # against https://z911empire.com
     uv run python scripts/smoke_prod.py --base https://z911empire.com
 
 Simulated clients through CloudFront: one host, one board, players on all three teams (two
-phones on the left). It refuses to run unless the active game is the "Rehearsal" game loaded by
+phones on the left). It refuses to run unless the active game is the "Demo" game loaded by
 ``make seed-rehearsal-game`` (it resets that game at the start and again at the end).
 
 Host auth: a ``madxix_host`` session cookie is minted locally from the production
@@ -13,7 +13,7 @@ printed or written) for the first allowlisted ``MAD_XIX_HOST_USERS`` id; 10-minu
 
 Covered: HTTP pages + healthz + the board's Anton font, host sign-in state, MCP 401 +
 protected-resource metadata, host team names (``set_team_names``: rename shows on the TV and
-``/mad-xix/teams``, then the Rehearsal names are restored), host settings (``set_setting
+``/mad-xix/teams``, then the Demo names are restored), host settings (``set_setting
 early_lockout`` 0.5 s, ``reset_settings``, then the original settings are restored), category
 reveal (titles hidden, pick refused, one by one with intro lines; Reveal all in Double), buzz race
 (exactly one winner, buzzer's name on the TV, straight to the answer clock: no lead-in), early-buzz
@@ -317,7 +317,7 @@ class Smoke:
             health = (await h.get("/mad-xix/healthz")).json()
             check(health.get("ok") is True, f"healthz {health}")
             teams = {t["id"]: t["name"] for t in (await h.get("/mad-xix/teams")).json()["teams"]}
-            check(teams == TEAM_NAMES, f"active game isn't Rehearsal (teams {teams}); aborting")
+            check(teams == TEAM_NAMES, f"active game isn't Demo (teams {teams}); aborting")
             me = (await h.get("/mad-xix/auth/me", cookies={SESSION_COOKIE: cookie})).json()
             check(me.get("host") is True, f"minted host session not accepted: {me}")
             anon = (await h.get("/mad-xix/auth/me")).json()
@@ -365,7 +365,7 @@ class Smoke:
         everyone = [host]
         try:
             # Safety gates, before anything can change the game: no real phones, and the
-            # active game is Rehearsal. Only once both pass may the game be reset.
+            # active game is Demo. Only once both pass may the game be reset.
             baseline = await host.expect(lambda m: m["type"] == "devices", "baseline devices")
             check(
                 not any(baseline["teams"].values()),
@@ -375,19 +375,19 @@ class Smoke:
             host.pos = 0  # the hello-time state may precede the devices frame
             s = await host.state(lambda s: True, "initial host state")
             names = {t["id"]: t["name"] for t in s["teams"]}
-            check(names == TEAM_NAMES, f"active game isn't Rehearsal (teams {names})")
+            check(names == TEAM_NAMES, f"active game isn't Demo (teams {names})")
             check(
                 s["board"] is not None,
-                "active game is in Final; reset Rehearsal from the host phone first",
+                "active game is in Final; reset Demo from the host phone first",
             )
             titles = [c["title"] for c in s["board"]["categories"]]
             want_titles = [category_title(s["round"], i) for i in range(1, NUM_CATEGORIES + 1)]
-            check(titles == want_titles, f"active game isn't Rehearsal (categories {titles})")
+            check(titles == want_titles, f"active game isn't Demo (categories {titles})")
         except BaseException:
             with contextlib.suppress(Exception):
                 await host.ws.close()
             raise
-        self.ok("safety: Rehearsal active, no real phones", f"boards {baseline['boards']}")
+        self.ok("safety: Demo active, no real phones", f"boards {baseline['boards']}")
 
         board, _ = await open_client(self.base, "board", {"role": "board"})
         players: dict[str, Client] = {}
@@ -1120,7 +1120,7 @@ async def amain(base: str) -> int:
     except SmokeFailure as e:
         print(f"FAIL  {e}", flush=True)
         return 1
-    print(f"\nALL PASS ({len(smoke.results)} checks) against {base}; Rehearsal was reset.")
+    print(f"\nALL PASS ({len(smoke.results)} checks) against {base}; Demo was reset.")
     return 0
 
 

@@ -2,7 +2,7 @@
 
     make seed-demo                      # or: MAD_XIX_DB=path uv run python -m mad_xix.demo
 
-Writes (or overwrites) the game named ``Demo``: 6 categories x 5 clues for Single and Double,
+Writes (or overwrites) the game named ``Rehearsal``: 6 categories x 5 clues for Single and Double,
 plus Final and a tiebreaker, with realistic-length text (including one deliberately long clue)
 so the Board's layout and auto-fit can be checked with real content. A few categories carry an
 intro line (the category's ``intro``). Its live state is cleared, so it starts from a fresh Single
@@ -17,7 +17,7 @@ import sys
 from .content import Category, Clue, FinalClue, Game, Round, TiebreakerClue
 from .store import GameStore
 
-DEMO_GAME_NAME = "Demo"
+DEMO_GAME_NAME = "Rehearsal"  # was "Demo" until Z91-1035
 
 # (category title, [(clue, response), x5 from $200/$400 down to $1,000/$2,000])
 _Cat = tuple[str, list[tuple[str, str]]]
