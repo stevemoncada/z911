@@ -205,7 +205,7 @@ connector, just ask for the occasion:
 Claude reads `get_theme_spec`, then calls `set_theme`. It applies live on the board, phones and
 host (no reload) and keeps scores and state. Tweak with "make the gold a bit warmer" (only the
 named slots change). To go back to the classic look: "reset the MAD XIX theme" (`set_theme` with
-`reset: true`). Themes only apply on newer browsers (Safari 16.2+, Chrome 111+); an older device
+`reset: true`). Themes only apply on newer browsers (Safari 16.5+, Chrome 112+; the themed rules need native CSS nesting); an older device
 just keeps the classic look. Check the board on the TV before guests arrive.
 
 ## Art
