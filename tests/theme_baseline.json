@@ -1,0 +1,26 @@
+{
+  "mad_xix/web/pages/chooser.html": {
+    "#01018a": 1
+  },
+  "mad_xix/web/pages/host.html": {
+    "#01018a": 1,
+    "bg-amber-400": 1,
+    "text-red-300": 1
+  },
+  "mad_xix/web/pages/play.html": {
+    "#01018a": 1,
+    "text-red-300": 1
+  },
+  "mad_xix/web/static/host.js": {
+    "bg-amber-400": 1,
+    "bg-emerald-400": 1,
+    "bg-red-900/60": 1,
+    "text-red-200": 1,
+    "text-red-300": 2
+  },
+  "mad_xix/web/static/play.js": {
+    "text-amber-300": 1,
+    "text-emerald-300": 1,
+    "text-red-300": 5
+  }
+}
