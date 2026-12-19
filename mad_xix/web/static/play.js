@@ -807,7 +807,6 @@
     const has = box.kind === "wager" ? teamValue !== "" : teamValue.trim() !== "";
     const saved = has && !(typing || box.timer) && same;
     const btn = $(`${box.kind}-done`);
-    box.saved = saved;
     btn.dataset.state = saved ? "saved" : "open";
     if (box.kind === "wager") {
       btn.textContent = saved ? `✓ Wager in · ${money(Number(teamValue))}` : has ? "Update wager" : "Submit wager";
@@ -833,11 +832,6 @@
 
   $("wager-form").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    // Already submitted: the tap means "let me edit", so focus the box instead of re-sending.
-    if (boxes.wager.saved && document.activeElement !== $("wager")) {
-      $("wager").focus();
-      return;
-    }
     flush(boxes.wager);
     $("wager").blur();
     render();
@@ -860,11 +854,6 @@
 
   $("response-form").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    // Already submitted: the tap means "let me edit", so focus the box instead of re-sending.
-    if (boxes.response.saved && document.activeElement !== $("response")) {
-      $("response").focus();
-      return;
-    }
     flush(boxes.response);
     $("response").blur();
     render();
