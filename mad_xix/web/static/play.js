@@ -564,6 +564,9 @@
             setNote(who ? `Too late — ${who} got it.` : "Too late!", 1500);
             break;
           }
+          case "already_in":
+            // your own team has the clue: nothing to say
+            break;
           case "ignored": {
             MadXixPhoneSound.miss();
             flash("miss", "Buzzers aren't open");

@@ -245,6 +245,7 @@ class BuzzResult(StrEnum):
     LOCKED_OUT = "locked_out"  # device still inside its early-buzz penalty
     TEAM_LOCKED = "team_locked"  # team already answered wrong on this clue
     TOO_LATE = "too_late"  # another team already won the buzz
+    ALREADY_IN = "already_in"  # your own team already has the clue
     IGNORED = "ignored"  # nothing to buzz for (board, Daily Double, Final, ...)
 
 
@@ -949,7 +950,7 @@ class GameEngine:
             self._device_lockouts[device] = now + self.early_lockout
             return BuzzResult.EARLY
         if s.phase == Phase.ANSWERING:
-            return BuzzResult.TOO_LATE
+            return BuzzResult.ALREADY_IN if team == cur.buzzed_team else BuzzResult.TOO_LATE
         if s.phase != Phase.OPEN:
             return BuzzResult.IGNORED
         if self._device_lockouts.get(device, 0.0) > now:
@@ -978,7 +979,7 @@ class GameEngine:
             self._device_lockouts[device] = now + self.early_lockout
             return BuzzResult.EARLY
         if s.phase == Phase.TIEBREAK_ANSWERING:
-            return BuzzResult.TOO_LATE
+            return BuzzResult.ALREADY_IN if team == tb.buzzed_team else BuzzResult.TOO_LATE
         if self._device_lockouts.get(device, 0.0) > now:
             return BuzzResult.LOCKED_OUT
         if team in tb.locked_teams:
