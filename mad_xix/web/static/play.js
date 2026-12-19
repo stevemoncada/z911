@@ -814,7 +814,7 @@
         ? "Your team can change it until the host locks wagers."
         : "If no wager is in when the host locks wagers, it's $0.";
     } else {
-      btn.textContent = saved ? "✓ Answer in" : has ? "Resubmit answer" : "Submit answer";
+      btn.textContent = saved ? "✓ Answer submitted" : has ? "Resubmit answer" : "Submit answer";
       $("response-saved").textContent = has
         ? "Your team can change it until time runs out — last saved answer counts."
         : "Whatever's saved when time runs out is your answer. No need to submit.";
