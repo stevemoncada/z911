@@ -15,6 +15,7 @@ def test_export_includes_content_live_state_and_scores(tmp_path: Path) -> None:
     other = store.create_game("Main")
     gid = seed_demo(store)
     store.update_game(gid, lambda g: setattr(g.tiebreaker, "clue", "Sudden death"))
+    store.update_game(gid, lambda g: g.theme.update(accent="#c8102e"))
     store.save_live_state(gid, {"seq": 7, "scores": {"left": 1200, "right": -400}})
     store.close()
 
@@ -29,6 +30,7 @@ def test_export_includes_content_live_state_and_scores(tmp_path: Path) -> None:
     assert list(demo["scores"].values()) == [1200, 0, -400]
     assert demo["content"]["final"]["category"] == "Inventions"
     assert demo["content"]["tiebreaker"]["clue"] == "Sudden death"
+    assert demo["content"]["theme"] == {"accent": "#c8102e"}
     intro = demo["content"]["single"]["categories"][0]["intro"]
     assert intro == "Every response is a capital city."
     assert by_id[other]["live_state"] is None

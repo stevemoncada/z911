@@ -31,6 +31,7 @@ from .content import (
     clue_value,
 )
 from .store import ActiveGame, StoreError
+from .theme import THEME_SLOTS, apply_theme, effective_palette
 
 INTRO_TERM = (
     "A category's optional `intro` is a line the host reads aloud when that category's title is "
@@ -145,6 +146,7 @@ def game_dict(game: Game) -> dict[str, Any]:
 
     return {
         "team_names": {t: game.team_name(t) for t in TEAMS},
+        "theme": dict(game.theme),
         "single": round_dict("single"),
         "double": round_dict("double"),
         "final": game.final.to_dict(),
@@ -434,6 +436,55 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
 
         gid, saved, is_active = edit(game, fn)
         return summary(gid, saved, is_active, team_names={t: saved.team_name(t) for t in TEAMS})
+
+    THEME_TERMS = (
+        "Themes are per game and colors only: each slot is a #rrggbb color ("
+        + ", ".join(THEME_SLOTS)
+        + "); slots left out keep their default. Keep text readable on board, accent on board "
+        "and ink, and the three team colors distinct. See get_theme_spec for what each slot paints."
+    )
+
+    @mcp.tool(
+        description="List every theme color slot with its default #rrggbb and what it paints. "
+        + THEME_TERMS
+    )
+    async def get_theme_spec() -> dict[str, Any]:
+        return {
+            "slots": [
+                {"name": s.name, "default": s.default, "paints": s.paints}
+                for s in THEME_SLOTS.values()
+            ]
+        }
+
+    @mcp.tool(
+        description="A game's theme: `theme` is its overrides, `palette` the effective color of "
+        "every slot (override or default). " + THEME_TERMS
+    )
+    async def get_theme(game: GameArg = None) -> dict[str, Any]:
+        gid = resolve(game)
+        theme = dict(get_active().store.get_game(gid).theme)
+        return {"game_id": gid, "theme": theme, "palette": effective_palette(theme)}
+
+    @mcp.tool(
+        description="Set a game's color theme. `colors` maps slot -> #rrggbb and is merged into "
+        "the current overrides (a blank string removes that slot's override); `reset` clears all "
+        "overrides first (alone it restores the default look). Applies live to the board and "
+        "phones if the game is active; scores are untouched. " + THEME_TERMS
+    )
+    async def set_theme(
+        colors: Annotated[
+            dict[str, str] | None, Field(description="Slot -> #rrggbb; blank removes a slot")
+        ] = None,
+        reset: Annotated[bool, Field(description="Clear all overrides before applying")] = False,
+        game: GameArg = None,
+    ) -> dict[str, Any]:
+        new = colors or {}
+
+        def fn(g: Game) -> None:
+            apply_theme(g, new, reset=reset)
+
+        gid, saved, is_active = edit(game, fn)
+        return summary(gid, saved, is_active, theme=dict(saved.theme))
 
     @mcp.tool(
         description="Check a game is ready to play: `problems` lists empty titles, missing clues "

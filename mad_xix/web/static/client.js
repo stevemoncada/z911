@@ -47,6 +47,25 @@
     return Math.max(0, t.remaining - elapsed);
   }
 
+  // Color theme: rewrite the server-rendered <style id="theme"> from state.theme (slot -> #hex
+  // overrides) on every state, so a changed or removed slot recolors live without a reload.
+  // Values were validated server-side; re-check the shape anyway before touching the stylesheet.
+  function applyTheme(theme) {
+    let el = document.getElementById("theme");
+    if (!el) {
+      el = document.createElement("style");
+      el.id = "theme";
+      document.head.appendChild(el);
+    }
+    const decls = [];
+    Object.keys(theme || {}).forEach((slot) => {
+      const v = theme[slot];
+      if (/^[a-z_]+$/.test(slot) && /^#[0-9a-fA-F]{6}$/.test(v)) decls.push(`--theme-${slot}:${v}`);
+    });
+    const css = decls.length ? `:root{${decls.join(";")}}` : "";
+    if (el.textContent !== css) el.textContent = css;
+  }
+
   function connect(hello, handlers) {
     const h = handlers || {};
     let ws = null;
@@ -69,7 +88,10 @@
           return;
         }
         const fn = {
-          state: h.onState && (() => h.onState(stamp(msg.state))),
+          state: () => {
+            applyTheme(msg.state && msg.state.theme);
+            h.onState && h.onState(stamp(msg.state));
+          },
           welcome: h.onWelcome && (() => h.onWelcome(msg)),
           devices: h.onDevices && (() => h.onDevices(msg)),
           games: h.onGames && (() => h.onGames(msg)),
