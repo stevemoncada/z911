@@ -815,6 +815,12 @@ async def _page_theme(tmp_path: Path) -> None:
                 r = await http.get(f"http://{addr}{path}")
                 assert "--theme-accent:#c8102e" in r.text, path
                 assert r.headers["cache-control"] == "no-cache"
+            active.edit_content(lambda g: g.theme.update(board="#0b5d3b"))
+            for path in ("/mad-xix/board", "/mad-xix/play"):
+                r = await http.get(f"http://{addr}{path}")
+                assert "--theme-board:#0b5d3b" in r.text, path
+                for slot in ("board_light", "board_deep", "ink", "control"):
+                    assert f"--theme-{slot}:" in r.text, (path, slot)
             active.edit_content(lambda g: g.theme.clear())
             r = await http.get(f"http://{addr}/mad-xix/board")
             assert empty.search(r.text)

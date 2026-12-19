@@ -183,3 +183,11 @@ def test_public_and_host_projection_carry_theme(engine: GameEngine) -> None:
     engine.game.theme["accent"] = "#c8102e"
     assert engine.projection("public", "left")["theme"] == {"accent": "#c8102e"}
     assert engine.projection("host")["theme"] == {"accent": "#c8102e"}
+
+
+def test_projection_theme_is_expanded(engine: GameEngine) -> None:
+    engine.game.theme["board"] = "#0b5d3b"
+    for view in (engine.projection("public"), engine.projection("host")):
+        assert view["theme"]["board"] == "#0b5d3b"
+        assert {"board_light", "board_deep", "ink", "control"} <= set(view["theme"])
+    assert engine.game.theme == {"board": "#0b5d3b"}  # stored content stays overrides-only
