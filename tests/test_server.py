@@ -799,3 +799,26 @@ async def _join_qr(tmp_path: Path) -> None:
 
 def test_host_toggles_join_qr(tmp_path: Path) -> None:
     run(_join_qr, tmp_path)
+
+
+async def _page_theme(tmp_path: Path) -> None:
+    async with game_server(tmp_path) as addr:
+        empty = re.compile(r'<style id="theme">\s*</style>')
+        async with httpx.AsyncClient() as http:
+            for path in ("/mad-xix", "/mad-xix/board", "/mad-xix/play", "/mad-xix/host"):
+                r = await http.get(f"http://{addr}{path}")
+                assert empty.search(r.text), path
+                assert "--theme-" not in r.text
+            active = APPS[addr].state.active
+            active.edit_content(lambda g: g.theme.update(accent="#c8102e"))
+            for path in ("/mad-xix", "/mad-xix/board", "/mad-xix/play", "/mad-xix/host"):
+                r = await http.get(f"http://{addr}{path}")
+                assert "--theme-accent:#c8102e" in r.text, path
+                assert r.headers["cache-control"] == "no-cache"
+            active.edit_content(lambda g: g.theme.clear())
+            r = await http.get(f"http://{addr}/mad-xix/board")
+            assert empty.search(r.text)
+
+
+def test_page_shell_renders_active_theme(tmp_path: Path) -> None:
+    run(_page_theme, tmp_path)

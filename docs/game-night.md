@@ -194,6 +194,20 @@ When it's ready: "set the active game to MAD XIX", then reset from the host phon
 rehearsal copy of the real game: "copy_game MAD XIX as Rehearsal 2". Typos can be fixed mid-game with
 `update_clue`; only the text changes.
 
+## Theme the look (colors)
+
+Each game has its own color theme; the default is the classic blue look. With the MAD XIX
+connector, just ask for the occasion:
+
+> Give the MAD XIX game a Mid-Advent dinner theme: deep evergreen board, warm gold accents,
+> cranberry for wrong answers and the buzzer, cream text.
+
+Claude reads `get_theme_spec`, then calls `set_theme`. It applies live on the board, phones and
+host (no reload) and keeps scores and state. Tweak with "make the gold a bit warmer" (only the
+named slots change). To go back to the classic look: "reset the MAD XIX theme" (`set_theme` with
+`reset: true`). Themes only apply on newer browsers (Safari 16.2+, Chrome 111+); an older device
+just keeps the classic look. Check the board on the TV before guests arrive.
+
 ## Art
 
 Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.md), then
