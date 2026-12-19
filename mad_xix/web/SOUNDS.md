@@ -41,7 +41,7 @@ phone's AudioContext is created/resumed inside the buzz tap itself, so iOS allow
 | --- | --- | --- |
 | Won ding | This phone won the buzz (`buzz_result` `won`) | Two triangle notes rising E6 → A6 (~1319 / 1760 Hz) with a quiet sine A7 shimmer, ~0.45 s |
 | Too early | Buzzed before the buzzers opened (`early` / `locked_out`) | Sawtooth ~110 Hz + square ~116 Hz beating against each other, both sagging ~11%, 0.38 s |
-| Soft thud | Beaten to it (`too_late`), team locked out (`team_locked`), buzzers not open (`ignored`) | One sine dropping 180 → 70 Hz, 0.22 s |
+| Soft thud | Beaten to it (`too_late`; own team re-buzzing gets silent `already_in`), team locked out (`team_locked`), buzzers not open (`ignored`) | One sine dropping 180 → 70 Hz, 0.22 s |
 
 Authored by Claude Code for this repo (Z91-1001), 2026-12-16. Free to change; keep anything
 added original or CC0, and add a row here with its source and license.

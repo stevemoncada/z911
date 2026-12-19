@@ -45,6 +45,14 @@ def test_first_buzz_wins_by_arrival_order(engine: GameEngine) -> None:
     assert engine.state.phase == Phase.ANSWERING
 
 
+def test_winning_team_rebuzz_is_already_in_not_too_late(engine: GameEngine) -> None:
+    open_clue(engine)
+    assert engine.buzz("right", "r1") == BuzzResult.WON
+    assert engine.buzz("right", "r1") == BuzzResult.ALREADY_IN  # winner mashing
+    assert engine.buzz("right", "r2") == BuzzResult.ALREADY_IN  # a teammate's phone
+    assert engine.buzz("left", "l1") == BuzzResult.TOO_LATE
+
+
 def test_early_buzz_locks_device_for_a_second_by_default(
     engine: GameEngine, sched: ManualScheduler
 ) -> None:

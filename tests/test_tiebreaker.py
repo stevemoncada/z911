@@ -234,6 +234,8 @@ def test_non_tied_team_buzz_refused(engine: GameEngine, sched: ManualScheduler) 
     assert engine.buzz("left", "l") == BuzzResult.LOCKED_OUT  # early-buzz penalty still on
     assert engine.buzz("center", "c", "Cy") == BuzzResult.WON
     assert engine.buzz("left", "l2") == BuzzResult.TOO_LATE
+    assert engine.buzz("center", "c", "Cy") == BuzzResult.ALREADY_IN
+    assert engine.buzz("center", "c2") == BuzzResult.ALREADY_IN
     assert engine.buzz("right", "r") == BuzzResult.TEAM_LOCKED
     assert engine.state.phase == Phase.TIEBREAK_ANSWERING
 
