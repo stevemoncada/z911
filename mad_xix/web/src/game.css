@@ -23,7 +23,11 @@
    Not themed (neutral, or host-only status): black/white shadows, gridlines, white fills and pills,
    the QR card, translucent black/white overlays, the podium wood, the early-buzz penalty orange,
    the host's Right/Wrong/danger buttons, error toast and time's-up clock, and the Tailwind palette
-   status utilities in the pages (red/emerald/amber, text-white). */
+   status utilities in the pages (red/emerald/amber, text-white).
+   tests/test_theme_guard.py enforces this: a non-grey colour literal in a rule needs a themed
+   override (a nested @supports block using var(), or the same selector / @keyframes re-declared in
+   a top-level @supports), or a "theme: fixed — why" comment marker on or just above the rule.
+   Themed @keyframes read custom properties (var(--ring)) set and overridden on the animated rule. */
 @theme {
   --color-jeopardy-blue: #060ce9;
   --color-jeopardy-deep: #01018a;
@@ -216,6 +220,7 @@
     background: radial-gradient(circle at 35% 30% in srgb, var(--th-wrong-hi), var(--th-buzzer) 65%, var(--th-buzzer-dark));
   }
 }
+/* theme: fixed — early-buzz penalty orange */
 .buzzer[data-mode="penalty"] {
   background: radial-gradient(circle at 35% 30%, #ff9f43, #c25a00 70%);
   border-color: #ffd29a;
@@ -318,6 +323,7 @@
 .buzz-bar[data-kind="hurry"] > i {
   background: var(--th-wrong);
 }
+/* theme: fixed — early-buzz penalty lockout bar */
 .buzz-bar[data-kind="penalty"] > i {
   background: #ff3b30;
 }
@@ -1249,6 +1255,7 @@
   gap: calc(var(--u) * 4);
   padding: 0 calc(var(--u) * 5);
 }
+/* theme: fixed — podium wood */
 .podium {
   position: relative;
   display: grid;
@@ -1709,11 +1716,13 @@
     background: color-mix(in srgb, var(--color-jeopardy-gold) 18%, transparent);
   }
 }
+/* theme: fixed — host Right button (host-only status) */
 .host-btn-good {
   background: linear-gradient(180deg, #34d399, #059669);
   color: #fff;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
 }
+/* theme: fixed — host Wrong button (host-only status) */
 .host-btn-bad {
   background: linear-gradient(180deg, #f87171, #c8102e);
   color: #fff;
@@ -1724,6 +1733,7 @@
   color: #fff;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
 }
+/* theme: fixed — host danger button (host-only status) */
 .host-btn-danger {
   background: rgb(200 16 46 / 0.25);
   color: #fecaca;
@@ -1848,12 +1858,14 @@
   font-size: 1.6rem;
   font-variant-numeric: tabular-nums;
 }
+/* theme: fixed — host time's-up clock (host-only status) */
 .host-clock[data-kind="up"] .host-clock-label,
 .host-clock[data-kind="up"] .host-clock-num {
   color: #fca5a5;
 }
 
 /* overlays */
+/* theme: fixed — host sheet backdrop (near-black translucent overlay) */
 .host-overlay {
   position: fixed;
   inset: 0;
@@ -1891,6 +1903,7 @@
       0 8px 30px rgb(0 0 0 / 0.5);
   }
 }
+/* theme: fixed — host error toast */
 .host-toast {
   position: fixed;
   left: 50%;
@@ -1918,10 +1931,12 @@
   color: var(--color-jeopardy-deep);
 }
 
-/* Phone pick screen: pulsing ring on the name box until it holds a valid name (Z91-1045). */
+/* Phone pick screen: pulsing ring on the name box until it holds a valid name (Z91-1045).
+   The ring colours are custom properties set (and themed) on .name-needed, so the keyframes stay
+   literal-free and follow the theme's accent. */
 @keyframes name-pulse {
-  0%, 100% { box-shadow: 0 0 0 3px #ffcc00, 0 0 0 0 rgba(255, 204, 0, 0.7); }
-  50% { box-shadow: 0 0 0 3px #ffcc00, 0 0 0 10px rgba(255, 204, 0, 0); }
+  0%, 100% { box-shadow: 0 0 0 3px var(--ring), 0 0 0 0 var(--ring-glow); }
+  50% { box-shadow: 0 0 0 3px var(--ring), 0 0 0 10px var(--ring-clear); }
 }
 @keyframes name-shake {
   0%, 100% { transform: translateX(0); }
@@ -1930,16 +1945,30 @@
   60% { transform: translateX(-5px); }
   80% { transform: translateX(5px); }
 }
-.name-needed { animation: name-pulse 1.4s ease-in-out infinite; }
+.name-needed {
+  --ring: #ffcc00;
+  --ring-glow: rgb(255 204 0 / 0.7);
+  --ring-clear: rgb(255 204 0 / 0);
+  animation: name-pulse 1.4s ease-in-out infinite;
+  @supports (color: color-mix(in srgb, red, red)) {
+    --ring: var(--color-jeopardy-gold);
+    --ring-glow: color-mix(in srgb, var(--color-jeopardy-gold) 70%, transparent);
+    --ring-clear: color-mix(in srgb, var(--color-jeopardy-gold) 0%, transparent);
+  }
+}
 .name-needed.name-shake { animation: name-shake 0.35s ease-in-out, name-pulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .name-needed { animation: none; box-shadow: 0 0 0 3px #ffcc00; }
+  .name-needed { animation: none; box-shadow: 0 0 0 3px var(--ring); }
   .name-needed.name-shake { animation: none; }
 }
 
-/* Final Done buttons: green once the team's value is saved (Z91-1047). */
+/* Final Done buttons: the theme's "right" colour once the team's value is saved (Z91-1047). */
 #wager-done[data-state="saved"],
 #response-done[data-state="saved"] {
-  background-color: #10b981;
-  color: #fff;
+  background-color: #7dff9a;
+  color: #01018a;
+  @supports (color: color-mix(in srgb, red, red)) {
+    background-color: var(--th-right);
+    color: var(--color-jeopardy-deep);
+  }
 }
