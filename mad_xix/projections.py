@@ -21,6 +21,7 @@ from typing import Any
 
 from .content import NUM_CATEGORIES, NUM_ROWS, ROUNDS, TEAMS, TeamId, clue_value, top_value
 from .engine import SETTING_LIMITS, TIEBREAK_PHASES, GameEngine, Phase, cell_key
+from .theme import expand_theme
 
 _CLUE_VISIBLE = (Phase.READING, Phase.OPEN, Phase.ANSWERING, Phase.REVEALED)
 _FINAL_CLUE_VISIBLE = (
@@ -217,7 +218,7 @@ def _common(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str,
         "times_up": s.times_up,
         "final": _final(engine, host=host, team=team),
         "tiebreak": _tiebreak(engine, host=host),
-        "theme": dict(g.theme),  # per-game color overrides (Z91-1043)
+        "theme": expand_theme(g.theme),  # overrides + fill-ins (Z91-1043/1044)
         "teams_locked": engine.teams_locked,  # phones can't switch teams (Z91-1037)
     }
 

@@ -62,7 +62,7 @@ from .content import TEAMS, apply_team_names
 from .editor import build_editor
 from .hub import Hub
 from .store import ActiveGame, GameStore, open_active_engine
-from .theme import theme_css
+from .theme import expand_theme, theme_css
 
 log = logging.getLogger("mad_xix.server")
 # Some hosts' mime tables (AL2023) lack woff2; StaticFiles would serve the TV font as octet-stream.
@@ -317,7 +317,7 @@ def _page(name: str) -> Callable[[Request], Response]:
         html = versioned_page(path.read_text(encoding="utf-8"))
         # The active game's color overrides (validated #rrggbb only) so the first paint is themed;
         # client.js keeps this element in step with every state afterwards.
-        css = theme_css(request.app.state.active.engine.game.theme)
+        css = theme_css(expand_theme(request.app.state.active.engine.game.theme))
         html = html.replace("</head>", f'<style id="theme">{css}</style></head>', 1)
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 

@@ -31,7 +31,7 @@ from .content import (
     clue_value,
 )
 from .store import ActiveGame, StoreError
-from .theme import THEME_SLOTS, apply_theme, effective_palette
+from .theme import THEME_SLOTS, apply_theme, effective_palette, expand_theme
 
 INTRO_TERM = (
     "A category's optional `intro` is a line the host reads aloud when that category's title is "
@@ -441,7 +441,11 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         "Themes are per game and colors only: each slot is a #rrggbb color ("
         + ", ".join(THEME_SLOTS)
         + "); slots left out keep their default. Keep text readable on board, accent on board "
-        "and ink, and the three team colors distinct. See get_theme_spec for what each slot paints."
+        "and ink, and the three team colors distinct. Related slots you leave out are filled in "
+        "automatically (board -> board_light, board_deep, ink, control; wrong -> buzzer, "
+        "times_up), "
+        "so a few colors are enough and the default blue/red never shows through; set them "
+        "explicitly to override. See get_theme_spec for what each slot paints."
     )
 
     @mcp.tool(
@@ -457,13 +461,21 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         }
 
     @mcp.tool(
-        description="A game's theme: `theme` is its overrides, `palette` the effective color of "
-        "every slot (override or default). " + THEME_TERMS
+        description="A game's theme: `theme` is its overrides, `filled` the slots derived "
+        "automatically "
+        "from them, `palette` the effective color of every slot. " + THEME_TERMS
     )
     async def get_theme(game: GameArg = None) -> dict[str, Any]:
         gid = resolve(game)
         theme = dict(get_active().store.get_game(gid).theme)
-        return {"game_id": gid, "theme": theme, "palette": effective_palette(theme)}
+        full = expand_theme(theme)
+        filled = {k: v for k, v in full.items() if k not in theme}
+        return {
+            "game_id": gid,
+            "theme": theme,
+            "filled": filled,
+            "palette": effective_palette(full),
+        }
 
     @mcp.tool(
         description="Set a game's color theme. `colors` maps slot -> #rrggbb and is merged into "
