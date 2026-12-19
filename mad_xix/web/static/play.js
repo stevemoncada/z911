@@ -341,7 +341,6 @@
             const max = Math.max(0, me.score);
             $("wager-max").textContent = money(max);
             syncBox(boxes.wager, myFin && myFin.wager_submitted ? String(myFin.wager) : "", max);
-            $("wager-saved").textContent = "If no wager is in when the host locks wagers, it's $0.";
           } else if (s.phase === "final_locked") {
             subline = `Category: ${fin.category}`;
             if (myFin && myFin.wager != null) subline += ` · Your wager: ${money(myFin.wager)}`;
@@ -361,9 +360,7 @@
             $("response").disabled = over;
             $("response-done").disabled = over;
             syncBox(boxes.response, (myFin && myFin.response) || "");
-            $("response-saved").textContent = over
-              ? "Time's up — your team's saved response is locked in."
-              : "Whatever's saved when time runs out is your answer. No need to submit.";
+            if (over) $("response-saved").textContent = "Time's up — your team's saved response is locked in.";
           }
           break;
 
@@ -617,12 +614,13 @@
     if (/[^A-Za-z0-9 ]/.test(input.value)) problem = "Only letters A–Z and numbers 0–9 (no accents, emoji or symbols).";
     else if (n.length > NAME_MAX) problem = `At most ${NAME_MAX} characters.`;
     const ok = !problem && validName(n);
-    hint.textContent = problem || (n ? "Now pick your team." : "Letters and numbers, up to 20.");
+    hint.textContent = problem || (n ? "Now pick your team ↓" : "Letters and numbers, up to 20.");
     hint.classList.toggle("text-red-300", !!problem);
     hint.classList.toggle("text-white/60", !problem);
     input.setAttribute("aria-invalid", problem ? "true" : "false");
+    input.classList.toggle("name-needed", !ok);
     document.querySelectorAll("[data-team]").forEach((b) => {
-      b.disabled = !ok;
+      b.setAttribute("aria-disabled", ok ? "false" : "true");
       b.classList.toggle("opacity-40", !ok);
     });
     return ok ? n : null;
@@ -640,7 +638,17 @@
     b.addEventListener("click", () => {
       const n = checkName();
       if (!n) {
-        $("player-name").focus();
+        const input = $("player-name");
+        input.focus(); // inside the tap, so iOS opens the keyboard
+        if (!input.getAttribute("aria-invalid") || input.getAttribute("aria-invalid") === "false") {
+          const hint = $("name-hint");
+          hint.textContent = "Type your name first ↑";
+          hint.classList.add("text-red-300");
+          hint.classList.remove("text-white/60");
+        }
+        input.classList.remove("name-shake");
+        void input.offsetWidth;
+        input.classList.add("name-shake");
         return;
       }
       localStorage.setItem(NAME_KEY, n);
@@ -794,6 +802,24 @@
     hint.textContent = text;
     hint.classList.toggle("text-red-300", bad);
     hint.classList.toggle("text-white/80", !bad);
+
+    // The Done button doubles as the submitted indicator.
+    const has = box.kind === "wager" ? teamValue !== "" : teamValue.trim() !== "";
+    const saved = has && !(typing || box.timer) && same;
+    const btn = $(`${box.kind}-done`);
+    box.saved = saved;
+    btn.dataset.state = saved ? "saved" : "open";
+    if (box.kind === "wager") {
+      btn.textContent = saved ? `✓ Wager in · ${money(Number(teamValue))}` : has ? "Update wager" : "Submit wager";
+      $("wager-saved").textContent = has
+        ? "Your team can change it until the host locks wagers."
+        : "If no wager is in when the host locks wagers, it's $0.";
+    } else {
+      btn.textContent = saved ? "✓ Answer in" : has ? "Resubmit answer" : "Submit answer";
+      $("response-saved").textContent = has
+        ? "Your team can change it until time runs out — last saved answer counts."
+        : "Whatever's saved when time runs out is your answer. No need to submit.";
+    }
   }
 
   for (const box of Object.values(boxes)) {
@@ -807,6 +833,11 @@
 
   $("wager-form").addEventListener("submit", (ev) => {
     ev.preventDefault();
+    // Already submitted: the tap means "let me edit", so focus the box instead of re-sending.
+    if (boxes.wager.saved && document.activeElement !== $("wager")) {
+      $("wager").focus();
+      return;
+    }
     flush(boxes.wager);
     $("wager").blur();
     render();
@@ -829,6 +860,11 @@
 
   $("response-form").addEventListener("submit", (ev) => {
     ev.preventDefault();
+    // Already submitted: the tap means "let me edit", so focus the box instead of re-sending.
+    if (boxes.response.saved && document.activeElement !== $("response")) {
+      $("response").focus();
+      return;
+    }
     flush(boxes.response);
     $("response").blur();
     render();

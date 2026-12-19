@@ -77,7 +77,9 @@ Server -> client
                                                        list or the active game changes (seen at
                                                        the next state broadcast, so MCP
                                                        ``set_active_game`` is covered too)
-    {"type": "buzz_result", "result": "won"|"early"|"too_late"|"already_in"|..., "locked_until": ts|null, "id"?}
+    {"type": "buzz_result", "result": "won"|"early"|..., "locked_until": ts|null, "id"?}
+        (result: won, early, locked_out, team_locked, too_late = another team has it,
+         already_in = your own team has it, ignored)
     {"type": "error", "message": "...", "id"?}       -- only to the sender
     {"type": "pong"}
 

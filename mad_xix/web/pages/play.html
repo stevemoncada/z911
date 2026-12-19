@@ -19,7 +19,10 @@
       <section id="pick" class="hidden flex-1 flex-col justify-center gap-4">
         <h1 class="text-center font-display text-3xl uppercase text-jeopardy-gold">Who's playing?</h1>
         <form id="name-form" class="flex flex-col gap-1" autocomplete="off" novalidate>
-          <label for="player-name" class="text-sm text-white/80">Your name (shown on the TV when you buzz)</label>
+          <label for="player-name" class="text-center">
+            <span class="block font-display text-xl uppercase text-jeopardy-gold">1 · Type your name</span>
+            <span class="block text-xs text-white/70">(shown on the TV when you buzz)</span>
+          </label>
           <input
             id="player-name"
             type="text"
@@ -28,15 +31,18 @@
             autocorrect="off"
             spellcheck="false"
             enterkeyhint="done"
-            placeholder="e.g. Steve"
-            class="w-full select-text rounded-xl bg-white px-4 py-3 text-center font-display text-2xl text-jeopardy-deep"
+            placeholder="Tap here to type your name"
+            class="w-full select-text rounded-xl bg-white px-4 py-3 text-center font-display text-2xl text-jeopardy-deep placeholder:font-sans placeholder:text-lg placeholder:normal-case placeholder:text-slate-400"
           />
           <p id="name-hint" class="min-h-5 text-center text-xs text-white/60">Letters and numbers, up to 20.</p>
         </form>
-        <p class="text-center text-sm text-white/60">Then pick your team — which side of the room are you on?</p>
-        <button data-team="left" class="tile rounded-2xl py-6 font-display text-3xl uppercase active:scale-[0.98]">Left</button>
-        <button data-team="center" class="tile rounded-2xl py-6 font-display text-3xl uppercase active:scale-[0.98]">Center</button>
-        <button data-team="right" class="tile rounded-2xl py-6 font-display text-3xl uppercase active:scale-[0.98]">Right</button>
+        <div class="text-center">
+          <p class="font-display text-xl uppercase text-jeopardy-gold">2 · Pick your team</p>
+          <p class="text-xs text-white/70">which side of the room are you on?</p>
+        </div>
+        <button data-team="left" aria-disabled="true" class="tile rounded-2xl py-6 font-display text-3xl uppercase active:scale-[0.98]">Left</button>
+        <button data-team="center" aria-disabled="true" class="tile rounded-2xl py-6 font-display text-3xl uppercase active:scale-[0.98]">Center</button>
+        <button data-team="right" aria-disabled="true" class="tile rounded-2xl py-6 font-display text-3xl uppercase active:scale-[0.98]">Right</button>
         <a href="/mad-xix" class="mt-4 text-center text-sm text-white/50 underline">back</a>
       </section>
 
@@ -89,7 +95,7 @@
             <button type="button" data-wager="all" class="rounded-xl bg-black/30 py-2 text-sm">All in</button>
           </div>
           <button id="wager-done" class="rounded-xl bg-jeopardy-gold py-3 font-display text-xl uppercase text-jeopardy-deep active:scale-[0.98] disabled:opacity-40">
-            Done
+            Submit wager
           </button>
           <p id="wager-saved" class="text-center text-xs text-white/60"></p>
         </form>
@@ -107,7 +113,7 @@
           ></textarea>
           <p id="response-hint" class="min-h-5 text-center text-sm text-white/80" aria-live="polite"></p>
           <button id="response-done" class="rounded-xl bg-jeopardy-gold py-3 font-display text-xl uppercase text-jeopardy-deep active:scale-[0.98] disabled:opacity-40">
-            Done
+            Submit answer
           </button>
           <p id="response-saved" class="text-center text-xs text-white/60"></p>
         </form>

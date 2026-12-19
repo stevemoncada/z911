@@ -1917,3 +1917,29 @@
   background: var(--color-jeopardy-gold);
   color: var(--color-jeopardy-deep);
 }
+
+/* Phone pick screen: pulsing ring on the name box until it holds a valid name (Z91-1045). */
+@keyframes name-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px #ffcc00, 0 0 0 0 rgba(255, 204, 0, 0.7); }
+  50% { box-shadow: 0 0 0 3px #ffcc00, 0 0 0 10px rgba(255, 204, 0, 0); }
+}
+@keyframes name-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+.name-needed { animation: name-pulse 1.4s ease-in-out infinite; }
+.name-needed.name-shake { animation: name-shake 0.35s ease-in-out, name-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .name-needed { animation: none; box-shadow: 0 0 0 3px #ffcc00; }
+  .name-needed.name-shake { animation: none; }
+}
+
+/* Final Done buttons: green once the team's value is saved (Z91-1047). */
+#wager-done[data-state="saved"],
+#response-done[data-state="saved"] {
+  background-color: #10b981;
+  color: #fff;
+}
