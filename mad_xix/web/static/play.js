@@ -809,7 +809,7 @@
     const btn = $(`${box.kind}-done`);
     btn.dataset.state = saved ? "saved" : "open";
     if (box.kind === "wager") {
-      btn.textContent = saved ? `✓ Wager in · ${money(Number(teamValue))}` : has ? "Update wager" : "Submit wager";
+      btn.textContent = saved ? `✓ Wager submitted · ${money(Number(teamValue))}` : has ? "Update wager" : "Submit wager";
       $("wager-saved").textContent = has
         ? "Your team can change it until the host locks wagers."
         : "If no wager is in when the host locks wagers, it's $0.";
