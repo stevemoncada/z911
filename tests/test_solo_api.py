@@ -425,6 +425,13 @@ def test_solo_page_loads_its_scripts(app_client: TestClient) -> None:
     assert js.status_code == 200 and "/mad-xix/solo/api" in js.text
 
 
+def test_solo_and_host_pages_link_each_other(app_client: TestClient) -> None:
+    solo = as_user(app_client, None).get("/mad-xix/solo")
+    assert 'href="/mad-xix/host"' in solo.text
+    host = as_user(app_client, None).get("/mad-xix/host")
+    assert host.status_code == 200 and 'href="/mad-xix/solo"' in host.text
+
+
 @pytest.mark.parametrize(("user", "shown"), [(None, False), (STRANGER, False), (STEVE, True)])
 def test_chooser_solo_link_only_for_hosts(
     app_client: TestClient, user: str | None, shown: bool
