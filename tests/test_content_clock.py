@@ -86,13 +86,16 @@ def test_validate() -> None:
 
 
 def test_missing_tiebreaker_is_only_a_warning() -> None:
-    assert make_game().warnings() == []
+    def missing(g: Game) -> list[str]:  # make_game's marker text trips the leak checks
+        return [w for w in g.warnings() if w.startswith("tiebreaker: missing")]
+
+    assert missing(make_game()) == []
     g = make_game()
     g.tiebreaker = TiebreakerClue()
     assert g.validate() == []  # still ready to play
-    assert g.warnings() == ["tiebreaker: missing (warning: only needed if Final ends in a tie)"]
+    assert missing(g) == ["tiebreaker: missing (warning: only needed if Final ends in a tie)"]
     g.tiebreaker.clue = "Half done"
-    assert g.warnings() == [
+    assert missing(g) == [
         "tiebreaker: missing category (warning: only needed if Final ends in a tie)",
         "tiebreaker: missing response (warning: only needed if Final ends in a tie)",
     ]

@@ -310,12 +310,17 @@ class Game:
         return problems
 
     def warnings(self) -> list[str]:
-        """Gaps that don't stop the game from being played (currently: the tiebreaker)."""
+        """Gaps that don't stop the game from being played: the tiebreaker, answer leaks,
+        duplicate responses and long text (see ``mad_xix.checks``)."""
+        from mad_xix.checks import content_warnings  # lazy: checks imports from here
+
         tb = self.tiebreaker
         missing = [k for k in ("category", "clue", "response") if not getattr(tb, k).strip()]
         if len(missing) == 3:
-            return [f"tiebreaker: missing ({TIEBREAKER_WARNING})"]
-        return [f"tiebreaker: missing {k} ({TIEBREAKER_WARNING})" for k in missing]
+            found = [f"tiebreaker: missing ({TIEBREAKER_WARNING})"]
+        else:
+            found = [f"tiebreaker: missing {k} ({TIEBREAKER_WARNING})" for k in missing]
+        return found + content_warnings(self)
 
     def to_dict(self) -> dict[str, Any]:
         return {

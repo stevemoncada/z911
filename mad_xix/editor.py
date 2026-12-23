@@ -561,7 +561,12 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
     @mcp.tool(
         description="Check a game is ready to play: `problems` lists empty titles, missing clues "
         "or responses, Daily Double counts and an incomplete Final (empty = ready). `warnings` "
-        "lists gaps that don't block play, e.g. a missing tiebreaker."
+        "lists things worth fixing that don't block play (each names the round, category and row): "
+        "a missing tiebreaker; answer leaks (a meaningful word from the response, or from the "
+        'alternates after "Accept:" in the note, appears in the clue, category title or intro; '
+        'also Final and the tiebreaker; text after "Not:" is ignored); duplicate responses '
+        "anywhere on the board; and long text (category title over 20 characters or a word over "
+        "10 letters, clue over 250, response over 40, team name over 15)."
     )
     async def validate_game(game: GameArg = None) -> dict[str, Any]:
         active = get_active()

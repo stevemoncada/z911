@@ -49,11 +49,11 @@ TEAM_NAMES: dict[TeamId, str] = {
 
 FINAL_CATEGORY = "Rehearsal Final"
 FINAL_CLUE = "Placeholder Final clue: every team types any response on their phone"
-FINAL_RESPONSE = "What is the rehearsal Final response?"
+FINAL_RESPONSE = "What is the sample reply?"
 
 TIEBREAKER_CATEGORY = "Rehearsal Tiebreaker"
 TIEBREAKER_CLUE = "Placeholder tiebreaker clue: only the tied teams may buzz"
-TIEBREAKER_RESPONSE = "What is the rehearsal tiebreaker response?"
+TIEBREAKER_RESPONSE = "What is the extra reply?"
 TIEBREAKER_NOTE = "Host-only tiebreaker note"
 
 _PREFIX: dict[RoundId, str] = {"single": "S", "double": "D"}
@@ -70,7 +70,7 @@ def category_title(round_id: RoundId, category: int) -> str:
 
 def clue_text(round_id: RoundId, category: int, row: int) -> str:
     return (
-        f"Placeholder clue {tag(round_id, category, row)}: the host reads this, "
+        f"Placeholder clue {_PREFIX[round_id]}{category}-r{row}: the host reads this, "
         "then opens the buzzers"
     )
 

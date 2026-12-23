@@ -220,13 +220,15 @@ def test_set_tiebreaker_get_validate_and_live_reload() -> None:
         }
         assert (await call(c, "validate_game", game=gid))["warnings"] == []
 
-        # A game whose only gap is the tiebreaker is still ready.
+        # A game whose only gap is the tiebreaker is still ready. (make_game's marker text trips
+        # the leak checks, so look at the tiebreaker-missing warnings only.)
         party = await call(c, "validate_game")
-        assert party == {"game_id": active.game_id, "ready": True, "problems": [], "warnings": []}
+        assert party["ready"] is True and party["problems"] == []
+        assert not any(w.startswith("tiebreaker: missing") for w in party["warnings"])
         blank = TiebreakerClue()
         active.store.update_game(active.game_id, lambda g: setattr(g, "tiebreaker", blank))
         party = await call(c, "validate_game")
-        assert party["ready"] is True and party["warnings"] == [warning]
+        assert party["ready"] is True and warning in party["warnings"]
 
         # Editing the active game reloads the live engine.
         before = active.engine.snapshot()["seq"]
