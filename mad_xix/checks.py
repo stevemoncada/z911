@@ -207,14 +207,25 @@ def _response_words(response: str, note: str) -> list[str]:
     return list(seen)
 
 
+def _plural(word: str, other: str) -> bool:
+    """``other`` is ``word`` plus "s"/"es" (cookie/cookies, which the stem alone misses)."""
+    return other in (word + "s", word + "es")
+
+
+def _compound(part: str, whole: str) -> bool:
+    """``part`` (4+ letters) starts or ends ``whole`` and leaves a word-like 3+ letters over
+    (snow/snowman, bridge/drawbridge), so "king" doesn't match "making"."""
+    if len(part) < 4 or len(whole) - len(part) < 3:
+        return False
+    return whole.startswith(part) or whole.endswith(part)
+
+
 def _leaks(word: str, context: str) -> bool:
     stem = _stem(word)
     for cw in _words(context):
-        if _stem(cw) == stem:
+        if _stem(cw) == stem or _plural(word, cw) or _plural(cw, word):
             return True
-        if len(word) >= 4 and word in cw:
-            return True
-        if len(cw) >= 4 and cw in word:
+        if _compound(word, cw) or _compound(cw, word):
             return True
     return False
 

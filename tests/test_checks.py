@@ -66,6 +66,15 @@ def test_words_inside_other_words() -> None:
     assert leaks(g) == [f'{WHERE}: response word "polar" appears in the clue']
     g = board(clue="A polar region", response="Polarbear")
     assert leaks(g) == [f'{WHERE}: response word "polarbear" appears in the clue']
+
+
+def test_short_embedded_word_is_not_a_leak() -> None:
+    # "king" only ends "making" with two letters left over: not a compound, no warning.
+    assert leaks(board(clue="Famous for making pies", response="King")) == []
+    g = board(clue="Raised over a moat", response="Drawbridge")
+    assert leaks(g) == []
+    g = board(clue="A drawbridge over a moat", response="Bridge")
+    assert leaks(g) == [f'{WHERE}: response word "bridge" appears in the clue']
     # three-letter words only match whole words
     assert leaks(board(clue="A catalog of items", response="Cat")) == []
 
