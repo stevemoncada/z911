@@ -335,7 +335,8 @@
     $("clue-tag").textContent = `Final Jeopardy · ${fin.category}`;
     $("clue-text").textContent = fin.clue || "";
     $("clue-response").textContent = fin.response || "";
-    show($("clue-note"), false, null);
+    $("clue-note").textContent = fin.note ? `Note: ${fin.note}` : "";
+    show($("clue-note"), !!fin.note, null);
     show($("clue-wager"), false, null);
   }
 

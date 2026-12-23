@@ -165,6 +165,8 @@ def _final(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str, 
     }
     if host or s.phase in _FINAL_RESPONSE_VISIBLE:
         out["response"] = content.response
+    if host:
+        out["note"] = content.note  # host-only: never in the public view
     return out
 
 

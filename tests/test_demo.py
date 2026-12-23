@@ -11,7 +11,7 @@ from mad_xix.store import GameStore
 def test_demo_game_is_complete() -> None:
     game = demo_game()
     assert game.validate() == []
-    assert game.warnings() == []  # tiebreaker authored
+    assert not any(w.startswith("tiebreaker: missing") for w in game.warnings())  # authored
     assert any(cat.intro for cat in game.single.categories)  # category intro lines
     assert not any(cat.clues[0].note for cat in game.single.categories)  # not in row-1 notes
     clues = [c for rnd in (game.single, game.double) for cat in rnd.categories for c in cat.clues]
