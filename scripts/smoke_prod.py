@@ -626,12 +626,15 @@ class Smoke:
         )
         winners = [n for n, r in results.items() if r == "won"]
         check(len(winners) == 1, f"buzz race winners {results}")
-        losers_ok = all(
-            r in ("too_late", "locked_out") for n, r in results.items() if n != winners[0]
-        )
-        check(losers_ok, f"buzz race losers {results}")
         team_of = {"L1": "left", "L2": "left", "C1": "center", "R1": "right"}
         w_team = team_of[winners[0]]
+        # The winner's teammates get "already_in" (their team has the clue; Z91-1046).
+        losers_ok = all(
+            r == "already_in" if team_of[n] == w_team else r in ("too_late", "locked_out")
+            for n, r in results.items()
+            if n != winners[0]
+        )
+        check(losers_ok, f"buzz race losers {results}")
         race_from = board.pos
         bs = await board.state(
             lambda s: (
