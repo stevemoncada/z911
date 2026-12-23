@@ -159,6 +159,11 @@ def test_final_projection_secrecy(engine: GameEngine, sched: ManualScheduler) ->
     pub = engine.projection("public")
     assert pub["final"]["response"] == "SECRET-FINAL-RESPONSE"
     assert [t["score"] for t in pub["teams"]] == [223, 0, 821]
+    teams: list[Any] = [None, "left", "center", "right"]
+    for team in teams:  # the Final note never reaches TV or phones
+        assert "SECRET-FN" not in public_json(engine, team)
+        assert "note" not in engine.projection("public", team)["final"]
+    assert engine.projection("host")["final"]["note"] == "SECRET-FN-NOTE"
 
 
 def test_tiebreaker_not_projected_before_it_starts(engine: GameEngine) -> None:

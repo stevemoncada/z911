@@ -153,7 +153,12 @@ def test_set_category_update_clue_final_teams_and_daily_doubles() -> None:
             rivers["clues"][2]["response"] == "Nile" and rivers["clues"][0]["note"] == "say it slow"
         )
         assert rivers["clues"][4]["daily_double"] and g["double"][0]["clues"][1]["daily_double"]
-        assert g["final"] == {"category": "Space", "clue": "Big red", "response": "Mars"}
+        assert g["final"] == {
+            "category": "Space",
+            "clue": "Big red",
+            "response": "Mars",
+            "note": "",
+        }
         # set_category keeps a slot's DD flag unless told otherwise
         await call(
             c,
@@ -349,5 +354,90 @@ def test_get_game_and_copy_game_include_theme() -> None:
         assert (await call(c, "get_game"))["theme"] == {"accent": "#c8102e"}
         await call(c, "copy_game", source="Party", new_name="Copy")
         assert (await call(c, "get_theme", game="Copy"))["theme"] == {"accent": "#c8102e"}
+
+    run(body)
+
+
+def test_set_final_note_roundtrips_and_is_host_only() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        assert (await call(c, "get_game"))["final"]["note"] == "SECRET-FN-NOTE"
+        await call(c, "set_final", response="Mars")  # only passed fields change
+        assert (await call(c, "get_game"))["final"]["note"] == "SECRET-FN-NOTE"
+        await call(c, "set_final", note="say 'Mahrs'")
+        g = await call(c, "get_game")
+        assert g["final"]["note"] == "say 'Mahrs'" and g["final"]["response"] == "Mars"
+        assert active.engine.projection("host")  # live reload ran
+        await call(c, "set_final", note="")
+        assert (await call(c, "get_game"))["final"]["note"] == ""
+
+    run(body)
+
+
+def test_set_category_note_keep_clear_and_clear_on_new_response() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        clues = [
+            {"clue": f"c{i}", "response": f"Resp {i}", "note": f"note {i}"} for i in range(1, 6)
+        ]
+        await call(c, "set_category", round="single", category=1, title="T", clues=clues)
+        again = [
+            {"clue": "new 1", "response": "  resp   1 "},  # same response: keeps the note
+            {"clue": "new 2", "response": "Different"},  # changed: note cleared
+            {"clue": "new 3", "response": "Resp 3", "note": ""},  # empty string clears
+            {"clue": "new 4", "response": "Other", "note": "fresh"},  # explicit note wins
+            {"clue": "new 5", "response": "Resp 5"},
+        ]
+        await call(c, "set_category", round="single", category=1, title="T", clues=again)
+        got = (await call(c, "get_game"))["single"][0]["clues"]
+        assert [x["note"] for x in got] == ["note 1", "", "", "fresh", "note 5"]
+
+    run(body)
+
+
+def test_daily_double_cap_refused_with_nothing_saved() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        # make_game: single has 1 DD at category 6 row 5 ($1,000)
+        flagged = five("D")
+        flagged[1]["daily_double"] = True
+        err = await fails(c, "set_category", round="single", category=2, title="X", clues=flagged)
+        assert "single allows 1 Daily Double" in err
+        assert "category 6 row 5 ($1000)" in err and "set_daily_doubles" in err
+        g = await call(c, "get_game")
+        assert g["single"][1]["title"] == "single cat 1"  # unchanged: nothing saved
+        assert not g["single"][1]["clues"][1]["daily_double"]
+
+        err = await fails(c, "update_clue", round="single", category=1, row=1, daily_double=True)
+        assert "single allows 1 Daily Double" in err
+        # Moving it is fine: clear first, then flag; double has room for 2 (has 2: refuses a 3rd)
+        await call(c, "update_clue", round="single", category=6, row=5, daily_double=False)
+        await call(c, "update_clue", round="single", category=1, row=1, daily_double=True)
+        assert "double allows 2 Daily Doubles" in await fails(
+            c, "update_clue", round="double", category=2, row=2, daily_double=True
+        )
+        # Omitting the flag never trips the cap
+        await call(c, "set_category", round="double", category=1, title="Y", clues=five("E"))
+
+    run(body)
+
+
+def test_all_digit_game_names_rejected_for_new_games() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        for name in ("2024", " 7 "):
+            assert "all digits" in await fails(c, "create_game", name=name)
+            assert "all digits" in await fails(c, "copy_game", source="Party", new_name=name)
+        await call(c, "create_game", name="2024 party")
+        # an existing digit-named game still resolves by name/id
+        gid = active.store.create_game("99")
+        assert (await call(c, "get_game", game=gid))["name"] == "99"
+
+    run(body)
+
+
+def test_tool_descriptions_mention_theme_copy_and_dd_locking() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        tools = {t.name: t.description or "" for t in (await c.list_tools()).tools}
+        assert "theme" in tools["copy_game"]
+        dd = tools["set_daily_doubles"]
+        assert "first pick" in dd and "locked" in dd
+        assert "note" in tools["set_final"]
 
     run(body)

@@ -211,13 +211,24 @@ class FinalClue:
     category: str = ""
     clue: str = ""
     response: str = ""
+    note: str = ""  # host-only (pronunciation, alternates); old JSON loads blank
 
     def to_dict(self) -> dict[str, Any]:
-        return {"category": self.category, "clue": self.clue, "response": self.response}
+        return {
+            "category": self.category,
+            "clue": self.clue,
+            "response": self.response,
+            "note": self.note,
+        }
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> FinalClue:
-        return cls(category=_str(d, "category"), clue=_str(d, "clue"), response=_str(d, "response"))
+        return cls(
+            category=_str(d, "category"),
+            clue=_str(d, "clue"),
+            response=_str(d, "response"),
+            note=_str(d, "note"),
+        )
 
 
 @dataclass

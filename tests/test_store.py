@@ -225,3 +225,28 @@ def test_content_edit_persists_without_touching_live_state(
     assert live is not None and saved is not None
     assert {**saved, "seq": 0} == {**live, "seq": 0}
     assert engine.projection("public")["current"]["clue"] == "typo fixed"
+
+
+def test_old_game_json_without_final_note_loads_and_restores(
+    db: Path, sched: ManualScheduler
+) -> None:
+    """Z91-1051: games saved before the Final note existed load with a blank note, and a live
+    snapshot saved with them still restores."""
+    old = make_game().to_dict()
+    assert old["final"]["note"] == "SECRET-FN-NOTE"
+    del old["final"]["note"]
+    assert Game.from_dict(old).final.note == ""
+    store = GameStore(db)
+    gid = store.create_game("Old", Game.from_dict(old))
+    store.set_active_game(gid)
+    engine = open_active_engine(store, sched).engine
+    engine.set_control("left")
+    open_clue(engine)
+    store.close()
+
+    store = GameStore(db)
+    engine = open_active_engine(store, sched).engine
+    assert engine.game.final.note == ""
+    assert engine.projection("host")["current"] is not None
+    assert engine.projection("host")["final"] is None
+    store.close()

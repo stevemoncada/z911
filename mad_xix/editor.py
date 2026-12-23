@@ -45,8 +45,10 @@ TERMS = (
     "say to be right (the show's 'question', casually the 'answer'). If the user says "
     "'question/answer' loosely, the thing read out is the `clue` and the thing players reply is "
     "the `response`; phrasing the response as 'What is ...?' is optional. `note` is a private "
-    "host-only aside (pronunciation, acceptable alternates). " + INTRO_TERM + " Responses and "
-    "notes are never shown to players before the reveal."
+    "host-only aside (pronunciation, acceptable alternates); the Final clue has one too. "
+    + INTRO_TERM
+    + " Responses and notes are never shown to players before the reveal (a Final note never "
+    "reaches the TV or phones)."
 )
 
 INSTRUCTIONS = (
@@ -87,11 +89,12 @@ class ClueIn(BaseModel):
     response: str = Field(
         description="What players must say (casually: the 'answer'; the show's 'question')."
     )
-    note: str = Field(
-        "",
+    note: str | None = Field(
+        None,
         description=(
             "Optional host-only note (pronunciation, acceptable alternates). Never shown "
-            "to players."
+            "to players. Omit to keep the slot's current note (cleared if the response changed, "
+            "since the note belonged to the old response); an empty string clears it."
         ),
     )
     daily_double: bool | None = Field(
@@ -118,6 +121,30 @@ def _row(round_id: RoundId, row: int | None, value: int | None) -> int:
             return r
     allowed = ", ".join(f"${clue_value(round_id, r)}" for r in range(NUM_ROWS))
     raise ToolError(f"${value} isn't a {round_id} value; use one of {allowed}")
+
+
+def _same_response(a: str, b: str) -> bool:
+    """Equal ignoring case and runs of whitespace (a note stays with an unchanged response)."""
+    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+def _check_daily_doubles(g: Game, round_id: RoundId, mine: set[tuple[int, int]]) -> None:
+    """Refuse a Daily Double flag that takes the round past its allowance (``mine`` = the cells
+    this edit just flagged). Raising inside the edit means nothing is saved."""
+    want = DAILY_DOUBLE_COUNT[round_id]
+    flagged = g.round(round_id).daily_double_cells()
+    if not mine or len(flagged) <= want:
+        return
+    others = ", ".join(
+        f"category {ci + 1} row {ri + 1} (${clue_value(round_id, ri)})"
+        for ci, ri in flagged
+        if (ci, ri) not in mine
+    )
+    raise ToolError(
+        f"{round_id} allows {want} Daily Double{'s' if want != 1 else ''}; already flagged: "
+        f"{others or 'none besides this edit'}. Clear one first "
+        "(daily_double: false, or set_daily_doubles)"
+    )
 
 
 def game_dict(game: Game) -> dict[str, Any]:
@@ -174,6 +201,13 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
             names = ", ".join(repr(g.name) for g in active.store.list_games())
             raise ToolError(f"{e}; games: {names}") from e
 
+    def new_name_ok(name: str) -> str:
+        """A trimmed new game name; all digits would be mistaken for a game id."""
+        name = name.strip()
+        if name.isdigit():
+            raise ToolError("game names can't be all digits (they'd look like a game id)")
+        return name
+
     def edit(game: int | str | None, fn: Callable[[Game], None]) -> tuple[int, Game, bool]:
         """Read-modify-write; refresh the live engine if this is the active game."""
         active = get_active()
@@ -224,26 +258,29 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
     async def create_game(
         name: Annotated[str, Field(min_length=1, max_length=100, description="Unique name")],
     ) -> dict[str, Any]:
+        name = new_name_ok(name)
         try:
-            gid = get_active().store.create_game(name.strip())
+            gid = get_active().store.create_game(name)
         except StoreError as e:
             raise ToolError(str(e)) from e
-        return {"ok": True, "game_id": gid, "name": name.strip()}
+        return {"ok": True, "game_id": gid, "name": name}
 
     @mcp.tool(
-        description="Copy a game's content (clues, Daily Doubles, Final, tiebreaker, team names) "
-        "into a new game, e.g. a rehearsal copy. Live state (scores) is not copied."
+        description="Copy a game's content (clues, Daily Doubles, Final and its note, tiebreaker, "
+        "team names and the color theme) into a new game, e.g. a rehearsal copy. Live state "
+        "(scores, progress) is not copied."
     )
     async def copy_game(
         source: Annotated[int | str, Field(description="Game id or exact name to copy")],
         new_name: Annotated[str, Field(min_length=1, max_length=100)],
     ) -> dict[str, Any]:
         store = get_active().store
+        new_name = new_name_ok(new_name)
         try:
-            gid = store.copy_game(resolve(source), new_name.strip())
+            gid = store.copy_game(resolve(source), new_name)
         except StoreError as e:
             raise ToolError(str(e)) from e
-        return {"ok": True, "game_id": gid, "name": new_name.strip()}
+        return {"ok": True, "game_id": gid, "name": new_name}
 
     @mcp.tool(
         description="Make a game the active one: the board, host and phones switch to it at once, "
@@ -262,7 +299,9 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         description="Write one whole category: its title and all 5 clues, top ($200/$400) to "
         "bottom ($1,000/$2,000). Replaces what was there. Each clue needs `clue` (read aloud) and "
         "`response` (what players say); `daily_double` is optional and, when omitted, keeps the "
-        "slot's current flag; `intro` likewise keeps the category's current intro when omitted. "
+        "slot's current flag (flagging more than the round allows is refused); `note` omitted "
+        "keeps the slot's current note unless its response changed (then it is cleared), and an "
+        "empty note clears it; `intro` likewise keeps the category's current intro when omitted. "
         + TERMS
     )
     async def set_category(
@@ -281,10 +320,18 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
             cat.title = title.strip()
             if intro is not None:
                 cat.intro = intro.strip()
-            for slot, new in zip(cat.clues, clues, strict=True):
-                slot.clue, slot.response, slot.note = new.clue, new.response, new.note
+            flagged: set[tuple[int, int]] = set()
+            for ri, (slot, new) in enumerate(zip(cat.clues, clues, strict=True)):
+                if new.note is not None:
+                    slot.note = new.note
+                elif not _same_response(slot.response, new.response):
+                    slot.note = ""  # the old note belonged to the old response
+                slot.clue, slot.response = new.clue, new.response
                 if new.daily_double is not None:
                     slot.daily_double = new.daily_double
+                    if new.daily_double:
+                        flagged.add((category - 1, ri))
+            _check_daily_doubles(g, round, flagged)
 
         gid, saved, is_active = edit(game, fn)
         return summary(gid, saved, is_active, round=round, category=category)
@@ -306,7 +353,8 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
 
     @mcp.tool(
         description="Change one clue. Address it by round + category + row (1-5) or dollar value. "
-        "Only the fields you pass change (e.g. just fix a typo in the response). " + TERMS
+        "Only the fields you pass change (e.g. just fix a typo in the response). Flagging a Daily "
+        "Double beyond the round's allowance is refused. " + TERMS
     )
     async def update_clue(
         round: RoundArg,
@@ -334,6 +382,8 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
                 slot.note = note
             if daily_double is not None:
                 slot.daily_double = daily_double
+                if daily_double:
+                    _check_daily_doubles(g, round, {(category - 1, r)})
 
         gid, saved, is_active = edit(game, fn)
         return summary(gid, saved, is_active, value=clue_value(round, r))
@@ -341,8 +391,8 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
     @mcp.tool(
         description="Set a round's Daily Doubles: exactly these cells get the flag, every other "
         "cell in that round loses it. Single takes 1, double takes 2; give fewer (or none) and the "
-        "rest are placed randomly when the round starts. Once a round has started, its Daily "
-        "Doubles are locked for that game."
+        "rest are placed randomly at the round's first pick. Once a round's first clue is "
+        "picked, its Daily Doubles are locked for that game."
     )
     async def set_daily_doubles(
         round: RoundArg,
@@ -363,17 +413,25 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         locked = is_active and round in get_active().engine.state.daily_doubles
         extra: dict[str, Any] = {"round": round, "cells": len(picked)}
         if locked:
-            extra["warning"] = "this round has already started; its Daily Doubles won't move"
+            extra["warning"] = (
+                "this round's first clue has already been picked; its Daily Doubles are locked "
+                "for this game and won't move"
+            )
         return summary(gid, saved, is_active, **extra)
 
     @mcp.tool(
-        description="Set the Final Jeopardy category, clue and/or response. Only the fields you "
-        "pass change. " + TERMS
+        description="Set the Final Jeopardy category, clue, response and/or host-only note "
+        "(pronunciation, acceptable alternates; shown on the host's Final screen only, never on "
+        "the TV or phones). Only the fields you pass change. " + TERMS
     )
     async def set_final(
         category: str | None = None,
         clue: Annotated[str | None, Field(description="Final clue (read aloud)")] = None,
         response: Annotated[str | None, Field(description="Correct response")] = None,
+        note: Annotated[
+            str | None,
+            Field(description="Host-only note (pronunciation, alternates); blank clears it"),
+        ] = None,
         game: GameArg = None,
     ) -> dict[str, Any]:
         def fn(g: Game) -> None:
@@ -383,6 +441,8 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
                 g.final.clue = clue
             if response is not None:
                 g.final.response = response
+            if note is not None:
+                g.final.note = note
 
         gid, saved, is_active = edit(game, fn)
         return summary(gid, saved, is_active)
