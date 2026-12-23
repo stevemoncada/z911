@@ -289,6 +289,25 @@ def test_dd_placement_resolved_once_and_survives_restore(clock: FakeClock) -> No
     assert restored.state.daily_doubles["double"] == dds
 
 
+def test_dd_placement_with_no_flags_in_either_round(clock: FakeClock) -> None:
+    g = make_game()
+    for rid in ("single", "double"):
+        for cat in g.round(rid).categories:
+            for c in cat.clues:
+                c.daily_double = False
+    assert g.validate() == []  # unflagged DDs are only a warning
+    run = SoloRun(g, now=clock, rng=random.Random(5))
+    run.reveal_all_categories()
+    run.pick("single", 0, 0)  # first pick resolves the placement, whatever the cell
+    assert len(run.state.daily_doubles["single"]) == 1
+    run = SoloRun(g, now=clock, rng=random.Random(5))
+    run.end_round()
+    run.reveal_all_categories()
+    run.pick("double", 0, 0)
+    dds = run.state.daily_doubles["double"]
+    assert len(dds) == 2 and len({k.split(":")[1] for k in dds}) == 2
+
+
 # ---- rounds + Final -----------------------------------------------------------------------
 
 

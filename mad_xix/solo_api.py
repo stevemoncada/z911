@@ -3,8 +3,9 @@
 Request/response only: no hub, no WebSocket, never touches the party game's live state.
 
 - ``GET  /mad-xix/solo/api/games`` → ``{games: [{id, name, ready, problems, active_run,
-  finished}]}`` (``active_run`` = this user's unfinished run ``{id, score, updated_at}`` or
-  null; ``finished`` = their finished runs of it, newest first ``[{id, score, finished_at}]``).
+  finished}]}`` (``problems`` = the ``Game.validate()`` lines, empty when ready; ``active_run`` =
+  this user's unfinished run ``{id, score, updated_at}`` or null; ``finished`` = their finished
+  runs of it, newest first ``[{id, score, finished_at}]``).
 - ``POST /mad-xix/solo/api/runs {game_id, replace?}`` → 201 run payload. 409 ``{error,
   active_run}`` when an unfinished run of that game exists and ``replace`` isn't true (with it,
   the old run is marked abandoned). 400 when the game isn't ready, 404 for an unknown game.
@@ -198,7 +199,7 @@ class SoloApi:
                     "id": info.id,
                     "name": info.name,
                     "ready": not problems,
-                    "problems": len(problems),
+                    "problems": problems,
                     "active_run": None
                     if active is None
                     else {"id": active.id, "score": active.score, "updated_at": active.updated_at},

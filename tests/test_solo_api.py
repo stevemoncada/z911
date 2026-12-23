@@ -173,8 +173,10 @@ def test_another_users_run_is_not_found(app_client: TestClient) -> None:
 
 def test_games_list_and_creating_runs(steve: TestClient) -> None:
     games = {g["name"]: g for g in steve.get(f"{API}/games").json()["games"]}
-    assert games["Test"]["ready"] is True and games["Test"]["problems"] == 0
-    assert games["Draft"]["ready"] is False and games["Draft"]["problems"] > 0
+    assert games["Test"]["ready"] is True and games["Test"]["problems"] == []
+    draft = games["Draft"]["problems"]
+    assert games["Draft"]["ready"] is False and draft == Game().validate()
+    assert "single category 1: missing title" in draft
     assert games["Test"]["active_run"] is None and games["Test"]["finished"] == []
 
     # Not ready / unknown / malformed.

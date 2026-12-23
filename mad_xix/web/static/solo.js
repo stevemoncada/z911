@@ -270,6 +270,42 @@
       .catch(netError);
   }
 
+  var PROBLEMS_SHOWN = 3;
+
+  // A not-ready game's problem lines (from Game.validate()): the first few, then a tap toggle
+  // for the rest. textContent only: the lines quote authored text.
+  function problemList(problems) {
+    var box = el("div", "flex flex-col gap-1");
+    var list = el("ul", "flex flex-col gap-0.5 text-xs leading-snug text-white/60");
+    box.append(list);
+    var extra = [];
+    problems.forEach(function (p, i) {
+      var li = el("li", "break-words", "· " + p);
+      if (i >= PROBLEMS_SHOWN) {
+        li.classList.add("hidden");
+        extra.push(li);
+      }
+      list.append(li);
+    });
+    if (extra.length) {
+      var open = false;
+      var label = "Show all " + problems.length + " problems";
+      var more = el("button", "self-start text-xs font-semibold text-white/80 underline", label);
+      more.type = "button";
+      more.setAttribute("aria-expanded", "false");
+      more.addEventListener("click", function () {
+        open = !open;
+        extra.forEach(function (li) {
+          li.classList.toggle("hidden", !open);
+        });
+        more.textContent = open ? "Show fewer" : label;
+        more.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      box.append(more);
+    }
+    return box;
+  }
+
   function renderList() {
     var box = $("games");
     clear(box);
@@ -278,11 +314,12 @@
       var card = el("article", "tile flex flex-col gap-2 rounded-2xl p-4");
       card.append(el("p", "font-display text-2xl uppercase leading-tight text-white", g.name));
       var sub;
-      if (!g.ready) sub = "Not ready: " + g.problems + " problem" + (g.problems === 1 ? "" : "s") + " to fix in the Clue Editor";
+      if (!g.ready) sub = "Not ready · fix it in Claude with the MAD XIX Clue Editor connector";
       else if (g.active_run) sub = "In progress · " + money(g.active_run.score) + " · saved " + shortDate(g.active_run.updated_at);
       else if (g.finished.length) sub = "Played " + g.finished.length + "×";
       else sub = "Not played yet";
       card.append(el("p", "text-sm text-white/70", sub));
+      if (!g.ready) card.append(problemList(g.problems || []));
       var row = el("div", "grid grid-cols-2 gap-2");
       if (g.active_run) {
         var resume = button("Resume", "host-btn-primary py-3 text-lg", function () {

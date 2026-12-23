@@ -211,11 +211,16 @@ def test_set_tiebreaker_get_validate_and_live_reload() -> None:
         gid = (await call(c, "create_game", name="Fresh"))["game_id"]
         fresh = await call(c, "validate_game", game=gid)
         warning = "tiebreaker: missing (warning: only needed if Final ends in a tie)"
-        assert fresh["warnings"] == [warning]
+        dd_warnings = [  # a fresh game flags no Daily Doubles: placed randomly, only a warning
+            "single: 0 of 1 Daily Doubles set (the rest are placed randomly)",
+            "double: 0 of 2 Daily Doubles set (the rest are placed randomly)",
+        ]
+        assert fresh["warnings"] == [*dd_warnings, warning]
         assert warning not in fresh["problems"]
+        assert not any("Daily Double" in p for p in fresh["problems"])
 
         out = await call(c, "set_tiebreaker", category="Capitals", clue="Of Peru", game=gid)
-        assert out["ok"] and out["active"] is False and out["warnings_remaining"] == 1
+        assert out["ok"] and out["active"] is False and out["warnings_remaining"] == 3
         await call(c, "set_tiebreaker", response="Lima", note="LEE-mah", game=gid)
         assert (await call(c, "get_game", game=gid))["tiebreaker"] == {
             "category": "Capitals",
@@ -223,7 +228,7 @@ def test_set_tiebreaker_get_validate_and_live_reload() -> None:
             "response": "Lima",
             "note": "LEE-mah",
         }
-        assert (await call(c, "validate_game", game=gid))["warnings"] == []
+        assert (await call(c, "validate_game", game=gid))["warnings"] == dd_warnings
 
         # A game whose only gap is the tiebreaker is still ready. (make_game's marker text trips
         # the leak checks, so look at the tiebreaker-missing warnings only.)

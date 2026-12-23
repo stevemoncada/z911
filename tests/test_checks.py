@@ -41,7 +41,8 @@ def test_bridge_example_warns_and_names_the_row() -> None:
 
 def test_clean_clue_has_no_warning() -> None:
     g = board(clue="This 1883 span links two boroughs", response="What is the Brooklyn Bridge?")
-    assert [w for w in g.warnings() if not w.startswith("tiebreaker: missing")] == []
+    noise = ("tiebreaker: missing", "Daily Double")  # board() flags no DDs and no tiebreaker
+    assert [w for w in g.warnings() if not any(n in w for n in noise)] == []
 
 
 def test_case_accents_and_punctuation_are_ignored() -> None:

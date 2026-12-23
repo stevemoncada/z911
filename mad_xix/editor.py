@@ -768,8 +768,9 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
 
     @mcp.tool(
         description="Check a game is ready to play: `problems` lists empty titles, missing clues "
-        "or responses, Daily Double counts and an incomplete Final (empty = ready). `warnings` "
+        "or responses, too many Daily Doubles and an incomplete Final (empty = ready). `warnings` "
         "lists things worth fixing that don't block play (each names the round, category and row): "
+        "fewer Daily Doubles flagged than the round allows (the rest are placed randomly); "
         "a missing tiebreaker; answer leaks (a meaningful word from the response, or from the "
         'alternates after "Accept:" in the note, up to the next label like "Src:" or "Not:", '
         "appears in the clue, category title or intro; also Final and the tiebreaker; text "

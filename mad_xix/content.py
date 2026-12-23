@@ -282,7 +282,9 @@ class Game:
         return self.team_names.get(team) or DEFAULT_TEAM_NAMES[team]
 
     def validate(self) -> list[str]:
-        """Human-readable problems (empty slots, missing responses, DD count). Empty = ready."""
+        """Human-readable problems (empty slots, missing responses, too many Daily Doubles).
+        Empty = ready. Fewer Daily Doubles than allowed is only a warning: the rest are placed
+        randomly at the round's first pick (``engine.pick_daily_doubles``)."""
         problems: list[str] = []
         for rid in ROUNDS:
             rnd = self.round(rid)
@@ -300,27 +302,30 @@ class Game:
             want = DAILY_DOUBLE_COUNT[rid]
             if n > want:
                 problems.append(f"{rid}: {n} Daily Doubles set, expected {want}")
-            elif n < want:
-                problems.append(
-                    f"{rid}: {n} of {want} Daily Doubles set (the rest are placed randomly)"
-                )
         for key in ("category", "clue", "response"):
             if not getattr(self.final, key).strip():
                 problems.append(f"final: missing {key}")
         return problems
 
     def warnings(self) -> list[str]:
-        """Gaps that don't stop the game from being played: the tiebreaker, answer leaks,
-        duplicate responses and long text (see ``mad_xix.checks``)."""
+        """Gaps that don't stop the game from being played: unflagged Daily Doubles (placed
+        randomly), the tiebreaker, answer leaks, duplicate responses and long text (see
+        ``mad_xix.checks``)."""
         from mad_xix.checks import content_warnings  # lazy: checks imports from here
 
+        dds = []
+        for rid in ROUNDS:
+            n = len(self.round(rid).daily_double_cells())
+            want = DAILY_DOUBLE_COUNT[rid]
+            if n < want:
+                dds.append(f"{rid}: {n} of {want} Daily Doubles set (the rest are placed randomly)")
         tb = self.tiebreaker
         missing = [k for k in ("category", "clue", "response") if not getattr(tb, k).strip()]
         if len(missing) == 3:
             found = [f"tiebreaker: missing ({TIEBREAKER_WARNING})"]
         else:
             found = [f"tiebreaker: missing {k} ({TIEBREAKER_WARNING})" for k in missing]
-        return found + content_warnings(self)
+        return dds + found + content_warnings(self)
 
     def to_dict(self) -> dict[str, Any]:
         return {

@@ -78,11 +78,31 @@ def test_validate() -> None:
     problems = Game().validate()
     assert "single category 1: missing title" in problems
     assert "single category 1 $200: missing response" in problems
-    assert any("0 of 2 Daily Doubles" in p for p in problems)
+    assert not any("Daily Double" in p for p in problems)  # unflagged DDs only warn
     assert "final: missing clue" in problems
     g = make_game()
     g.single.clue(0, 0).daily_double = True
     assert "single: 2 Daily Doubles set, expected 1" in g.validate()
+
+
+def test_unflagged_daily_doubles_are_only_a_warning() -> None:
+    g = make_game()
+    for rid in ("single", "double"):
+        for cat in g.round(rid).categories:
+            for c in cat.clues:
+                c.daily_double = False
+    assert g.validate() == []
+    w = g.warnings()
+    assert "single: 0 of 1 Daily Doubles set (the rest are placed randomly)" in w
+    assert "double: 0 of 2 Daily Doubles set (the rest are placed randomly)" in w
+    assert not any("Daily Double" in x for x in make_game().warnings())
+    g.double.clue(0, 0).daily_double = True
+    assert "double: 1 of 2 Daily Doubles set (the rest are placed randomly)" in g.warnings()
+    # Over the allowance is still a blocking problem, not a warning.
+    g.single.clue(0, 0).daily_double = True
+    g.single.clue(1, 0).daily_double = True
+    assert "single: 2 Daily Doubles set, expected 1" in g.validate()
+    assert not any(x.startswith("single:") and "Daily Double" in x for x in g.warnings())
 
 
 def test_missing_tiebreaker_is_only_a_warning() -> None:
