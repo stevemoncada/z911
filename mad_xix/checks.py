@@ -160,6 +160,7 @@ STOPWORDS = frozenset(
 _LEADING_QUESTION = re.compile(r"^(what|who|where|when|whose|whom)\s+(is|are|was|were)\s+")
 _ACCEPT = re.compile(r"accept\s*:", re.IGNORECASE)
 _NOT = re.compile(r"\bnot\s*:", re.IGNORECASE)
+_LABEL = re.compile(r"\b[a-z]+\s*:", re.IGNORECASE)  # the next "Src:", "Say:", ... ends Accept
 _ARTICLES = frozenset({"a", "an", "the"})
 
 
@@ -191,12 +192,17 @@ def _stem(word: str) -> str:
 
 
 def _alternates(note: str) -> str:
-    """The text after "Accept:" in a note, up to the first "Not:" (or the end); blank without
-    "Accept:". Nothing after any "Not:" counts, even a later "Accept:"."""
+    """The text after "Accept:" in a note, up to the next label ("Not:", "Src:", any "Word:")
+    or the end; blank without "Accept:". Nothing after any "Not:" counts, even a later
+    "Accept:"."""
     stop = _NOT.search(note)
     head = note[: stop.start()] if stop else note
     m = _ACCEPT.search(head)
-    return head[m.end() :] if m else ""
+    if not m:
+        return ""
+    rest = head[m.end() :]
+    label = _LABEL.search(rest)
+    return rest[: label.start()] if label else rest
 
 
 def _response_words(response: str, note: str) -> list[str]:

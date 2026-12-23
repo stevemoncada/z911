@@ -110,6 +110,13 @@ def test_accept_alternates_count_and_not_is_ignored() -> None:
     assert leaks(g) == []  # only text after "Accept:" counts
 
 
+def test_accept_stops_at_the_next_label() -> None:
+    g = board(clue="Seen in the Daily", response="Wolf", note="Accept: wolves. Src: The Daily")
+    assert leaks(g) == []
+    g = board(clue="A fur coat", response="Wolf", note="Src: The Daily. Accept: fur ball")
+    assert leaks(g) == [f'{WHERE}: response word "fur" appears in the clue']
+
+
 def test_text_after_not_is_ignored_even_before_a_later_accept() -> None:
     g = board(clue="A fur coat", response="Wolf", note="Not: fur. Accept: fur ball")
     assert leaks(g) == []
