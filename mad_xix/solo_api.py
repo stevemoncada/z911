@@ -118,9 +118,22 @@ class SoloApi:
 
     @staticmethod
     async def _body(request: Request) -> dict[str, Any]:
-        raw = await request.body()
-        if len(raw) > MAX_BODY:
-            raise ApiError(413, "request too large")
+        # Never buffer more than the cap: refuse on Content-Length, then count while streaming
+        # (a chunked upload has no Content-Length).
+        length = request.headers.get("content-length")
+        if length is not None:
+            if not length.isdigit():
+                raise ApiError(400, "bad Content-Length")
+            if int(length) > MAX_BODY:
+                raise ApiError(413, "request too large")
+        chunks: list[bytes] = []
+        total = 0
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > MAX_BODY:
+                raise ApiError(413, "request too large")
+            chunks.append(chunk)
+        raw = b"".join(chunks)
         try:
             body = json.loads(raw or b"{}")
         except ValueError as e:

@@ -204,6 +204,24 @@ def test_games_list_and_creating_runs(steve: TestClient) -> None:
     assert games["Test"]["active_run"]["id"] == second["run"]["id"]
 
 
+def test_bodies_are_capped_before_buffering(steve: TestClient) -> None:
+    def chunks(n: int) -> Iterator[bytes]:
+        for _ in range(n):
+            yield b" " * 1024
+
+    # A declared Content-Length over the cap is refused without reading the body.
+    r = steve.post(f"{API}/runs", content=chunks(1), headers={"Content-Length": str(100_000)})
+    assert r.status_code == 413 and r.json() == {"error": "request too large"}
+    # Chunked (no Content-Length): refused once the running total passes the cap.
+    r = steve.post(f"{API}/runs", content=chunks(64))
+    assert r.status_code == 413
+    assert "content-length" not in r.request.headers
+    # Under the cap, chunked is fine.
+    body = json.dumps({"game_id": game_id(steve)}).encode()
+    r = steve.post(f"{API}/runs", content=iter([body[:5], body[5:]]))
+    assert r.status_code == 201
+
+
 def test_party_game_is_untouched_by_solo_play(steve: TestClient) -> None:
     active = steve.app.state.active  # type: ignore[attr-defined]
     before = active.engine.snapshot()
