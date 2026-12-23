@@ -341,7 +341,8 @@ class SoloState:
         return s
 
     def _repair(self) -> None:
-        """Make a hand-edited / partial snapshot playable instead of stuck."""
+        """Make a hand-edited / partial snapshot playable instead of stuck: every phase gets
+        the clue, wager and timer kind it needs (a timer that doesn't fit is dropped)."""
         clue_phases = {
             SoloPhase.READING,
             SoloPhase.OPEN,
@@ -357,27 +358,75 @@ class SoloState:
             SoloPhase.FINISHED,
         }
         if self.round == "final":
+            self.current, self.buzz_locked_until = None, None
             if self.phase not in final_phases:
                 self.phase = SoloPhase.FINAL_WAGER
             if self.phase != SoloPhase.FINAL_WAGER and self.final_wager is None:
-                self.phase, self.timer = SoloPhase.FINAL_WAGER, None
-            self.current = None
+                self.phase = SoloPhase.FINAL_WAGER
+            if self.phase == SoloPhase.FINAL_WAGER:
+                self.final_outcome = None
+            if self.phase == SoloPhase.FINISHED and self.final_outcome is None:
+                self.phase = SoloPhase.FINAL_REVEALED
+            if self.phase == SoloPhase.FINAL_REVEALED and self.final_outcome is not None:
+                self.phase = SoloPhase.FINISHED
+            self._fit_timer()
             return
         if self.phase in final_phases:
             self.phase = SoloPhase.BOARD
         if self.phase in clue_phases and (self.current is None or self.current.round != self.round):
-            self.phase, self.current, self.timer = SoloPhase.BOARD, None, None
+            self.phase, self.current = SoloPhase.BOARD, None
         if self.phase in (SoloPhase.REVEAL, SoloPhase.BOARD):
-            self.current, self.timer = None, None
+            self.current, self.timer, self.buzz_locked_until = None, None, None
             self.phase = (
                 SoloPhase.BOARD if self.categories_revealed >= NUM_CATEGORIES else SoloPhase.REVEAL
             )
-        timed = {SoloPhase.READING, SoloPhase.OPEN}
-        if self.phase in timed and self.timer is None:
-            self.phase = SoloPhase.REVEALED  # can't resume a clock we don't have: unanswered
-            assert self.current is not None
-            self.current.revealed, self.current.outcome = True, "unanswered"
-            self.played[self.current.key] = Cell("unanswered", 0)
+            return
+        cur = self.current
+        assert cur is not None
+        if cur.key not in self.played:
+            self.played[cur.key] = Cell(cur.outcome, 0)
+        if cur.outcome is not None:
+            self.phase = SoloPhase.REVEALED
+        # Daily Double vs regular clue phases must match the clue.
+        dd_phases = {SoloPhase.DD_WAGER, SoloPhase.DD_ANSWERING}
+        regular = {SoloPhase.READING, SoloPhase.OPEN, SoloPhase.ANSWERING}
+        if cur.daily_double and self.phase in regular:
+            self.phase = SoloPhase.DD_WAGER if cur.wager is None else SoloPhase.DD_ANSWERING
+        elif not cur.daily_double and self.phase in dd_phases:
+            self.phase = SoloPhase.ANSWERING
+        if self.phase == SoloPhase.DD_ANSWERING and cur.wager is None:
+            self.phase = SoloPhase.DD_WAGER
+        if self.phase == SoloPhase.DD_WAGER:
+            cur.wager = None
+        if self.phase == SoloPhase.REVEALED:
+            cur.revealed = True
+        self._fit_timer()
+        if self.phase in (SoloPhase.READING, SoloPhase.OPEN) and self.timer is None:
+            # Can't resume a clock we don't have: the clue goes unanswered.
+            self.phase = SoloPhase.REVEALED
+            cur.revealed, cur.outcome = True, "unanswered"
+            self.played[cur.key] = Cell("unanswered", 0)
+            self.buzz_locked_until = None
+
+    def _fit_timer(self) -> None:
+        """Drop a timer whose kind doesn't belong to the phase; an answer clock that's gone
+        counts as run out (still gradeable)."""
+        want = _PHASE_TIMER.get(self.phase)
+        if self.timer is not None and self.timer.kind != want:
+            self.timer = None
+        if want in (SoloTimer.ANSWER, SoloTimer.FINAL) and self.timer is None:
+            self.times_up = True
+        if self.phase not in (SoloPhase.READING, SoloPhase.OPEN):
+            self.buzz_locked_until = None
+
+
+_PHASE_TIMER: dict[SoloPhase, SoloTimer] = {
+    SoloPhase.READING: SoloTimer.READING,
+    SoloPhase.OPEN: SoloTimer.BUZZ_WINDOW,
+    SoloPhase.ANSWERING: SoloTimer.ANSWER,
+    SoloPhase.DD_ANSWERING: SoloTimer.ANSWER,
+    SoloPhase.FINAL_ANSWERING: SoloTimer.FINAL,
+}
 
 
 def _num(value: object) -> float:

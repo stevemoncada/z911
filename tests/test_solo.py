@@ -625,3 +625,100 @@ def test_full_run_end_to_end(run: SoloRun, clock: FakeClock) -> None:
     run.grade(True)
     counts = run.view()["results"]
     assert counts["right"] + counts["wrong"] + counts["unanswered"] == 61
+
+
+# ---- snapshot repair (hand-edited / corrupt snapshots never get stuck) ------------------------
+
+
+def drive_to_end(run: SoloRun, clock: FakeClock) -> None:
+    """Play whatever is up with the natural action until the run finishes; fails if stuck."""
+    for _ in range(300):
+        clock.advance(1000)
+        run.settle()
+        run.view()
+        p = run.state.phase
+        if p == SoloPhase.FINISHED:
+            return
+        if p == SoloPhase.REVEAL:
+            run.reveal_all_categories()
+        elif p == SoloPhase.BOARD:
+            run.end_round()
+        elif p in (SoloPhase.ANSWERING, SoloPhase.DD_ANSWERING, SoloPhase.FINAL_ANSWERING):
+            run.reveal()
+        elif p == SoloPhase.DD_WAGER:
+            run.set_wager(5)
+        elif p == SoloPhase.FINAL_WAGER:
+            run.set_wager(0)
+        elif p == SoloPhase.REVEALED:
+            cur = run.state.current
+            assert cur is not None
+            if cur.outcome is None:
+                run.grade(True)
+            run.back_to_board()
+        elif p == SoloPhase.FINAL_REVEALED:
+            run.grade(True)
+        else:  # reading / open: the clock advance above must move it on
+            raise AssertionError(f"stuck in {p}")
+    raise AssertionError("run never finished")
+
+
+def test_repair_reading_with_answer_timer(clock: FakeClock) -> None:
+    snap = {
+        "round": "single",
+        "phase": "reading",
+        "categories_revealed": 6,
+        "current": {"round": "single", "cat": 0, "row": 0},
+        "timer": {"kind": "answer", "deadline": clock.t - 5, "duration": 10},
+    }
+    run = SoloRun.restore(make_game(), snap, now=clock)
+    run.settle()
+    assert run.state.phase == SoloPhase.REVEALED  # no reading clock: resolves as unanswered
+    run.back_to_board()
+    drive_to_end(run, clock)
+
+
+def test_repair_final_answering_with_reading_timer(clock: FakeClock) -> None:
+    snap = {
+        "round": "final",
+        "phase": "final_answering",
+        "final_wager": 0,
+        "timer": {"kind": "reading", "deadline": clock.t - 5, "duration": 3},
+    }
+    run = SoloRun.restore(make_game(), snap, now=clock)
+    run.settle()
+    run.view()
+    assert run.state.phase == SoloPhase.FINAL_ANSWERING and run.state.times_up
+    drive_to_end(run, clock)
+
+
+@pytest.mark.parametrize("round_name", ["single", "final"])
+@pytest.mark.parametrize("phase", [str(p) for p in SoloPhase])
+@pytest.mark.parametrize("kind", [None, "reading", "buzz_window", "answer", "final"])
+@pytest.mark.parametrize("dd", [False, True])
+def test_repair_sweep_never_raises_or_sticks(
+    clock: FakeClock, round_name: str, phase: str, kind: str | None, dd: bool
+) -> None:
+    for past in (True, False):
+        for outcome in (None, "correct"):
+            snap: dict[str, Any] = {
+                "round": round_name,
+                "phase": phase,
+                "categories_revealed": 6,
+                "current": {
+                    "round": "single",
+                    "cat": 1,
+                    "row": 2,
+                    "daily_double": dd,
+                    "outcome": outcome,
+                },
+                "final_wager": 0 if outcome else None,
+                "final_outcome": outcome,
+                "buzz_locked_until": clock.t + 0.5,
+            }
+            if kind is not None:
+                deadline = clock.t - 1 if past else clock.t + 5
+                snap["timer"] = {"kind": kind, "deadline": deadline, "duration": 5}
+            run = SoloRun.restore(make_game(), snap, now=clock, rng=random.Random(1))
+            run.settle()
+            run.view()
+            drive_to_end(run, clock)

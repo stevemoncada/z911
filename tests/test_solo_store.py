@@ -86,40 +86,47 @@ def test_run_lifecycle_and_one_active_per_user_and_game(db: Path) -> None:
 
     rec = store.get_solo_run(rid, "u")
     assert rec.status == "active" and rec.state == run.snapshot() and rec.finished_at is None
+    # Another user's id can't read, save or abandon it.
+    with pytest.raises(StoreError, match="no solo run"):
+        store.get_solo_run(rid, "someone")
+    with pytest.raises(StoreError, match="no solo run"):
+        store.save_solo_run(rid, "someone", {"score": 9}, finished=True)
+    with pytest.raises(StoreError, match="no solo run"):
+        store.abandon_solo_run(rid, "someone")
+    assert store.get_solo_run(rid, "u").status == "active"
+    assert store.get_solo_run(rid, "u").score == 0
     with pytest.raises(StoreError):
-        store.get_solo_run(rid, "someone")  # not their run
-    with pytest.raises(StoreError):
-        store.get_solo_run(9999)
+        store.get_solo_run(9999, "u")
 
-    store.save_solo_run(rid, {**run.snapshot(), "score": 1234}, finished=True)
-    rec = store.get_solo_run(rid)
+    store.save_solo_run(rid, "u", {**run.snapshot(), "score": 1234}, finished=True)
+    rec = store.get_solo_run(rid, "u")
     assert rec.status == "finished" and rec.score == 1234 and rec.finished_at is not None
     assert store.active_solo_run("u", gid) is None
-    store.save_solo_run(rid, run.snapshot(), finished=False)  # undo from results
-    assert store.get_solo_run(rid).status == "active"
-    assert store.get_solo_run(rid).finished_at is None
-    store.save_solo_run(rid, run.snapshot(), finished=True)
+    store.save_solo_run(rid, "u", run.snapshot(), finished=False)  # undo from results
+    assert store.get_solo_run(rid, "u").status == "active"
+    assert store.get_solo_run(rid, "u").finished_at is None
+    store.save_solo_run(rid, "u", run.snapshot(), finished=True)
 
     new = store.create_solo_run("u", gid, run.snapshot())
     with pytest.raises(SoloRunConflict):  # can't reopen the old one while a new one is active
-        store.save_solo_run(rid, run.snapshot(), finished=False)
+        store.save_solo_run(rid, "u", run.snapshot(), finished=False)
     replaced = store.create_solo_run("u", gid, run.snapshot(), replace=True)
-    assert store.get_solo_run(new).status == "abandoned"
+    assert store.get_solo_run(new, "u").status == "abandoned"
     assert store.active_solo_run("u", gid) == replaced
     with pytest.raises(StoreError, match="abandoned"):
-        store.save_solo_run(new, run.snapshot(), finished=False)
+        store.save_solo_run(new, "u", run.snapshot(), finished=False)
 
     runs = store.list_solo_runs("u", gid)
     assert [r.id for r in runs] == [replaced, new, rid]
     assert [r.id for r in store.list_solo_runs("u", gid, "finished")] == [rid]
     assert len(store.list_solo_runs("u")) == 4
 
-    store.abandon_solo_run(replaced)
+    store.abandon_solo_run(replaced, "u")
     assert store.active_solo_run("u", gid) is None
     with pytest.raises(StoreError, match="finished"):
-        store.abandon_solo_run(rid)
+        store.abandon_solo_run(rid, "u")
     with pytest.raises(StoreError):
-        store.abandon_solo_run(9999)
+        store.abandon_solo_run(9999, "u")
     with pytest.raises(StoreError):
         store.create_solo_run("u", 9999, run.snapshot())
 

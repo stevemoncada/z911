@@ -284,11 +284,13 @@ class GameStore:
             assert cur.lastrowid is not None
             return cur.lastrowid
 
-    def get_solo_run(self, run_id: int, user_id: str | None = None) -> SoloRunRecord:
-        """One run; with ``user_id``, someone else's run is reported as missing."""
+    def get_solo_run(self, run_id: int, user_id: str) -> SoloRunRecord:
+        """One of ``user_id``'s runs; someone else's run is reported as missing."""
         with self._tx() as c:
-            row = c.execute("SELECT * FROM solo_runs WHERE id = ?", (run_id,)).fetchone()
-        if row is None or (user_id is not None and row["user_id"] != user_id):
+            row = c.execute(
+                "SELECT * FROM solo_runs WHERE id = ? AND user_id = ?", (run_id, user_id)
+            ).fetchone()
+        if row is None:
             raise StoreError(f"no solo run with id {run_id}")
         return SoloRunRecord(
             id=int(row["id"]),
@@ -302,12 +304,17 @@ class GameStore:
             finished_at=row["finished_at"],
         )
 
-    def save_solo_run(self, run_id: int, state: dict[str, Any], *, finished: bool) -> None:
-        """Persist a run's snapshot; ``finished`` sets the status (an undo from the results
-        screen passes False and the run is active again). Abandoned runs are read-only."""
+    def save_solo_run(
+        self, run_id: int, user_id: str, state: dict[str, Any], *, finished: bool
+    ) -> None:
+        """Persist one of ``user_id``'s runs; ``finished`` sets the status (an undo from the
+        results screen passes False and the run is active again). Abandoned runs are read-only;
+        someone else's run is reported as missing."""
         status = "finished" if finished else "active"
         with self._tx() as c:
-            row = c.execute("SELECT status FROM solo_runs WHERE id = ?", (run_id,)).fetchone()
+            row = c.execute(
+                "SELECT status FROM solo_runs WHERE id = ? AND user_id = ?", (run_id, user_id)
+            ).fetchone()
             if row is None:
                 raise StoreError(f"no solo run with id {run_id}")
             if row["status"] == "abandoned":
@@ -316,21 +323,25 @@ class GameStore:
                 c.execute(
                     "UPDATE solo_runs SET state = ?, score = ?, status = ?, "
                     f"updated_at = {_NOW}, finished_at = CASE WHEN ? = 'finished' "
-                    f"THEN COALESCE(finished_at, {_NOW}) ELSE NULL END WHERE id = ?",
-                    (json.dumps(state), _score_of(state), status, status, run_id),
+                    f"THEN COALESCE(finished_at, {_NOW}) ELSE NULL END "
+                    "WHERE id = ? AND user_id = ?",
+                    (json.dumps(state), _score_of(state), status, status, run_id, user_id),
                 )
             except sqlite3.IntegrityError as e:  # reopening while a newer run is active
                 raise SoloRunConflict("another run of that game is already active") from e
 
-    def abandon_solo_run(self, run_id: int) -> None:
+    def abandon_solo_run(self, run_id: int, user_id: str) -> None:
+        """Mark one of ``user_id``'s unfinished runs abandoned (someone else's: not found)."""
         with self._tx() as c:
             cur = c.execute(
                 f"UPDATE solo_runs SET status = 'abandoned', updated_at = {_NOW} "
-                "WHERE id = ? AND status != 'finished'",
-                (run_id,),
+                "WHERE id = ? AND user_id = ? AND status != 'finished'",
+                (run_id, user_id),
             )
             if cur.rowcount == 0:
-                row = c.execute("SELECT 1 FROM solo_runs WHERE id = ?", (run_id,)).fetchone()
+                row = c.execute(
+                    "SELECT 1 FROM solo_runs WHERE id = ? AND user_id = ?", (run_id, user_id)
+                ).fetchone()
                 if row is None:
                     raise StoreError(f"no solo run with id {run_id}")
                 raise StoreError("that run is already finished")
