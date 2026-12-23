@@ -90,7 +90,7 @@ from __future__ import annotations
 import copy
 import math
 import random
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Literal, cast
@@ -262,6 +262,34 @@ TiebreakOutcome = Literal["won", "still_tied"]
 
 def cell_key(round_id: RoundId, cat: int, row: int) -> str:
     return f"{round_id}:{cat}:{row}"
+
+
+def pick_daily_doubles(
+    game: Game, rid: RoundId, played: Collection[str], rng: random.Random
+) -> list[str]:
+    """Daily Double cell keys for ``rid``: the authored flags (at most ``DAILY_DOUBLE_COUNT``),
+    topped up at random from unplayed cells, never two in one category when avoidable. Shared
+    by the party engine and ``mad_xix.solo``."""
+    want = DAILY_DOUBLE_COUNT[rid]
+    chosen = [cell_key(rid, c, r) for c, r in game.round(rid).daily_double_cells()]
+    chosen = chosen[:want] if len(chosen) > want else chosen
+    if len(chosen) < want:
+        used_cats = {k.split(":")[1] for k in chosen}
+        pool = [
+            cell_key(rid, c, r)
+            for c in range(NUM_CATEGORIES)
+            for r in range(NUM_ROWS)
+            if cell_key(rid, c, r) not in chosen and cell_key(rid, c, r) not in played
+        ]
+        # Show convention: two DDs never share a category (when there's room to avoid it).
+        preferred = [k for k in pool if k.split(":")[1] not in used_cats]
+        while len(chosen) < want and (preferred or pool):
+            k = rng.choice(preferred or pool)
+            chosen.append(k)
+            pool.remove(k)
+            cat = k.split(":")[1]
+            preferred = [p for p in preferred if p.split(":")[1] != cat]
+    return chosen
 
 
 @dataclass
@@ -1517,26 +1545,7 @@ class GameEngine:
         s = self._state
         if rid in s.daily_doubles:
             return
-        want = DAILY_DOUBLE_COUNT[rid]
-        chosen = [cell_key(rid, c, r) for c, r in self._game.round(rid).daily_double_cells()]
-        chosen = chosen[:want] if len(chosen) > want else chosen
-        if len(chosen) < want:
-            used_cats = {k.split(":")[1] for k in chosen}
-            pool = [
-                cell_key(rid, c, r)
-                for c in range(NUM_CATEGORIES)
-                for r in range(NUM_ROWS)
-                if cell_key(rid, c, r) not in chosen and cell_key(rid, c, r) not in s.played
-            ]
-            # Show convention: two DDs never share a category (when there's room to avoid it).
-            preferred = [k for k in pool if k.split(":")[1] not in used_cats]
-            while len(chosen) < want and (preferred or pool):
-                k = self._rng.choice(preferred or pool)
-                chosen.append(k)
-                pool.remove(k)
-                cat = k.split(":")[1]
-                preferred = [p for p in preferred if p.split(":")[1] != cat]
-        s.daily_doubles[rid] = chosen
+        s.daily_doubles[rid] = pick_daily_doubles(self._game, rid, s.played, self._rng)
 
     def _advance_round(self) -> None:
         s = self._state

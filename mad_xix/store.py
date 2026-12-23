@@ -5,6 +5,15 @@ Schema (``PRAGMA user_version = 1``)::
     games(id, name UNIQUE, content JSON, created_at, updated_at)
     active_game(id = 1, game_id -> games.id)          -- single row: which game is live
     live_state(game_id PK -> games.id, state JSON, updated_at)
+    solo_runs(id, user_id, game_id -> games.id ON DELETE CASCADE, status, state JSON, score,
+              created_at, updated_at, finished_at)   -- one 'active' run per (user_id, game_id)
+    solo_settings(user_id PK, settings JSON, updated_at)
+
+Migrations: every ``CREATE`` in ``_SCHEMA`` is ``IF NOT EXISTS`` and runs on every open, so
+**purely additive tables / indexes don't bump ``user_version``** (the solo tables, Z91-1053,
+were added that way). Reason: ``_migrate`` refuses a DB newer than the code, and a failed
+deploy rolls back to the previous release; a bump would leave that old code unable to open the
+DB. Old code simply ignores the extra tables. Bump only for changes old code can't live with.
 
 Content is one JSON document per game (``Game.to_dict()``): the board is a fixed 6x5x2 shape that
 is always read and written whole, and MCP edits are small read-modify-write transactions
@@ -27,11 +36,12 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from .clock import Scheduler
 from .content import Game
-from .engine import GameEngine, LiveState
+from .engine import GameEngine, LiveState, Seconds
+from .solo import solo_settings_from
 
 SCHEMA_VERSION = 1
 DEFAULT_GAME_NAME = "MAD XIX"
@@ -53,11 +63,63 @@ CREATE TABLE IF NOT EXISTS live_state (
     state      TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+CREATE TABLE IF NOT EXISTS solo_runs (
+    id          INTEGER PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    game_id     INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    status      TEXT NOT NULL CHECK (status IN ('active', 'finished', 'abandoned')),
+    state       TEXT NOT NULL,
+    score       INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    finished_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS solo_runs_active
+    ON solo_runs(user_id, game_id) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS solo_runs_user ON solo_runs(user_id, game_id);
+CREATE TABLE IF NOT EXISTS solo_settings (
+    user_id    TEXT PRIMARY KEY,
+    settings   TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
 """
+
+_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+SoloStatus = Literal["active", "finished", "abandoned"]
 
 
 class StoreError(LookupError):
     pass
+
+
+class SoloRunConflict(StoreError):
+    """An active run of that game already exists for this user (pass ``replace=True``)."""
+
+
+@dataclass(frozen=True)
+class SoloRunRecord:
+    id: int
+    user_id: str
+    game_id: int
+    status: SoloStatus
+    state: dict[str, Any]
+    score: int
+    created_at: str
+    updated_at: str
+    finished_at: str | None
+
+
+@dataclass(frozen=True)
+class SoloRunInfo:
+    """A listing row (no state)."""
+
+    id: int
+    game_id: int
+    status: SoloStatus
+    score: int
+    created_at: str
+    updated_at: str
+    finished_at: str | None
 
 
 @dataclass(frozen=True)
@@ -86,8 +148,8 @@ class GameStore:
             (version,) = c.execute("PRAGMA user_version").fetchone()
             if version > SCHEMA_VERSION:
                 raise StoreError(f"database schema v{version} is newer than this code")
-            if version == 0:
-                c.executescript(_SCHEMA)
+            # Idempotent: also adds tables introduced since (additive, no version bump).
+            c.executescript(_SCHEMA)
             c.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     @contextmanager
@@ -149,7 +211,8 @@ class GameStore:
                 raise StoreError(f"a game named {name!r} already exists") from e
 
     def delete_game(self, game_id: int) -> None:
-        """Remove a game and its saved live state. Refuses the active game."""
+        """Remove a game, its saved live state and its solo runs (FK cascade). Refuses the
+        active game."""
         with self._tx() as c:
             self._load(c, game_id)
             if self._active_id(c) == game_id:
@@ -193,6 +256,146 @@ class GameStore:
         with self._tx() as c:
             c.execute("DELETE FROM live_state WHERE game_id = ?", (game_id,))
 
+    # ---- solo runs (mad_xix.solo) ------------------------------------------------------------
+
+    def create_solo_run(
+        self, user_id: str, game_id: int, state: dict[str, Any], *, replace: bool = False
+    ) -> int:
+        """Start a run. If ``user_id`` already has an active run of this game: ``SoloRunConflict``,
+        or with ``replace`` that run is marked abandoned first (same transaction)."""
+        with self._tx() as c:
+            self._load(c, game_id)
+            row = c.execute(
+                "SELECT id FROM solo_runs WHERE user_id = ? AND game_id = ? AND status = 'active'",
+                (user_id, game_id),
+            ).fetchone()
+            if row is not None:
+                if not replace:
+                    raise SoloRunConflict("you already have an unfinished run of that game")
+                c.execute(
+                    f"UPDATE solo_runs SET status = 'abandoned', updated_at = {_NOW} WHERE id = ?",
+                    (row["id"],),
+                )
+            cur = c.execute(
+                "INSERT INTO solo_runs (user_id, game_id, status, state, score) "
+                "VALUES (?, ?, 'active', ?, ?)",
+                (user_id, game_id, json.dumps(state), _score_of(state)),
+            )
+            assert cur.lastrowid is not None
+            return cur.lastrowid
+
+    def get_solo_run(self, run_id: int, user_id: str | None = None) -> SoloRunRecord:
+        """One run; with ``user_id``, someone else's run is reported as missing."""
+        with self._tx() as c:
+            row = c.execute("SELECT * FROM solo_runs WHERE id = ?", (run_id,)).fetchone()
+        if row is None or (user_id is not None and row["user_id"] != user_id):
+            raise StoreError(f"no solo run with id {run_id}")
+        return SoloRunRecord(
+            id=int(row["id"]),
+            user_id=str(row["user_id"]),
+            game_id=int(row["game_id"]),
+            status=row["status"],
+            state=dict(json.loads(row["state"])),
+            score=int(row["score"]),
+            created_at=str(row["created_at"]),
+            updated_at=str(row["updated_at"]),
+            finished_at=row["finished_at"],
+        )
+
+    def save_solo_run(self, run_id: int, state: dict[str, Any], *, finished: bool) -> None:
+        """Persist a run's snapshot; ``finished`` sets the status (an undo from the results
+        screen passes False and the run is active again). Abandoned runs are read-only."""
+        status = "finished" if finished else "active"
+        with self._tx() as c:
+            row = c.execute("SELECT status FROM solo_runs WHERE id = ?", (run_id,)).fetchone()
+            if row is None:
+                raise StoreError(f"no solo run with id {run_id}")
+            if row["status"] == "abandoned":
+                raise StoreError("that run was abandoned")
+            try:
+                c.execute(
+                    "UPDATE solo_runs SET state = ?, score = ?, status = ?, "
+                    f"updated_at = {_NOW}, finished_at = CASE WHEN ? = 'finished' "
+                    f"THEN COALESCE(finished_at, {_NOW}) ELSE NULL END WHERE id = ?",
+                    (json.dumps(state), _score_of(state), status, status, run_id),
+                )
+            except sqlite3.IntegrityError as e:  # reopening while a newer run is active
+                raise SoloRunConflict("another run of that game is already active") from e
+
+    def abandon_solo_run(self, run_id: int) -> None:
+        with self._tx() as c:
+            cur = c.execute(
+                f"UPDATE solo_runs SET status = 'abandoned', updated_at = {_NOW} "
+                "WHERE id = ? AND status != 'finished'",
+                (run_id,),
+            )
+            if cur.rowcount == 0:
+                row = c.execute("SELECT 1 FROM solo_runs WHERE id = ?", (run_id,)).fetchone()
+                if row is None:
+                    raise StoreError(f"no solo run with id {run_id}")
+                raise StoreError("that run is already finished")
+
+    def active_solo_run(self, user_id: str, game_id: int) -> int | None:
+        with self._tx() as c:
+            row = c.execute(
+                "SELECT id FROM solo_runs WHERE user_id = ? AND game_id = ? AND status = 'active'",
+                (user_id, game_id),
+            ).fetchone()
+        return None if row is None else int(row["id"])
+
+    def list_solo_runs(
+        self, user_id: str, game_id: int | None = None, status: SoloStatus | None = None
+    ) -> list[SoloRunInfo]:
+        """This user's runs, newest first; optionally one game and/or one status."""
+        sql = (
+            "SELECT id, game_id, status, score, created_at, updated_at, finished_at "
+            "FROM solo_runs WHERE user_id = ?"
+        )
+        args: list[Any] = [user_id]
+        if game_id is not None:
+            sql += " AND game_id = ?"
+            args.append(game_id)
+        if status is not None:
+            sql += " AND status = ?"
+            args.append(status)
+        with self._tx() as c:
+            rows = c.execute(sql + " ORDER BY id DESC", args).fetchall()
+        return [
+            SoloRunInfo(
+                id=int(r["id"]),
+                game_id=int(r["game_id"]),
+                status=r["status"],
+                score=int(r["score"]),
+                created_at=str(r["created_at"]),
+                updated_at=str(r["updated_at"]),
+                finished_at=r["finished_at"],
+            )
+            for r in rows
+        ]
+
+    def load_solo_settings(self, user_id: str) -> dict[str, Seconds]:
+        """The user's solo settings; missing or invalid values fall back to the defaults."""
+        with self._tx() as c:
+            row = c.execute(
+                "SELECT settings FROM solo_settings WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        raw: object = None
+        if row is not None:
+            try:
+                raw = json.loads(row["settings"])
+            except ValueError:
+                raw = None
+        return solo_settings_from(raw)
+
+    def save_solo_settings(self, user_id: str, settings: dict[str, Seconds]) -> None:
+        with self._tx() as c:
+            c.execute(
+                "INSERT INTO solo_settings (user_id, settings) VALUES (?, ?) "
+                "ON CONFLICT (user_id) DO UPDATE SET settings = excluded.settings, "
+                f"updated_at = {_NOW}",
+                (user_id, json.dumps(settings)),
+            )
+
     # ---- helpers ---------------------------------------------------------------------------
 
     @staticmethod
@@ -216,6 +419,11 @@ class GameStore:
         )
         if cur.rowcount == 0:
             raise StoreError(f"no game with id {game_id}")
+
+
+def _score_of(state: dict[str, Any]) -> int:
+    score = state.get("score", 0)
+    return score if isinstance(score, int) and not isinstance(score, bool) else 0
 
 
 class ActiveGame:

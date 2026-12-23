@@ -1,0 +1,627 @@
+"""Solitaire engine (mad_xix.solo): deadline timers, self-grading, DDs, Final, undo, privacy."""
+
+from __future__ import annotations
+
+import json
+import random
+from typing import Any
+
+import pytest
+
+from mad_xix.content import NUM_CATEGORIES, NUM_ROWS, Game
+from mad_xix.engine import GameError
+from mad_xix.solo import (
+    SoloBuzz,
+    SoloPhase,
+    SoloRun,
+    reading_seconds,
+    solo_settings_from,
+    validate_solo_settings,
+)
+from tests.helpers import DOUBLE_DDS, SINGLE_DD, make_game
+
+
+class FakeClock:
+    def __init__(self, t: float = 1_000_000.0) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+    def advance(self, dt: float) -> None:
+        self.t += dt
+
+
+@pytest.fixture
+def clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def run(clock: FakeClock) -> SoloRun:
+    return SoloRun.new(make_game(), now=clock, rng=random.Random(3))
+
+
+def board(run: SoloRun) -> SoloRun:
+    run.reveal_all_categories()
+    return run
+
+
+def reading_time(run: SoloRun, cat: int, row: int) -> float:
+    rid = run.state.round
+    assert rid != "final"
+    return reading_seconds(run.game.round(rid).clue(cat, row).clue, 15)
+
+
+def open_buzzers(run: SoloRun, clock: FakeClock, cat: int = 0, row: int = 0) -> None:
+    run.pick(run.state.round, cat, row)
+    assert run.state.phase == SoloPhase.READING
+    clock.advance(reading_time(run, cat, row))
+    run.settle()
+    assert run.state.phase == SoloPhase.OPEN
+
+
+def play(run: SoloRun, clock: FakeClock, cat: int, row: int, correct: bool | None) -> None:
+    """Play one regular clue: buzz + grade, or let the window run out (``correct`` None)."""
+    open_buzzers(run, clock, cat, row)
+    if correct is None:
+        clock.advance(10)
+        run.settle()
+    else:
+        assert run.buzz() == SoloBuzz.WON
+        run.reveal()
+        run.grade(correct)
+    run.back_to_board()
+
+
+def regular_cells(rid: str) -> list[tuple[int, int]]:
+    dds = {SINGLE_DD} if rid == "single" else set(DOUBLE_DDS)
+    return [(c, r) for c in range(NUM_CATEGORIES) for r in range(NUM_ROWS) if (c, r) not in dds]
+
+
+# ---- reveal ---------------------------------------------------------------------------------
+
+
+def test_reveal_gates_picking_and_shows_titles_one_by_one(run: SoloRun) -> None:
+    assert run.state.phase == SoloPhase.REVEAL
+    with pytest.raises(GameError, match="reveal the categories"):
+        run.pick("single", 0, 0)
+    v = run.view()
+    assert [c["title"] for c in v["board"]["categories"]] == [None] * 6
+    assert v["reveal"]["last"] is None and v["reveal"]["next"] == 0
+    run.reveal_category()
+    v = run.view()
+    assert v["board"]["categories"][0]["title"] == "single cat 0"
+    assert v["board"]["categories"][1]["title"] is None
+    assert v["reveal"]["last_title"] == "single cat 0"
+    assert v["reveal"]["intro"] == "SECRET-INTRO single 0"
+    assert "SECRET-INTRO single 1" not in json.dumps(v)  # hidden category's intro never shows
+    for _ in range(5):
+        run.reveal_category()
+    assert run.state.phase == SoloPhase.BOARD
+    with pytest.raises(GameError):
+        run.reveal_category()
+    # Card stays until the round's first pick.
+    assert run.view()["reveal"]["last_title"] == "single cat 5"
+    run.pick("single", 0, 0)
+    assert run.view()["reveal"] is None
+
+
+def test_reveal_all(run: SoloRun) -> None:
+    run.reveal_category()
+    run.reveal_all_categories()
+    assert run.state.phase == SoloPhase.BOARD
+    assert run.state.categories_revealed == 6
+
+
+# ---- regular clue timing ----------------------------------------------------------------------
+
+
+def test_reading_time_formula_with_floor() -> None:
+    assert reading_seconds("", 15) == 2.0
+    assert reading_seconds("x" * 10, 15) == 2.0  # 1 + 0.67 < 2
+    assert reading_seconds("x" * 45, 15) == 4.0
+    assert reading_seconds("x" * 60, 30) == 3.0
+
+
+def test_reading_then_open_then_unanswered(run: SoloRun, clock: FakeClock) -> None:
+    board(run).pick("single", 0, 0)
+    v = run.view()
+    assert v["timer"]["kind"] == "reading"
+    assert v["current"]["clue"] == "single clue 0/0"
+    dur = reading_time(run, 0, 0)
+    assert v["timer"]["duration"] == pytest.approx(dur)
+    clock.advance(dur - 0.01)
+    run.settle()
+    assert run.state.phase == SoloPhase.READING
+    clock.advance(0.01)
+    run.settle()
+    assert run.state.phase == SoloPhase.OPEN
+    assert run.view()["timer"]["kind"] == "buzz_window"
+    clock.advance(10)
+    assert run.settle() is True
+    assert run.state.phase == SoloPhase.REVEALED
+    v = run.view()
+    assert v["current"]["outcome"] == "unanswered"
+    assert v["current"]["response"] == "SECRET-RESPONSE single 0/0"
+    assert v["score"] == 0
+    with pytest.raises(GameError):
+        run.grade(True)
+    run.back_to_board()
+    assert run.view()["board"]["categories"][0]["cells"][0] == {
+        "value": 200,
+        "played": True,
+        "outcome": "unanswered",
+    }
+
+
+def test_settle_after_long_gap_applies_deadlines_in_order(run: SoloRun, clock: FakeClock) -> None:
+    board(run).pick("single", 0, 0)
+    dur = reading_time(run, 0, 0)
+    clock.advance(dur + 9.5)  # window started at the reading deadline, not at "now"
+    run.settle()
+    assert run.state.phase == SoloPhase.OPEN
+    assert run.view()["timer"]["remaining"] == pytest.approx(0.5)
+    clock.advance(3600)
+    assert run.buzz() == SoloBuzz.TOO_LATE  # settled first: the window had closed
+    assert run.state.current is not None and run.state.current.outcome == "unanswered"
+
+
+def test_early_buzz_lockout_delays_buzzing(run: SoloRun, clock: FakeClock) -> None:
+    board(run).pick("single", 1, 1)
+    dur = reading_time(run, 1, 1)
+    clock.advance(dur - 0.5)
+    assert run.buzz() == SoloBuzz.EARLY
+    assert run.view()["buzz_locked_until"] == pytest.approx(clock.t + 1.0)
+    assert run.buzz() == SoloBuzz.LOCKED_OUT
+    clock.advance(0.5)  # buzzers open on schedule, lockout still running
+    assert run.buzz() == SoloBuzz.LOCKED_OUT
+    assert run.state.phase == SoloPhase.OPEN
+    clock.advance(0.5)
+    assert run.buzz() == SoloBuzz.WON
+    assert run.state.phase == SoloPhase.ANSWERING
+
+
+def test_early_lockout_setting(clock: FakeClock) -> None:
+    run = SoloRun.new(make_game(), settings={"early_lockout": 2.5}, now=clock)
+    board(run).pick("single", 0, 0)
+    assert run.buzz() == SoloBuzz.EARLY
+    assert run.state.buzz_locked_until == pytest.approx(clock.t + 2.5)
+
+
+def test_answer_clock_expiry_is_still_gradeable(run: SoloRun, clock: FakeClock) -> None:
+    open_buzzers(board(run), clock, 2, 2)
+    clock.advance(4)
+    run.buzz()
+    v = run.view()
+    assert v["timer"]["kind"] == "answer"
+    assert v["timer"]["deadline"] == pytest.approx(clock.t + 10)
+    assert v["current"]["response"] is None
+    clock.advance(30)
+    run.settle()
+    assert run.state.phase == SoloPhase.ANSWERING
+    assert run.view()["times_up"] is True
+    run.reveal()
+    run.grade(True)
+    assert run.score == 600
+
+
+def test_right_and_wrong_scoring(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    play(run, clock, 0, 1, True)
+    assert run.score == 400
+    play(run, clock, 1, 4, False)
+    assert run.score == -600
+    play(run, clock, 2, 0, None)
+    assert run.score == -600
+    assert run.counts() == {"right": 1, "wrong": 1, "unanswered": 1}
+
+
+def test_grading_rules(run: SoloRun, clock: FakeClock) -> None:
+    open_buzzers(board(run), clock)
+    with pytest.raises(GameError):
+        run.grade(True)  # not revealed yet
+    run.buzz()
+    with pytest.raises(GameError):
+        run.back_to_board()
+    run.reveal()
+    with pytest.raises(GameError, match="grade it first"):
+        run.back_to_board()
+    run.grade(False)
+    with pytest.raises(GameError, match="already graded"):
+        run.grade(True)
+    with pytest.raises(GameError):
+        run.pick("single", 1, 0)
+    run.back_to_board()
+    with pytest.raises(GameError, match="already been played"):
+        run.pick("single", 0, 0)
+    with pytest.raises(GameError):
+        run.pick("double", 1, 0)
+    with pytest.raises(GameError):
+        run.pick("single", 6, 0)
+
+
+# ---- Daily Double ---------------------------------------------------------------------------
+
+
+def test_daily_double_wager_bounds_and_scoring(run: SoloRun, clock: FakeClock) -> None:
+    board(run).pick("single", *SINGLE_DD)
+    assert run.state.phase == SoloPhase.DD_WAGER
+    v = run.view()
+    assert v["current"]["daily_double"] is True
+    assert v["current"]["clue"] is None  # wager before the clue
+    assert v["wager"] == {"min": 5, "max": 1000}
+    for bad in (4, 1001):
+        with pytest.raises(GameError):
+            run.set_wager(bad)
+    run.set_wager(1000)
+    assert run.state.phase == SoloPhase.DD_ANSWERING
+    v = run.view()
+    assert v["timer"]["kind"] == "answer" and v["current"]["clue"] is not None
+    with pytest.raises(GameError):
+        run.buzz()
+    run.reveal()
+    run.grade(False)
+    assert run.score == -1000
+    run.back_to_board()
+
+
+def test_dd_max_is_score_when_higher(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    for cat in range(5):
+        play(run, clock, cat, 4, True)  # +5,000
+    run.pick("single", *SINGLE_DD)
+    assert run.view()["wager"] == {"min": 5, "max": 5000}
+
+
+def test_dd_placement_resolved_once_and_survives_restore(clock: FakeClock) -> None:
+    g = make_game()
+    for cat in g.double.categories:
+        for c in cat.clues:
+            c.daily_double = False  # random placement
+    run = SoloRun(g, now=clock, rng=random.Random(11))
+    run.end_round()
+    run.reveal_all_categories()
+    run.pick("double", 0, 0)  # first pick resolves the round's placement
+    dds = list(run.state.daily_doubles["double"])
+    assert len(dds) == 2 and len({k.split(":")[1] for k in dds}) == 2
+    restored = SoloRun.restore(g, run.snapshot(), now=clock, rng=random.Random(99))
+    assert restored.state.daily_doubles["double"] == dds
+
+
+# ---- rounds + Final -----------------------------------------------------------------------
+
+
+def test_cleared_board_advances_and_end_round(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    for cat, row in regular_cells("single"):
+        play(run, clock, cat, row, None)
+    run.pick("single", *SINGLE_DD)
+    run.set_wager(5)
+    run.reveal()
+    run.grade(True)
+    run.back_to_board()
+    assert run.state.round == "double"
+    assert run.state.phase == SoloPhase.REVEAL
+    assert run.view()["board"]["categories"][0]["title"] is None
+    run.end_round()  # allowed during the reveal too
+    assert run.state.round == "final"
+    assert run.state.phase == SoloPhase.FINAL_WAGER
+
+
+def test_final_flow_and_results(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    play(run, clock, 0, 4, True)  # +1,000
+    run.end_round()
+    run.end_round()
+    v = run.view()
+    assert v["final"]["category"] == "Final Category"
+    assert v["final"]["clue"] is None
+    assert v["wager"] == {"min": 0, "max": 1000}
+    with pytest.raises(GameError):
+        run.set_wager(1001)
+    with pytest.raises(GameError):
+        run.set_wager(-1)
+    run.set_wager(600)
+    v = run.view()
+    assert v["final"]["clue"] == "Final clue text"
+    assert v["timer"]["kind"] == "final" and v["timer"]["duration"] == 60
+    clock.advance(61)
+    run.settle()
+    assert run.state.phase == SoloPhase.FINAL_ANSWERING and run.state.times_up
+    run.reveal()
+    v = run.view()
+    assert v["final"]["response"] == "SECRET-FINAL-RESPONSE"
+    assert v["final"]["note"] == "SECRET-FN-NOTE"
+    run.grade(True)
+    assert run.finished
+    assert run.view()["results"] == {"score": 1600, "right": 2, "wrong": 0, "unanswered": 0}
+    with pytest.raises(GameError):
+        run.end_round()
+
+
+def test_final_at_or_below_zero_wagers_only_zero(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    play(run, clock, 0, 0, False)
+    run.end_round()
+    run.end_round()
+    assert run.view()["wager"] == {"min": 0, "max": 0}
+    with pytest.raises(GameError):
+        run.set_wager(5)
+    run.set_wager(0)
+    run.reveal()
+    run.grade(False)
+    assert run.view()["results"] == {"score": -200, "right": 0, "wrong": 2, "unanswered": 0}
+
+
+# ---- undo -------------------------------------------------------------------------------------
+
+
+def test_undo_on_same_clue_returns_to_ungraded(run: SoloRun, clock: FakeClock) -> None:
+    with pytest.raises(GameError):
+        run.undo()
+    open_buzzers(board(run), clock)
+    run.buzz()
+    run.reveal()
+    run.grade(True)
+    assert run.can_undo
+    run.undo()
+    assert run.score == 0
+    assert run.state.phase == SoloPhase.REVEALED
+    assert run.state.current is not None and run.state.current.outcome is None
+    run.grade(False)
+    assert run.score == -200
+
+
+def test_undo_after_back_to_board_reverts_score_and_outcome_only(
+    run: SoloRun, clock: FakeClock
+) -> None:
+    board(run)
+    play(run, clock, 0, 0, True)
+    play(run, clock, 0, 1, False)
+    assert run.score == -200
+    run.undo()
+    assert run.score == 200
+    cell = run.view()["board"]["categories"][0]["cells"][1]
+    assert cell == {"value": 400, "played": True, "outcome": None}
+    assert run.state.phase == SoloPhase.BOARD
+    run.undo()  # walks further back
+    assert run.score == 0
+    assert not run.can_undo
+
+
+def test_undo_from_results_reopens_final(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    play(run, clock, 0, 4, True)
+    run.end_round()
+    run.end_round()
+    run.set_wager(1000)
+    run.reveal()
+    run.grade(True)
+    assert run.finished and run.score == 2000
+    run.undo()
+    assert not run.finished
+    assert run.state.phase == SoloPhase.FINAL_REVEALED
+    assert run.score == 1000
+    assert run.view()["results"] is None
+    run.grade(False)
+    assert run.score == 0
+
+
+def test_undo_reclamps_final_wager(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    play(run, clock, 0, 4, True)
+    run.end_round()
+    run.end_round()
+    run.set_wager(1000)
+    run.undo()  # the $1,000 grade from Single: score back to 0
+    assert run.state.final_wager == 0
+
+
+# ---- persistence + content ------------------------------------------------------------------
+
+
+def test_snapshot_round_trip_mid_clue(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    play(run, clock, 0, 0, True)
+    run.pick("single", 1, 0)
+    run.buzz()  # early
+    snap = run.snapshot()
+    assert json.loads(json.dumps(snap)) == snap
+    restored = SoloRun.restore(run.game, snap, now=clock)
+    assert restored.snapshot() == snap
+    assert restored.view() == run.view()
+    clock.advance(30)
+    restored.settle()
+    assert restored.state.phase == SoloPhase.REVEALED  # deadlines resolve on resume
+
+
+def test_restore_tolerates_missing_and_bad_fields(clock: FakeClock) -> None:
+    g = make_game()
+    assert SoloRun.restore(g, {}, now=clock).state.phase == SoloPhase.REVEAL
+    junk: dict[str, Any] = {
+        "phase": "nope",
+        "round": "double",
+        "score": "lots",
+        "played": {"double:0:0": {"outcome": "maybe"}, "double:0:1": {"outcome": "correct"}},
+        "categories_revealed": 99,
+        "current": {"round": "single", "cat": 0, "row": 0},
+        "undo": [{"key": "x"}, {"key": "double:0:1", "delta": 400, "outcome": "correct"}],
+        "extra": 1,
+    }
+    r = SoloRun.restore(g, junk, now=clock)
+    assert r.state.round == "double" and r.state.phase == SoloPhase.BOARD
+    assert r.score == 0 and r.state.current is None
+    assert list(r.state.played) == ["double:0:1"]
+    assert len(r.state.undo) == 1
+    # A clue phase without a timer can't hang: it resolves as unanswered.
+    cur = {"round": "single", "cat": 1, "row": 1, "revealed": False}
+    stuck = {"phase": "open", "categories_revealed": 6, "current": cur}
+    r = SoloRun.restore(g, stuck, now=clock)
+    assert r.state.phase == SoloPhase.REVEALED
+    r.back_to_board()
+
+
+def test_mid_run_content_edit_changes_only_text(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    play(run, clock, 0, 0, True)
+    edited = Game.from_dict(run.game.to_dict())
+    edited.single.categories[0].title = "Renamed"
+    edited.single.categories[1].clues[0].clue = "New clue text"
+    run.set_content(edited)
+    run.pick("single", 1, 0)
+    v = run.view()
+    assert v["board"]["categories"][0]["title"] == "Renamed"
+    assert v["current"]["clue"] == "New clue text"
+    assert run.score == 200
+
+
+def test_new_refuses_unready_game(clock: FakeClock) -> None:
+    with pytest.raises(GameError, match="isn't ready"):
+        SoloRun.new(Game(), now=clock)
+
+
+def test_apply_routes_and_validates(run: SoloRun, clock: FakeClock) -> None:
+    run.apply({"type": "reveal_all_categories"})
+    run.apply({"type": "pick", "round": "single", "category": 0, "row": 0})
+    clock.advance(30)
+    assert run.apply({"type": "buzz"}) == SoloBuzz.TOO_LATE
+    for bad in (
+        {"type": "nope"},
+        {"type": "grade", "correct": "yes"},
+        {"type": "set_wager", "amount": "5"},
+        {"type": "pick", "round": "single"},
+    ):
+        before = run.snapshot()
+        with pytest.raises(GameError):
+            run.apply(bad)
+        assert run.snapshot() == before
+
+
+def test_settings_validation() -> None:
+    s = solo_settings_from({"reading_speed": 20, "buzz_window": 2, "early_lockout": 0.3, "x": 1})
+    assert s == {
+        "reading_speed": 20,
+        "buzz_window": 10,
+        "answer": 10,
+        "early_lockout": 1.0,
+        "final": 60,
+    }
+    assert solo_settings_from(None)["final"] == 60
+    assert validate_solo_settings({"final": 17})["final"] == 17
+    for bad in ({"final": 200}, {"early_lockout": 0.3}, {"nope": 1}, {"answer": True}):
+        with pytest.raises(GameError):
+            validate_solo_settings(bad)
+
+
+def test_reading_speed_setting_drives_reading_time(clock: FakeClock) -> None:
+    g = make_game()
+    g.single.categories[0].clues[0].clue = "x" * 90
+    run = SoloRun.new(g, settings={"reading_speed": 30}, now=clock)
+    run.reveal_all_categories()
+    run.pick("single", 0, 0)
+    assert run.view()["timer"]["duration"] == pytest.approx(4.0)
+
+
+# ---- privacy --------------------------------------------------------------------------------
+
+
+def _secrets(v: dict[str, Any]) -> set[str]:
+    text = json.dumps(v)
+    return {w for w in ("SECRET-RESPONSE", "SECRET-NOTE", "SECRET-FINAL", "SECRET-FN") if w in text}
+
+
+def test_no_response_or_note_before_its_reveal_in_any_phase(clock: FakeClock) -> None:
+    run = SoloRun.new(make_game(), now=clock, rng=random.Random(5))
+    seen: list[tuple[str, set[str]]] = []
+
+    def check(expect: set[str] | None = None) -> None:
+        v = run.view()
+        found = _secrets(v)
+        seen.append((v["phase"], found))
+        assert found == (expect or set()), v["phase"]
+        assert "SECRET-TB" not in json.dumps(v)  # no tiebreaker in solo
+
+    check()
+    run.reveal_category()
+    check()
+    run.reveal_all_categories()
+    check()
+    # Regular clue through every phase.
+    run.pick("single", 0, 0)
+    check()
+    run.buzz()
+    check()
+    clock.advance(reading_time(run, 0, 0))
+    run.settle()
+    check()
+    run.buzz()
+    check()
+    clock.advance(20)
+    run.settle()
+    check()
+    run.reveal()
+    check({"SECRET-RESPONSE", "SECRET-NOTE"})
+    run.grade(True)
+    run.back_to_board()
+    check()  # back on the board: the revealed response is gone from the view
+    # DD.
+    run.pick("single", *SINGLE_DD)
+    check()
+    run.set_wager(5)
+    check()
+    run.reveal()
+    check({"SECRET-RESPONSE", "SECRET-NOTE"})
+    run.grade(True)
+    run.back_to_board()
+    run.end_round()
+    check()
+    run.end_round()
+    check()
+    run.set_wager(0)
+    check()
+    run.reveal()
+    check({"SECRET-FINAL", "SECRET-FN"})
+    run.grade(True)
+    check({"SECRET-FINAL", "SECRET-FN"})
+    assert {p for p, _ in seen} >= {
+        "reveal",
+        "board",
+        "reading",
+        "open",
+        "answering",
+        "revealed",
+        "dd_wager",
+        "dd_answering",
+        "final_wager",
+        "final_answering",
+        "final_revealed",
+        "finished",
+    }
+
+
+def test_full_run_end_to_end(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    for i, (cat, row) in enumerate(regular_cells("single")):
+        play(run, clock, cat, row, [True, False, None][i % 3])
+    run.pick("single", *SINGLE_DD)
+    run.set_wager(5)
+    run.reveal()
+    run.grade(True)
+    run.back_to_board()
+    assert run.state.round == "double"
+    run.reveal_all_categories()
+    for cat, row in regular_cells("double"):
+        play(run, clock, cat, row, True)
+    for cat, row in DOUBLE_DDS:
+        run.pick("double", cat, row)
+        run.set_wager(5)
+        run.reveal()
+        run.grade(True)
+        run.back_to_board()
+    assert run.state.round == "final"
+    run.set_wager(0)
+    run.reveal()
+    run.grade(True)
+    counts = run.view()["results"]
+    assert counts["right"] + counts["wrong"] + counts["unanswered"] == 61
