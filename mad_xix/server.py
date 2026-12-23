@@ -30,6 +30,7 @@ import logging
 import mimetypes
 import os
 import re
+import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,6 +62,8 @@ from .clock import AsyncioScheduler, Scheduler
 from .content import TEAMS, apply_team_names
 from .editor import build_editor
 from .hub import Hub
+from .solo import Clock
+from .solo_api import SoloApi
 from .store import ActiveGame, GameStore, open_active_engine
 from .theme import expand_theme, theme_css
 
@@ -176,10 +179,12 @@ def create_app(
     *,
     scheduler_factory: Callable[[], Scheduler] = AsyncioScheduler,
     http_factory: Callable[[], httpx.AsyncClient] = lambda: httpx.AsyncClient(timeout=10.0),
+    solo_clock: Clock = time.time,
 ) -> Starlette:
     """Build the app. The engine boots in the lifespan hook (event loop running).
 
-    ``http_factory`` makes the outbound client used to talk to Clerk (tests inject a mock).
+    ``http_factory`` makes the outbound client used to talk to Clerk (tests inject a mock);
+    ``solo_clock`` is the wall clock solo runs use for their deadlines (tests inject a fake).
     """
     holder: dict[str, httpx.AsyncClient] = {}
 
@@ -236,6 +241,9 @@ def create_app(
     prm = well_known.protected_resource
     routes: list[BaseRoute] = [Route(path, _page(name)) for path, name in PAGES.items()]
     routes += [
+        # Solo page shell: unthemed (the page applies its run's game theme from the view).
+        Route("/mad-xix/solo", _page("solo.html", themed=False)),
+        *SoloApi(config.auth, now=solo_clock).routes(),
         Route("/mad-xix/healthz", _healthz),
         Route("/mad-xix/teams", _teams),
         Route("/mad-xix/audio", _audio),
@@ -309,7 +317,7 @@ def versioned_page(html: str) -> str:
     return _ASSET_REF.sub(stamp, html)
 
 
-def _page(name: str) -> Callable[[Request], Response]:
+def _page(name: str, *, themed: bool = True) -> Callable[[Request], Response]:
     path = PAGES_DIR / name
 
     def endpoint(request: Request) -> Response:
@@ -317,7 +325,7 @@ def _page(name: str) -> Callable[[Request], Response]:
         html = versioned_page(path.read_text(encoding="utf-8"))
         # The active game's color overrides (validated #rrggbb only) so the first paint is themed;
         # client.js keeps this element in step with every state afterwards.
-        css = theme_css(expand_theme(request.app.state.active.engine.game.theme))
+        css = theme_css(expand_theme(request.app.state.active.engine.game.theme)) if themed else ""
         html = html.replace("</head>", f'<style id="theme">{css}</style></head>', 1)
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
