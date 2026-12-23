@@ -191,13 +191,12 @@ def _stem(word: str) -> str:
 
 
 def _alternates(note: str) -> str:
-    """The text after "Accept:" in a note, up to "Not:" (or the end); blank without "Accept:"."""
-    m = _ACCEPT.search(note)
-    if not m:
-        return ""
-    rest = note[m.end() :]
-    stop = _NOT.search(rest)
-    return rest[: stop.start()] if stop else rest
+    """The text after "Accept:" in a note, up to the first "Not:" (or the end); blank without
+    "Accept:". Nothing after any "Not:" counts, even a later "Accept:"."""
+    stop = _NOT.search(note)
+    head = note[: stop.start()] if stop else note
+    m = _ACCEPT.search(head)
+    return head[m.end() :] if m else ""
 
 
 def _response_words(response: str, note: str) -> list[str]:
@@ -320,8 +319,8 @@ def long_text(game: Game) -> list[str]:
                 out.append(
                     f"{where}: title is {len(title)} characters (limit {MAX_TITLE_LEN}): {title}"
                 )
-            for word in title.split():
-                letters = len(re.sub(r"[^0-9A-Za-z\u00c0-\uffff]", "", word))
+            for word in re.split(r"[^0-9A-Za-z\u00c0-\uffff]+", title):
+                letters = len(word)
                 if letters > MAX_TITLE_WORD_LEN:
                     out.append(
                         f'{where}: title word "{word}" is {letters} letters '

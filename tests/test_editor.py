@@ -431,6 +431,13 @@ def test_all_digit_game_names_rejected_for_new_games() -> None:
         for name in ("2024", " 7 "):
             assert "all digits" in await fails(c, "create_game", name=name)
             assert "all digits" in await fails(c, "copy_game", source="Party", new_name=name)
+        for name in ("   ", " \t"):
+            assert "blank" in await fails(c, "create_game", name=name)
+            assert "blank" in await fails(c, "copy_game", source="Party", new_name=name)
+            assert "blank" in await fails(c, "rename_game", game="Party", new_name=name)
+            assert "give a name" in await fails(
+                c, "import_game", game=await call(c, "get_game"), name=name
+            )
         await call(c, "create_game", name="2024 party")
         # an existing digit-named game still resolves by name/id
         gid = active.store.create_game("99")
@@ -582,6 +589,24 @@ def test_import_game_is_strict_and_all_or_nothing() -> None:
             msg = await fails(c, "import_game", game=g, name="Broken")
             assert expect in msg, (expect, msg)
         assert "all digits" in await fails(c, "import_game", game=src, name="123")
+
+        def bool_row(g: dict[str, Any]) -> None:
+            g["single"][0]["clues"][0]["row"] = True
+
+        def float_value(g: dict[str, Any]) -> None:
+            g["single"][0]["clues"][0]["value"] = 200.0
+
+        def bool_category(g: dict[str, Any]) -> None:
+            g["single"][0]["category"] = True
+
+        for mutate, expect in [
+            (bool_row, "row must be"),
+            (float_value, "value must be"),
+            (bool_category, "category number must be"),
+        ]:
+            g = copy.deepcopy(src)
+            mutate(g)
+            assert expect in await fails(c, "import_game", game=g, name="Strict")
         assert "give a name" in await fails(c, "import_game", game={**src, "name": " "})
         assert len((await call(c, "list_games"))["games"]) == before
 

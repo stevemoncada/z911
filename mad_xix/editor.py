@@ -227,6 +227,11 @@ def _import_final(value: object, where: str, cls: type[FinalClue] | type[Tiebrea
     return cls(**{k: _text(d, k, where) for k in sorted(_IMPORT_FINAL)})
 
 
+def _is_int(v: Any) -> bool:
+    """A real integer (not a bool, not 200.0)."""
+    return type(v) is int
+
+
 def game_from_import(data: dict[str, Any]) -> Game:
     """Build a ``Game`` from a ``get_game``-shaped object, strictly (anything off is a
     ToolError naming the spot, and nothing is built)."""
@@ -239,7 +244,7 @@ def game_from_import(data: dict[str, Any]) -> Game:
         for ci, raw in enumerate(cats):
             where = f"{rid} category {ci + 1}"
             cd = _obj(raw, where, _IMPORT_CATEGORY)
-            if cd.get("category", ci + 1) != ci + 1:
+            if not _is_int(cd.get("category", ci + 1)) or cd.get("category", ci + 1) != ci + 1:
                 raise ToolError(f"{where}: category number must be {ci + 1} (in order)")
             clues = cd.get("clues")
             if not isinstance(clues, list) or len(clues) != NUM_ROWS:
@@ -250,9 +255,10 @@ def game_from_import(data: dict[str, Any]) -> Game:
             for ri, rawc in enumerate(clues):
                 at = f"{where} row {ri + 1}"
                 c = _obj(rawc, at, _IMPORT_CLUE)
-                if c.get("row", ri + 1) != ri + 1:
+                if not _is_int(c.get("row", ri + 1)) or c.get("row", ri + 1) != ri + 1:
                     raise ToolError(f"{at}: row must be {ri + 1} (in order)")
-                if c.get("value", clue_value(rid, ri)) != clue_value(rid, ri):
+                value = c.get("value", clue_value(rid, ri))
+                if not _is_int(value) or value != clue_value(rid, ri):
                     raise ToolError(f"{at}: value must be {clue_value(rid, ri)}")
                 dd = c.get("daily_double", False)
                 if not isinstance(dd, bool):
@@ -304,6 +310,8 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
     def new_name_ok(name: str) -> str:
         """A trimmed new game name; all digits would be mistaken for a game id."""
         name = name.strip()
+        if not name:
+            raise ToolError("game name can't be blank")
         if name.isdigit():
             raise ToolError("game names can't be all digits (they'd look like a game id)")
         return name
@@ -669,8 +677,6 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         active = get_active()
         gid = resolve(game)
         new_name = new_name_ok(new_name)
-        if not new_name:
-            raise ToolError("game name can't be blank")
         try:
             active.store.rename_game(gid, new_name)
         except StoreError as e:

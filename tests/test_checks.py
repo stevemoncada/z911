@@ -110,6 +110,13 @@ def test_accept_alternates_count_and_not_is_ignored() -> None:
     assert leaks(g) == []  # only text after "Accept:" counts
 
 
+def test_text_after_not_is_ignored_even_before_a_later_accept() -> None:
+    g = board(clue="A fur coat", response="Wolf", note="Not: fur. Accept: fur ball")
+    assert leaks(g) == []
+    g = board(clue="A fur coat", response="Wolf", note="Accept: wolves; Not: fur. Accept: fur")
+    assert leaks(g) == []
+
+
 def test_final_and_tiebreaker_are_covered() -> None:
     g = Game()
     g.final.category = "Rivers"
@@ -160,6 +167,8 @@ def test_long_text() -> None:
         w.startswith('single category 2: title word "Extraordinarily" is 15 letters') for w in got
     )
     assert not any("category 3" in w for w in got)
+    g.single.categories[3].title = "Verrazzano-Narrows"  # words split on hyphens: 10 and 7
+    assert not any("category 4" in w for w in g.warnings())
     assert "single category 1 row 1 ($200): clue is 251 characters (limit 250)" in got
     assert "single category 1 row 1 ($200): response is 41 characters (limit 40)" in got
     assert not any("row 2" in w and "single category 1" in w for w in got)

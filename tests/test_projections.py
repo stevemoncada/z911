@@ -196,3 +196,50 @@ def test_projection_theme_is_expanded(engine: GameEngine) -> None:
         assert view["theme"]["board"] == "#0b5d3b"
         assert {"board_light", "board_deep", "ink", "control"} <= set(view["theme"])
     assert engine.game.theme == {"board": "#0b5d3b"}  # stored content stays overrides-only
+
+
+def test_final_note_never_public_in_any_final_or_tiebreaker_phase(
+    engine: GameEngine, sched: ManualScheduler
+) -> None:
+    """The host-only Final note stays out of the board and every phone at each step."""
+
+    def check() -> None:
+        for team in (None, "left", "center", "right"):
+            assert "SECRET-FN" not in public_json(engine, team), engine.state.phase
+            final = engine.projection("public", team)["final"]
+            assert final is None or "note" not in final
+
+    engine.adjust_score("left", 500)
+    engine.adjust_score("center", 500)
+    check()
+    engine.end_round()
+    engine.end_round()
+    check()  # final_wagers
+    engine.lock_wagers()
+    check()
+    engine.reveal_final_clue()
+    engine.submit_final_response("left", "What is left?")
+    check()  # final_answering
+    sched.advance(60)
+    check()
+    for _ in range(3):
+        engine.show_final_response()
+        check()
+        engine.judge(False)
+        check()
+        engine.reveal_final_wager()
+        check()
+    engine.show_standings()
+    check()
+    engine.play_tiebreaker()
+    check()
+    engine.show_tiebreaker_clue()
+    check()
+    engine.open_buzzers()
+    check()
+    engine.buzz("left", "left-phone", "Ann")
+    check()
+    engine.judge(True)
+    check()
+    engine.show_standings()
+    check()
