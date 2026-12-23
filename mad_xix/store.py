@@ -148,6 +148,15 @@ class GameStore:
             except sqlite3.IntegrityError as e:
                 raise StoreError(f"a game named {name!r} already exists") from e
 
+    def delete_game(self, game_id: int) -> None:
+        """Remove a game and its saved live state. Refuses the active game."""
+        with self._tx() as c:
+            self._load(c, game_id)
+            if self._active_id(c) == game_id:
+                raise StoreError("that game is the active one; switch to another game first")
+            c.execute("DELETE FROM live_state WHERE game_id = ?", (game_id,))
+            c.execute("DELETE FROM games WHERE id = ?", (game_id,))
+
     def copy_game(self, game_id: int, new_name: str) -> int:
         return self.create_game(new_name, self.get_game(game_id))
 

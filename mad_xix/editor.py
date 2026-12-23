@@ -25,13 +25,21 @@ from .content import (
     NUM_ROWS,
     TEAMS,
     ContentError,
+    FinalClue,
     Game,
     RoundId,
+    TiebreakerClue,
     apply_team_names,
     clue_value,
 )
 from .store import ActiveGame, StoreError
-from .theme import THEME_SLOTS, apply_theme, effective_palette, expand_theme
+from .theme import (
+    THEME_SLOTS,
+    apply_theme,
+    effective_palette,
+    expand_theme,
+    normalize_theme,
+)
 
 INTRO_TERM = (
     "A category's optional `intro` is a line the host reads aloud when that category's title is "
@@ -179,6 +187,98 @@ def game_dict(game: Game) -> dict[str, Any]:
         "final": game.final.to_dict(),
         "tiebreaker": game.tiebreaker.to_dict(),
     }
+
+
+_IMPORT_TOP = {
+    "id",
+    "active",
+    "name",
+    "team_names",
+    "theme",
+    "single",
+    "double",
+    "final",
+    "tiebreaker",
+}
+_IMPORT_CLUE = {"row", "value", "clue", "response", "note", "daily_double"}
+_IMPORT_CATEGORY = {"category", "title", "intro", "clues"}
+_IMPORT_FINAL = {"category", "clue", "response", "note"}
+
+
+def _obj(value: object, where: str, allowed: set[str]) -> dict[str, Any]:
+    """``value`` as an object whose keys are all in ``allowed`` (else a ToolError)."""
+    if not isinstance(value, dict):
+        raise ToolError(f"{where}: must be an object")
+    extra = sorted(str(k) for k in value if k not in allowed)
+    if extra:
+        raise ToolError(f"{where}: unknown key(s) {', '.join(extra)}")
+    return value
+
+
+def _text(d: dict[str, Any], key: str, where: str) -> str:
+    v = d.get(key, "")
+    if not isinstance(v, str):
+        raise ToolError(f"{where}: {key} must be a string")
+    return v
+
+
+def _import_final(value: object, where: str, cls: type[FinalClue] | type[TiebreakerClue]) -> Any:
+    d = _obj(value, where, _IMPORT_FINAL)
+    return cls(**{k: _text(d, k, where) for k in sorted(_IMPORT_FINAL)})
+
+
+def game_from_import(data: dict[str, Any]) -> Game:
+    """Build a ``Game`` from a ``get_game``-shaped object, strictly (anything off is a
+    ToolError naming the spot, and nothing is built)."""
+    _obj(data, "game", _IMPORT_TOP)
+    game = Game()
+    for rid in ("single", "double"):
+        cats = data.get(rid)
+        if not isinstance(cats, list) or len(cats) != NUM_CATEGORIES:
+            raise ToolError(f"{rid}: must be a list of exactly {NUM_CATEGORIES} categories")
+        for ci, raw in enumerate(cats):
+            where = f"{rid} category {ci + 1}"
+            cd = _obj(raw, where, _IMPORT_CATEGORY)
+            if cd.get("category", ci + 1) != ci + 1:
+                raise ToolError(f"{where}: category number must be {ci + 1} (in order)")
+            clues = cd.get("clues")
+            if not isinstance(clues, list) or len(clues) != NUM_ROWS:
+                raise ToolError(f"{where}: must have exactly {NUM_ROWS} clues")
+            cat = game.round(rid).categories[ci]
+            cat.title = _text(cd, "title", where)
+            cat.intro = _text(cd, "intro", where)
+            for ri, rawc in enumerate(clues):
+                at = f"{where} row {ri + 1}"
+                c = _obj(rawc, at, _IMPORT_CLUE)
+                if c.get("row", ri + 1) != ri + 1:
+                    raise ToolError(f"{at}: row must be {ri + 1} (in order)")
+                if c.get("value", clue_value(rid, ri)) != clue_value(rid, ri):
+                    raise ToolError(f"{at}: value must be {clue_value(rid, ri)}")
+                dd = c.get("daily_double", False)
+                if not isinstance(dd, bool):
+                    raise ToolError(f"{at}: daily_double must be true or false")
+                slot = cat.clues[ri]
+                slot.clue = _text(c, "clue", at)
+                slot.response = _text(c, "response", at)
+                slot.note = _text(c, "note", at)
+                slot.daily_double = dd
+        flagged = game.round(rid).daily_double_cells()
+        if len(flagged) > DAILY_DOUBLE_COUNT[rid]:
+            where = ", ".join(
+                f"category {ci + 1} row {ri + 1} (${clue_value(rid, ri)})" for ci, ri in flagged
+            )
+            raise ToolError(
+                f"{rid} allows {DAILY_DOUBLE_COUNT[rid]} Daily Double(s); the import flags "
+                f"{len(flagged)}: {where}"
+            )
+    game.final = _import_final(data.get("final", {}), "final", FinalClue)
+    game.tiebreaker = _import_final(data.get("tiebreaker", {}), "tiebreaker", TiebreakerClue)
+    try:
+        apply_team_names(game, data.get("team_names", {}))
+        game.theme = {k: v for k, v in normalize_theme(data.get("theme", {})).items() if v}
+    except ContentError as e:
+        raise ToolError(str(e)) from e
+    return game
 
 
 def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
@@ -557,6 +657,108 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
 
         gid, saved, is_active = edit(game, fn)
         return summary(gid, saved, is_active, theme=dict(saved.theme))
+
+    @mcp.tool(
+        description="Rename a game. Scores and saved progress stay with it (it is the same game). "
+        "The new name must be unique, 1-100 characters and not all digits."
+    )
+    async def rename_game(
+        game: Annotated[int | str, Field(description="Game id or current exact name")],
+        new_name: Annotated[str, Field(min_length=1, max_length=100)],
+    ) -> dict[str, Any]:
+        active = get_active()
+        gid = resolve(game)
+        new_name = new_name_ok(new_name)
+        if not new_name:
+            raise ToolError("game name can't be blank")
+        try:
+            active.store.rename_game(gid, new_name)
+        except StoreError as e:
+            raise ToolError(str(e)) from e
+        active.reload_content()  # nudges the hub to refresh the host's game list
+        return {"ok": True, "game_id": gid, "name": new_name, "active": gid == active.game_id}
+
+    @mcp.tool(
+        description="Permanently delete a game, its clues and its saved scores/progress. "
+        "`confirm_name` must be the game's exact name. The active game can't be deleted "
+        "(switch to another with set_active_game first)."
+    )
+    async def delete_game(
+        game: Annotated[int | str, Field(description="Game id or exact name")],
+        confirm_name: Annotated[str, Field(description="The game's exact name, to confirm")],
+    ) -> dict[str, Any]:
+        active = get_active()
+        gid = resolve(game)
+        name = next(g.name for g in active.store.list_games() if g.id == gid)
+        if confirm_name != name:
+            raise ToolError(f"confirm_name must be the exact name {name!r}; nothing deleted")
+        try:
+            active.store.delete_game(gid)
+        except StoreError as e:
+            raise ToolError(str(e)) from e
+        active.reload_content()
+        return {"ok": True, "deleted_id": gid, "deleted_name": name}
+
+    @mcp.tool(
+        description="Reset a game's scores and progress to a fresh start; the clues, Daily "
+        "Doubles, theme and timer settings stay. Same as Scores > Reset game on the host phone "
+        "(if the game is active it resets live on the board and phones). `confirm_name` must be "
+        "the game's exact name."
+    )
+    async def reset_game(
+        game: Annotated[int | str, Field(description="Game id or exact name")],
+        confirm_name: Annotated[str, Field(description="The game's exact name, to confirm")],
+    ) -> dict[str, Any]:
+        active = get_active()
+        gid = resolve(game)
+        name = next(g.name for g in active.store.list_games() if g.id == gid)
+        if confirm_name != name:
+            raise ToolError(f"confirm_name must be the exact name {name!r}; nothing reset")
+        is_active = gid == active.game_id
+        if is_active:
+            active.engine.reset_game()
+        else:
+            active.store.clear_live_state(gid)
+        return {"ok": True, "game_id": gid, "name": name, "active": is_active}
+
+    @mcp.tool(
+        description="Create a new game from one JSON object in the shape get_game returns "
+        "(`name`, `team_names`, `theme`, `single` and `double` as 6 categories of exactly 5 "
+        "clues in order, `final`, `tiebreaker`; `id` and `active` are ignored; `category`, `row` "
+        "and `value` must match their position if present). All or nothing: any problem is "
+        "refused and nothing is created. Never overwrites an existing game and never becomes "
+        "active. Returns the validate_game results for the new game."
+    )
+    async def import_game(
+        game: Annotated[dict[str, Any], Field(description="A get_game-shaped game object")],
+        name: Annotated[
+            str | None,
+            Field(max_length=100, description="Name for the new game; defaults to game.name"),
+        ] = None,
+    ) -> dict[str, Any]:
+        raw = name if name is not None else game.get("name")
+        if not isinstance(raw, str) or not raw.strip():
+            raise ToolError("give a name (the `name` argument or game.name)")
+        new_name = new_name_ok(raw)
+        if len(new_name) > 100:
+            raise ToolError("game name is too long (max 100 characters)")
+        built = game_from_import(game)
+        store = get_active().store
+        try:
+            gid = store.create_game(new_name, built)
+        except StoreError as e:
+            raise ToolError(str(e)) from e
+        get_active().reload_content()
+        saved = store.get_game(gid)
+        problems = saved.validate()
+        return {
+            "ok": True,
+            "game_id": gid,
+            "name": new_name,
+            "ready": not problems,
+            "problems": problems,
+            "warnings": saved.warnings(),
+        }
 
     @mcp.tool(
         description="Check a game is ready to play: `problems` lists empty titles, missing clues "
