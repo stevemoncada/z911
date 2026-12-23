@@ -128,5 +128,5 @@
     };
   }
 
-  window.MadXix = { connect, deviceId, timeLeft };
+  window.MadXix = { connect, deviceId, timeLeft, applyTheme };
 })();

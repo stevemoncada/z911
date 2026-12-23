@@ -1972,3 +1972,81 @@
     color: var(--color-jeopardy-deep);
   }
 }
+
+/* ==== Solo (phone, /mad-xix/solo; Z91-1055) ===================================================
+   Reuses the host look (host-* chips, buttons, grid, clock, sheets) and the phone buzzer. */
+.buzzer.solo-buzzer {
+  --size: min(62vw, 16rem, 34dvh);
+}
+.solo-good {
+  color: var(--th-right);
+}
+.solo-bad {
+  color: var(--th-wrong);
+}
+/* board cells while the categories are still being revealed: visible, not pickable yet */
+.host-cell.solo-wait {
+  opacity: 0.55;
+}
+/* a category title flipping in on Reveal */
+.host-cat.solo-cat-in {
+  animation: solo-cat-in 0.6s ease-out both;
+}
+@keyframes solo-cat-in {
+  from {
+    transform: rotateX(90deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+/* "buzzers open" lights down both screen edges: the white fill drains top-down with the window */
+.solo-light {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: 30;
+  width: 7px;
+  pointer-events: none;
+  background: rgb(255 255 255 / 0.06);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.solo-light-l {
+  left: 0;
+}
+.solo-light-r {
+  right: 0;
+}
+.solo-light > i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  box-shadow: 0 0 14px rgb(255 255 255 / 0.8);
+  transform-origin: bottom;
+}
+.solo-light.on {
+  opacity: 1;
+}
+/* Tap to start: covers the page once per load when it opens straight into a run */
+.solo-start {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: var(--color-jeopardy-deep);
+}
+.solo-start.hidden {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .host-cat.solo-cat-in {
+    animation: none;
+  }
+}

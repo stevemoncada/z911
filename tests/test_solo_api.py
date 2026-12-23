@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -414,3 +415,21 @@ def test_solo_page_shell_is_unthemed(app_client: TestClient) -> None:
     assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
     assert '<style id="theme"></style>' in r.text
     assert "#112233" not in r.text
+
+
+def test_solo_page_loads_its_scripts(app_client: TestClient) -> None:
+    r = as_user(app_client, None).get("/mad-xix/solo")
+    for script in ("client", "audio-files", "sounds", "phone-sounds", "solo"):
+        assert re.search(rf'"/mad-xix/static/{script}\.js\?v=[0-9a-f]{{10}}"', r.text), script
+    js = app_client.get("/mad-xix/static/solo.js")
+    assert js.status_code == 200 and "/mad-xix/solo/api" in js.text
+
+
+@pytest.mark.parametrize(("user", "shown"), [(None, False), (STRANGER, False), (STEVE, True)])
+def test_chooser_solo_link_only_for_hosts(
+    app_client: TestClient, user: str | None, shown: bool
+) -> None:
+    r = as_user(app_client, user).get("/mad-xix")
+    assert r.status_code == 200
+    assert ('href="/mad-xix/solo"' in r.text) is shown
+    assert "<!--solo-link-->" not in r.text

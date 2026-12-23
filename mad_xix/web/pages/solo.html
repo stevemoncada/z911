@@ -2,17 +2,200 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#01018a" />
     <title>MAD XIX Solo</title>
     <link rel="icon" href="/mad-xix/static/art/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/mad-xix/static/art/icon-192.png" />
     <link rel="apple-touch-icon" href="/mad-xix/static/art/apple-touch-icon.png" />
     <link rel="stylesheet" href="/mad-xix/static/game.css" />
   </head>
-  <body class="jeopardy-bg min-h-dvh text-white antialiased">
-    <!-- Shell only (Z91-1054). The solo page UI (solo.js) lands with Z91-1055. -->
-    <main id="solo" class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 px-6 py-10">
-      <h1 class="gold-text font-display text-center text-5xl uppercase leading-none">Solo</h1>
-      <p class="text-center text-white/60">Coming soon.</p>
-    </main>
+  <body class="jeopardy-bg min-h-dvh select-none text-white antialiased">
+    <!-- Gate: checking / signed out / not allowlisted (solo is host-only for now; Z91-1052). -->
+    <section id="gate" class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 px-6 py-10">
+      <header class="text-center">
+        <p class="text-sm font-semibold uppercase tracking-[0.3em] text-jeopardy-gold/80">MAD XIX</p>
+        <h1 class="gold-text font-display text-5xl uppercase leading-none">Solo</h1>
+      </header>
+      <p id="gate-msg" class="text-center text-lg text-white/85">Checking sign-in…</p>
+      <a
+        id="gate-signin"
+        href="/mad-xix/auth/login?next=/mad-xix/solo"
+        class="tile hidden rounded-2xl py-6 text-center font-display text-3xl uppercase text-jeopardy-gold active:scale-[0.98]"
+        >Sign in</a
+      >
+      <form id="gate-signout" method="post" action="/mad-xix/auth/logout" class="hidden">
+        <button class="tile w-full rounded-2xl py-5 font-display text-2xl uppercase active:scale-[0.98]">Sign out</button>
+      </form>
+      <p id="gate-who" class="text-center text-sm text-white/60"></p>
+      <a href="/mad-xix" class="text-center text-sm text-white/50 underline">back</a>
+    </section>
+
+    <!-- Game list: pick a stored game, resume or start a run. -->
+    <section id="list" class="mx-auto hidden min-h-dvh max-w-md flex-col gap-4 px-4 pb-10">
+      <header class="host-top sticky top-0 z-20 flex items-center gap-2 pb-2">
+        <a href="/mad-xix" class="host-chip inline-flex items-center">‹ MAD XIX</a>
+        <h1 class="min-w-0 flex-1 truncate text-center font-display text-xl uppercase text-jeopardy-gold">Solo</h1>
+        <button id="list-settings" type="button" class="host-chip">Settings</button>
+      </header>
+      <p class="text-center text-sm text-white/70">Play any game alone. Say your response out loud, reveal, and grade yourself honestly.</p>
+      <div id="games" class="flex flex-col gap-3"></div>
+      <p id="list-empty" class="hidden text-center text-white/60">No games stored yet.</p>
+    </section>
+
+    <!-- A run. Rendered from the run view (mad_xix/solo.py SoloRun.view) by solo.js. -->
+    <div id="app" class="mx-auto hidden min-h-dvh max-w-md flex-col">
+      <header class="host-top sticky top-0 z-20 flex items-center gap-2 px-3 pb-2 pt-2">
+        <button id="quit" type="button" class="host-chip">Quit</button>
+        <div class="min-w-0 flex-1 text-center leading-tight">
+          <p id="round-label" class="truncate font-display text-xs uppercase tracking-wider text-white/70"></p>
+          <p id="score" class="font-display text-2xl tabular-nums text-jeopardy-gold">$0</p>
+        </div>
+        <button id="undo" type="button" class="host-chip hidden">Undo</button>
+        <button id="run-settings" type="button" class="host-chip">Settings</button>
+      </header>
+
+      <main class="flex flex-1 flex-col gap-3 px-3 pb-40 pt-2">
+        <div>
+          <p id="headline" class="font-display text-[1.7rem] uppercase leading-tight text-white"></p>
+          <p id="subline" class="mt-0.5 min-h-5 text-sm text-white/75"></p>
+        </div>
+
+        <!-- countdown: label | bar | seconds (buzz window, Final clock) -->
+        <div id="clock" class="host-clock hidden" data-kind="">
+          <span id="clock-label" class="host-clock-label"></span>
+          <span class="host-clock-track"><span id="clock-fill" class="host-clock-fill"></span></span>
+          <span id="clock-num" class="host-clock-num"></span>
+        </div>
+
+        <!-- category reveal: the title just shown + its intro line, until the round's first pick -->
+        <article id="reveal" class="tile hidden flex-col gap-2 rounded-2xl p-4">
+          <div id="reveal-last" class="flex flex-col gap-1">
+            <p class="text-[11px] font-semibold uppercase tracking-widest text-white/60">On the board now</p>
+            <p id="reveal-last-title" class="font-display text-2xl uppercase leading-tight text-white"></p>
+            <p id="reveal-intro" class="font-clue text-lg leading-snug"></p>
+          </div>
+          <p id="reveal-next" class="rounded-xl bg-black/30 px-3 py-2 text-sm text-white/80"></p>
+        </article>
+
+        <!-- the board grid -->
+        <div id="grid" class="host-grid hidden"></div>
+
+        <!-- the clue (and Final) card; the response only arrives once revealed -->
+        <article id="clue" class="tile hidden flex-col gap-3 rounded-2xl p-4">
+          <p id="clue-tag" class="text-xs font-semibold uppercase tracking-widest text-white/70"></p>
+          <p id="clue-text" class="font-clue text-xl leading-snug text-white"></p>
+          <div id="clue-answer" class="hidden flex-col rounded-xl bg-black/35 px-3 py-2">
+            <p class="text-[11px] font-semibold uppercase tracking-widest text-jeopardy-gold/80">Correct response</p>
+            <p id="clue-response" class="font-display text-xl leading-tight text-jeopardy-gold"></p>
+            <p id="clue-note" class="mt-1 hidden text-sm italic leading-snug text-white/80"></p>
+          </div>
+        </article>
+
+        <!-- buzzer: reading (early = lockout), open, then the answer clock in the button -->
+        <div id="buzz-wrap" class="hidden flex-col items-center justify-center gap-3 py-1">
+          <button id="buzz" type="button" data-mode="idle" class="buzzer solo-buzzer" aria-label="Buzz in">
+            <span id="buzz-label">WAIT</span>
+          </button>
+          <div id="buzz-bar" class="buzz-bar" data-kind="clock" hidden><i id="buzz-bar-fill"></i></div>
+        </div>
+
+        <!-- wager keypad (Daily Double and Final) -->
+        <div id="keypad" class="hidden flex-col gap-2">
+          <div class="flex items-end justify-between rounded-2xl bg-black/30 px-4 py-3">
+            <span id="kp-value" class="font-display text-5xl tabular-nums text-jeopardy-gold">$0</span>
+            <span id="kp-range" class="pb-1 text-right text-xs text-white/60"></span>
+          </div>
+          <div id="kp-quick" class="grid grid-cols-3 gap-2"></div>
+          <div id="kp-keys" class="grid grid-cols-3 gap-2"></div>
+        </div>
+
+        <!-- results -->
+        <section id="results" class="hidden flex-col gap-3">
+          <div class="tile flex flex-col items-center gap-1 rounded-2xl p-5 text-center">
+            <p class="text-xs font-semibold uppercase tracking-widest text-white/70">Final score</p>
+            <p id="res-score" class="gold-text font-display text-6xl tabular-nums">$0</p>
+            <p id="res-final" class="text-sm text-white/80"></p>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-2xl bg-black/30 py-3"><p id="res-right" class="font-display text-3xl solo-good">0</p><p class="text-xs uppercase tracking-wider text-white/60">Right</p></div>
+            <div class="rounded-2xl bg-black/30 py-3"><p id="res-wrong" class="font-display text-3xl solo-bad">0</p><p class="text-xs uppercase tracking-wider text-white/60">Wrong</p></div>
+            <div class="rounded-2xl bg-black/30 py-3"><p id="res-none" class="font-display text-3xl text-white/80">0</p><p class="text-xs uppercase tracking-wider text-white/60">No buzz</p></div>
+          </div>
+          <div id="res-history-wrap" class="hidden flex-col gap-1">
+            <p class="text-xs font-semibold uppercase tracking-widest text-white/60">Your runs of this game</p>
+            <ol id="res-history" class="flex flex-col gap-1"></ol>
+          </div>
+        </section>
+
+        <!-- secondary actions (Reveal all, End round) -->
+        <div id="secondary" class="grid grid-cols-2 items-start gap-2"></div>
+      </main>
+
+      <!-- primary actions, in thumb reach -->
+      <footer class="host-actions fixed inset-x-0 bottom-0 z-20">
+        <div id="actions" class="mx-auto flex max-w-md flex-col gap-2 px-3 pb-3 pt-3"></div>
+      </footer>
+    </div>
+
+    <!-- "buzzers open" lights down both screen edges; the white fill drains with the buzz window -->
+    <div id="light-l" class="solo-light solo-light-l" aria-hidden="true"><i></i></div>
+    <div id="light-r" class="solo-light solo-light-r" aria-hidden="true"><i></i></div>
+
+    <!-- Settings sheet (solo only; saved per user, applies to the next timer) -->
+    <div id="settings" class="host-overlay hidden">
+      <div class="host-sheet">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="font-display text-xl uppercase text-jeopardy-gold">Solo settings</h2>
+          <button id="settings-close" type="button" class="host-chip">Done</button>
+        </div>
+        <p class="mb-3 text-sm text-white/70">For your solo runs only (party mode keeps its own). A change starts with the next clock; one already running keeps its time.</p>
+        <div id="settings-rows" class="flex flex-col gap-2"></div>
+        <button id="settings-defaults" type="button" class="host-btn host-btn-dark mt-4 w-full py-4 text-lg">Defaults</button>
+      </div>
+    </div>
+
+    <!-- Quit sheet: leave (saved) or abandon -->
+    <div id="quit-sheet" class="host-overlay hidden">
+      <div class="host-sheet">
+        <p class="font-display text-2xl uppercase text-white">Leave this run?</p>
+        <p class="mt-1 text-sm text-white/75">It's saved after every tap: resume it any time from the game list.</p>
+        <div class="mt-4 flex flex-col gap-2">
+          <button id="quit-leave" type="button" class="host-btn host-btn-primary py-4 text-lg">Back to games</button>
+          <button id="quit-abandon" type="button" class="host-btn host-btn-danger py-4 text-lg">Abandon run…</button>
+          <button id="quit-cancel" type="button" class="host-btn host-btn-dark py-4 text-lg">Keep playing</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-page confirm (no browser dialogs) -->
+    <div id="confirm" class="host-overlay hidden items-center">
+      <div class="host-sheet host-sheet-center">
+        <p id="confirm-title" class="font-display text-2xl uppercase text-white"></p>
+        <p id="confirm-body" class="mt-2 text-white/80"></p>
+        <div class="mt-5 grid grid-cols-2 gap-2">
+          <button id="confirm-no" type="button" class="host-btn host-btn-dark py-4 text-lg">Cancel</button>
+          <button id="confirm-yes" type="button" class="host-btn host-btn-danger py-4 text-lg">Yes</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tap to start (once per page load when it opens straight into a run): unlocks audio + wake lock -->
+    <div id="start" class="solo-start hidden">
+      <button id="start-btn" type="button" class="tile rounded-3xl px-10 py-8 font-display text-3xl uppercase text-jeopardy-gold active:scale-[0.98]">
+        Tap to start
+      </button>
+      <p class="mt-4 text-sm text-white/60">turns on the sound and keeps the screen awake</p>
+    </div>
+
+    <!-- brief full-screen flash (buzz feedback, Daily Double), never blocks taps -->
+    <div id="flash" class="buzz-flash" hidden aria-live="assertive"><p id="flash-text"></p></div>
+    <p id="toast" class="host-toast hidden"></p>
+
+    <script src="/mad-xix/static/client.js"></script>
+    <script src="/mad-xix/static/audio-files.js"></script>
+    <script src="/mad-xix/static/sounds.js"></script>
+    <script src="/mad-xix/static/phone-sounds.js"></script>
+    <script src="/mad-xix/static/solo.js"></script>
   </body>
 </html>

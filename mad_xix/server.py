@@ -57,6 +57,7 @@ from .auth import (
     clerk_frontend_api,
     host_user_from_cookies,
     parse_user_list,
+    read_session,
 )
 from .clock import AsyncioScheduler, Scheduler
 from .content import TEAMS, apply_team_names
@@ -239,7 +240,9 @@ def create_app(
                 await holder.pop("client").aclose()
 
     prm = well_known.protected_resource
-    routes: list[BaseRoute] = [Route(path, _page(name)) for path, name in PAGES.items()]
+    routes: list[BaseRoute] = [
+        Route(path, _page(name, auth=config.auth)) for path, name in PAGES.items()
+    ]
     routes += [
         # Solo page shell: unthemed (the page applies its run's game theme from the view).
         Route("/mad-xix/solo", _page("solo.html", themed=False)),
@@ -317,12 +320,27 @@ def versioned_page(html: str) -> str:
     return _ASSET_REF.sub(stamp, html)
 
 
-def _page(name: str, *, themed: bool = True) -> Callable[[Request], Response]:
+# The chooser's "Solo" tile: only rendered for an allowlisted host session (solo play is
+# Steve-only for now, so guests never see a link that would just say "Not authorized").
+SOLO_LINK_MARKER = "<!--solo-link-->"
+SOLO_LINK = (
+    '<a href="/mad-xix/solo" class="tile rounded-2xl px-4 py-5 text-center font-display '
+    'text-xl uppercase active:scale-[0.98]">Solo</a>'
+)
+
+
+def _page(
+    name: str, *, themed: bool = True, auth: AuthConfig | None = None
+) -> Callable[[Request], Response]:
     path = PAGES_DIR / name
 
     def endpoint(request: Request) -> Response:
         # Hashed per request: a handful of small files, and dev edits show up without a restart.
         html = versioned_page(path.read_text(encoding="utf-8"))
+        if SOLO_LINK_MARKER in html:
+            session = None if auth is None else read_session(auth, request.cookies)
+            host = session is not None and auth is not None and auth.allowed(session.user_id)
+            html = html.replace(SOLO_LINK_MARKER, SOLO_LINK if host else "", 1)
         # The active game's color overrides (validated #rrggbb only) so the first paint is themed;
         # client.js keeps this element in step with every state afterwards.
         css = theme_css(expand_theme(request.app.state.active.engine.game.theme)) if themed else ""

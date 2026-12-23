@@ -11,6 +11,9 @@
     "#01018a": 1,
     "text-red-300": 1
   },
+  "mad_xix/web/pages/solo.html": {
+    "#01018a": 1
+  },
   "mad_xix/web/static/host.js": {
     "bg-amber-400": 1,
     "bg-emerald-400": 1,
