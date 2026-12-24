@@ -115,6 +115,9 @@ ENDPOINTS = [
     ("POST", f"{API}/runs/1/abandon"),
     ("GET", f"{API}/settings"),
     ("PUT", f"{API}/settings"),
+    ("GET", f"{API}/rating-dimensions"),
+    ("GET", f"{API}/runs/1/ratings"),
+    ("PUT", f"{API}/runs/1/ratings"),
 ]
 
 
@@ -455,3 +458,205 @@ def test_chooser_solo_link_only_for_hosts(
     assert r.status_code == 200
     assert ('href="/mad-xix/solo"' in r.text) is shown
     assert "<!--solo-link-->" not in r.text
+
+
+# ---- clue ratings (Z91-1061) -----------------------------------------------------------------
+
+
+def rate(c: TestClient, run_id: int, status: int = 200, **body: Any) -> dict[str, Any]:
+    body = {"scores": {}, "note": "", **body}
+    r = c.put(f"{API}/runs/{run_id}/ratings", json=body)
+    assert r.status_code == status, r.text
+    out: dict[str, Any] = r.json()
+    return out
+
+
+def test_rating_dimensions(steve: TestClient) -> None:
+    body = steve.get(f"{API}/rating-dimensions").json()
+    keys = [d["key"] for d in body["dimensions"]]
+    assert keys == ["difficulty", "obscurity", "category_fit", "fairness", "fun"]
+    assert body["dimensions"][0]["relative_to_value"] is True
+    store_of(steve).hide_rating_dimension("fun")
+    keys = [d["key"] for d in steve.get(f"{API}/rating-dimensions").json()["dimensions"]]
+    assert "fun" not in keys
+
+
+def test_rating_a_revealed_clue(steve: TestClient, clock: FakeClock) -> None:
+    run_id = new_run(steve)["run"]["id"]
+    act(steve, run_id, type="reveal_all_categories")
+    # Never picked, or picked but not revealed yet: refused.
+    assert "revealed" in rate(steve, run_id, 400, round="single", cat=0, row=0)["error"]
+    act(steve, run_id, type="pick", round="single", category=0, row=0)
+    rate(steve, run_id, 400, round="single", cat=0, row=0, scores={"fun": 2})
+    listed = steve.get(f"{API}/runs/{run_id}/ratings").json()
+    assert listed["ratings"] == [] and not leaks(listed)
+    (item,) = listed["clues"]
+    assert item["revealed"] is False and "clue" not in item and "response" not in item
+    assert item["category_title"] == "single cat 0" and item["value"] == 200
+
+    clock.advance(clue_reading(steve, 0, 0) + 0.75)
+    act(steve, run_id, type="buzz")
+    act(steve, run_id, type="reveal")
+    act(steve, run_id, type="grade", correct=True)
+
+    # Bad bodies, keys and values.
+    for bad in (
+        {"round": "triple", "cat": 0, "row": 0},
+        {"round": "single", "cat": "0", "row": 0},
+        {"round": "single", "cat": True, "row": 0},
+        {"round": "single", "cat": 9, "row": 0},
+        {"round": "single", "cat": 0, "row": 0, "scores": []},
+        {"round": "single", "cat": 0, "row": 0, "scores": {"nope": 1}},
+        {"round": "single", "cat": 0, "row": 0, "scores": {"fun": 4}},
+        {"round": "single", "cat": 0, "row": 0, "scores": {"fun": 1.5}},
+        {"round": "single", "cat": 0, "row": 0, "note": 5},
+        {"round": "single", "cat": 0, "row": 0, "note": "x" * 501},
+    ):
+        assert rate(steve, run_id, 400, **bad)["error"]
+    big = json.dumps({"round": "single", "cat": 0, "row": 0, "note": "x" * 9000})
+    assert steve.put(f"{API}/runs/{run_id}/ratings", content=big).status_code == 413
+    r = steve.put(
+        f"{API}/runs/{run_id}/ratings",
+        json={"round": "single", "cat": 0, "row": 0, "scores": {"fun": 2}},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert r.status_code == 403
+    assert store_of(steve).list_run_ratings(run_id, STEVE) == []
+
+    # The page may send only scores + note; the rest is built server-side from the run.
+    body = rate(
+        steve,
+        run_id,
+        round="single",
+        cat=0,
+        row=0,
+        scores={"fun": 2, "difficulty": 0},
+        note="  nice ",
+        snapshot={"clue": "forged"},
+        outcome="wrong",
+    )
+    assert body["rating"]["scores"] == {"fun": 2} and body["rating"]["note"] == "nice"
+    assert body["rating"]["outcome"] == "right"
+    (saved,) = store_of(steve).list_run_ratings(run_id, STEVE)
+    assert saved.game_id == game_id(steve) and saved.buzz_ms == 750
+    assert saved.snapshot["game_name"] == "Test" and saved.snapshot["round"] == "single"
+    assert saved.snapshot["response"] == "SECRET-RESPONSE single 0/0"
+    assert saved.snapshot["note"] == "SECRET-NOTE single 0/0"
+    assert saved.snapshot["value"] == 200 and saved.snapshot["daily_double"] is False
+
+    # A later game edit doesn't change what the run (and the rating) saw.
+    def edit(g: Game) -> None:
+        g.round("single").clue(0, 0).response = "edited"
+
+    store_of(steve).update_game(game_id(steve), edit)
+    rate(steve, run_id, round="single", cat=0, row=0, scores={"fun": 3})
+    (saved,) = store_of(steve).list_run_ratings(run_id, STEVE)
+    assert saved.snapshot["response"] == "SECRET-RESPONSE single 0/0"
+    assert saved.scores == {"fun": 3}
+
+    # Hidden dimension: refused on write, kept on a re-save, left out of reads.
+    rate(steve, run_id, round="single", cat=0, row=0, scores={"fun": 3, "fairness": -1})
+    store_of(steve).hide_rating_dimension("fairness")
+    rate(steve, run_id, 400, round="single", cat=0, row=0, scores={"fairness": 1})
+    listed = steve.get(f"{API}/runs/{run_id}/ratings").json()
+    assert listed["ratings"][0]["scores"] == {"fun": 3}
+    (item,) = listed["clues"]
+    assert item["revealed"] is True and item["rated"] is True and item["outcome"] == "right"
+    assert item["response"] == "SECRET-RESPONSE single 0/0" and item["clue"]
+    rate(steve, run_id, round="single", cat=0, row=0, scores={"fun": 1})
+    assert store_of(steve).list_run_ratings(run_id, STEVE)[0].scores == {
+        "fun": 1,
+        "fairness": -1,
+    }
+
+    # Nothing left (dimension shown again, so no hidden score keeps the row): deleted.
+    store_of(steve).set_rating_dimension("fairness")
+    assert rate(steve, run_id, round="single", cat=0, row=0)["rating"] is None
+    assert store_of(steve).list_run_ratings(run_id, STEVE) == []
+    listed = steve.get(f"{API}/runs/{run_id}/ratings").json()
+    assert listed["clues"][0]["rated"] is False
+
+
+def test_rating_a_clue_the_buzz_window_ran_out_on(steve: TestClient, clock: FakeClock) -> None:
+    run_id = new_run(steve)["run"]["id"]
+    act(steve, run_id, type="reveal_all_categories")
+    act(steve, run_id, type="pick", round="single", category=1, row=0)
+    clock.advance(clue_reading(steve, 1, 0) + 10)  # not settled by any GET yet
+    body = rate(steve, run_id, round="single", cat=1, row=0, scores={"obscurity": -3})
+    assert body["rating"]["outcome"] == "unanswered"
+    assert store_of(steve).list_run_ratings(run_id, STEVE)[0].buzz_ms is None
+    assert store_of(steve).get_solo_run(run_id, STEVE).state["phase"] == "revealed"
+
+
+def test_rating_dd_and_final_on_a_finished_run(steve: TestClient) -> None:
+    run_id = new_run(steve)["run"]["id"]
+    act(steve, run_id, type="reveal_all_categories")
+    cat, row = SINGLE_DD
+    act(steve, run_id, type="pick", round="single", category=cat, row=row)
+    listed = steve.get(f"{API}/runs/{run_id}/ratings").json()
+    assert listed["clues"][0]["daily_double"] is True and not leaks(listed)
+    act(steve, run_id, type="set_wager", amount=300)
+    act(steve, run_id, type="reveal")
+    act(steve, run_id, type="grade", correct=False)
+    act(steve, run_id, type="back_to_board")
+    act(steve, run_id, type="end_round")
+    act(steve, run_id, type="end_round")
+    rate(steve, run_id, 400, round="final", cat=0, row=0, note="too soon")
+    act(steve, run_id, type="set_wager", amount=0)
+    act(steve, run_id, type="reveal")
+    rate(steve, run_id, 400, round="final", cat=1, row=0, note="bad cell")
+    act(steve, run_id, type="grade", correct=True)
+    assert store_of(steve).get_solo_run(run_id, STEVE).status == "finished"
+
+    rate(steve, run_id, round="single", cat=cat, row=row, scores={"difficulty": 1})
+    body = rate(steve, run_id, round="final", cat=0, row=0, note="great final")
+    assert body["rating"]["outcome"] == "right"
+    dd, fin = store_of(steve).list_run_ratings(run_id, STEVE)
+    assert dd.snapshot["daily_double"] is True and dd.snapshot["wager"] == 300
+    assert dd.outcome == "wrong" and dd.buzz_ms is None
+    assert fin.snapshot["response"] == "SECRET-FINAL-RESPONSE" and fin.snapshot["value"] is None
+    listed = steve.get(f"{API}/runs/{run_id}/ratings").json()
+    assert [(i["round"], i["rated"]) for i in listed["clues"]] == [
+        ("single", True),
+        ("final", True),
+    ]
+    assert listed["clues"][1]["response"] == "SECRET-FINAL-RESPONSE"
+
+
+def test_ratings_abandoned_and_other_users(app_client: TestClient) -> None:
+    steve = as_user(app_client, STEVE)
+    run_id = new_run(steve)["run"]["id"]
+    act(steve, run_id, type="reveal_all_categories")
+    act(steve, run_id, type="pick", round="single", category=0, row=0)
+    act(steve, run_id, type="skip")
+    rate(steve, run_id, round="single", cat=0, row=0, scores={"fun": 1})
+
+    other = as_user(app_client, OTHER)
+    assert other.get(f"{API}/runs/{run_id}/ratings").json() == {"error": "no such run"}
+    r = other.put(f"{API}/runs/{run_id}/ratings", json={"round": "single", "cat": 0, "row": 0})
+    assert r.status_code == 404
+
+    steve = as_user(app_client, STEVE)
+    steve.post(f"{API}/runs/{run_id}/abandon")
+    err = rate(steve, run_id, 409, round="single", cat=0, row=0, scores={"fun": 2})
+    assert "abandoned" in err["error"]
+    listed = steve.get(f"{API}/runs/{run_id}/ratings").json()  # still readable
+    assert listed["ratings"][0]["scores"] == {"fun": 1}
+
+
+def test_rating_put_needs_scores_and_note(steve: TestClient, clock: FakeClock) -> None:
+    run_id = new_run(steve)["run"]["id"]
+    act(steve, run_id, type="reveal_all_categories")
+    act(steve, run_id, type="pick", round="single", category=0, row=0)
+    clock.advance(clue_reading(steve, 0, 0) + 0.75)
+    act(steve, run_id, type="buzz")
+    act(steve, run_id, type="reveal")
+    rate(steve, run_id, round="single", cat=0, row=0, scores={"fun": 2}, note="great")
+    for partial in ({"scores": {"fun": 3}}, {"note": "x"}):
+        r = steve.put(
+            f"{API}/runs/{run_id}/ratings", json={"round": "single", "cat": 0, "row": 0, **partial}
+        )
+        assert r.status_code == 400, r.text
+    listed = steve.get(f"{API}/runs/{run_id}/ratings").json()
+    assert listed["ratings"][0]["scores"] == {"fun": 2}
+    assert listed["ratings"][0]["note"] == "great"
