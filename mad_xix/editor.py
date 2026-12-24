@@ -32,7 +32,16 @@ from .content import (
     apply_team_names,
     clue_value,
 )
-from .store import ActiveGame, StoreError
+from .store import (
+    MAX_PROFILE_BYTES,
+    SCORE_MAX,
+    SCORE_MIN,
+    ActiveGame,
+    ClueRating,
+    RatingDimension,
+    RatingError,
+    StoreError,
+)
 from .theme import (
     THEME_SLOTS,
     apply_theme,
@@ -68,6 +77,16 @@ INSTRUCTIONS = (
     "are derived from the row. Daily Doubles: 1 in single, 2 in double (unset ones are placed "
     "randomly). Tools default to the active game (the one being played) when `game` is omitted; "
     "editing it mid-game is safe and only changes the text. " + TERMS
+)
+
+RATING_SCALE = (
+    "Clue ratings come from Steve's solo runs (phone sliders on a revealed clue). Each "
+    "dimension is a 7-stop slider scored -3..+3: -3 = the dimension's `low_label`, +3 = its "
+    "`high_label`. The center is 0 = not set, so 0 never appears in stored scores: a rating "
+    "holds only the sliders he moved (plus an optional free-text note, which outranks the "
+    "numbers). Difficulty-style dimensions (`relative_to_value`) are judged relative to the "
+    "clue's dollar value: +3 = 'too hard for $N', not hard in absolute terms. Ratings, "
+    "dimensions and the taste profile are global (not per user)."
 )
 
 RoundArg = Annotated[
@@ -786,5 +805,275 @@ def build_editor(get_active: Callable[[], ActiveGame]) -> MCPServer:
         problems = g.validate()
         warnings = g.warnings()
         return {"game_id": gid, "ready": not problems, "problems": problems, "warnings": warnings}
+
+    # ---- clue ratings + taste profile (Z91-1062; spec 2026-12-24-solo-clue-ratings) -----------
+
+    def dim_label(dims: dict[str, RatingDimension], key: str) -> str:
+        d = dims.get(key)
+        if d is None:
+            return key
+        return f"{d.label} (hidden)" if d.hidden else d.label
+
+    def rating_item(r: ClueRating, dims: dict[str, RatingDimension]) -> dict[str, Any]:
+        return {
+            "id": r.id,
+            "round": r.round,
+            "category": r.cat + 1 if r.round != "final" else 0,
+            "row": r.row + 1 if r.round != "final" else 0,
+            "snapshot": r.snapshot,
+            "outcome": r.outcome,
+            "buzz_ms": r.buzz_ms,
+            "scores": {dim_label(dims, k): v for k, v in r.scores.items()},
+            "note": r.note,
+            "game_id": r.game_id,
+            "run_id": r.run_id,
+            "created_at": r.created_at,
+            "updated_at": r.updated_at,
+        }
+
+    def short(text: Any, n: int = 120) -> str:
+        t = " ".join(str(text or "").split())
+        return t if len(t) <= n else t[: n - 1] + "…"
+
+    def ratings_summary(rows: list[ClueRating], dims: dict[str, RatingDimension]) -> dict[str, Any]:
+        per: dict[str, list[tuple[int, ClueRating]]] = {}
+        for r in rows:
+            for k, v in r.scores.items():
+                per.setdefault(k, []).append((v, r))
+
+        def brief(v: int, r: ClueRating) -> dict[str, Any]:
+            snap = r.snapshot
+            return {
+                "id": r.id,
+                "score": v,
+                "category": snap.get("category_title"),
+                "value": snap.get("value"),
+                "clue": short(snap.get("clue")),
+                "response": short(snap.get("response"), 60),
+            }
+
+        order = {k: i for i, k in enumerate(dims)}
+        out: dict[str, Any] = {}
+        for k in sorted(per, key=lambda k: (order.get(k, len(order)), k)):
+            vals = per[k]
+            ranked = sorted(vals, key=lambda t: (t[0], -t[1].updated_at))
+            low = [brief(v, r) for v, r in ranked if v < 0][:3]
+            high = [brief(v, r) for v, r in reversed(ranked) if v > 0][:3]
+            out[dim_label(dims, k)] = {
+                "key": k,
+                "rated": len(vals),
+                "average": round(sum(v for v, _ in vals) / len(vals), 2),
+                "lowest": low,
+                "highest": high,
+            }
+        return {
+            "count": len(rows),
+            "with_note": sum(1 for r in rows if r.note),
+            "dimensions": out,
+        }
+
+    def all_dims() -> dict[str, RatingDimension]:
+        return {d.key: d for d in get_active().store.list_rating_dimensions(include_hidden=True)}
+
+    @mcp.tool(
+        description="List the clue-rating dimensions (the sliders on Steve's solo phone page) in "
+        "display order: key, label, low_label (-3 end), high_label (+3 end), position, "
+        "relative_to_value, hidden. Hidden ones are off the phone but their ratings stay "
+        "readable; pass include_hidden to see them. " + RATING_SCALE
+    )
+    async def list_rating_dimensions(
+        include_hidden: Annotated[bool, Field(description="Also list hidden dimensions")] = False,
+    ) -> dict[str, Any]:
+        dims = get_active().store.list_rating_dimensions(include_hidden=include_hidden)
+        return {"dimensions": [d.to_dict() | {"hidden": d.hidden} for d in dims]}
+
+    @mcp.tool(
+        description="Create a rating dimension (new `key`: needs low_label and high_label; label "
+        "defaults from the key, it goes last unless `position` is given) or change an existing "
+        "one (only the fields passed change; a key is never renamed or reused). Either way a "
+        "hidden dimension is shown again. It appears on the phone from the next reveal, no "
+        "deploy. Example: 'add a wordplay dimension, flat to clever' = key 'wordplay', "
+        "low_label 'flat', high_label 'clever'. " + RATING_SCALE
+    )
+    async def set_rating_dimension(
+        key: Annotated[str, Field(description="Stable slug: a-z, 0-9, _ (letter first, max 32)")],
+        label: Annotated[str | None, Field(description="Shown name, e.g. 'Wordplay'")] = None,
+        low_label: Annotated[str | None, Field(description="The -3 end, e.g. 'flat'")] = None,
+        high_label: Annotated[str | None, Field(description="The +3 end, e.g. 'clever'")] = None,
+        position: Annotated[int | None, Field(description="Display order (lower first)")] = None,
+        relative_to_value: Annotated[
+            bool | None,
+            Field(description="True for difficulty-style dimensions judged against the value"),
+        ] = None,
+    ) -> dict[str, Any]:
+        try:
+            d = get_active().store.set_rating_dimension(
+                key,
+                label=label,
+                low_label=low_label,
+                high_label=high_label,
+                position=position,
+                relative_to_value=relative_to_value,
+            )
+        except (RatingError, StoreError) as e:
+            raise ToolError(str(e)) from e
+        return {"ok": True, "dimension": d.to_dict() | {"hidden": d.hidden}}
+
+    @mcp.tool(
+        description="Hide a rating dimension: it leaves the phone sliders, but nothing is "
+        "deleted; its ratings stay and get_clue_ratings still returns them (label marked "
+        "'(hidden)'). set_rating_dimension on the key shows it again."
+    )
+    async def hide_rating_dimension(
+        key: Annotated[str, Field(description="Dimension key")],
+    ) -> dict[str, Any]:
+        try:
+            d = get_active().store.hide_rating_dimension(key)
+        except StoreError as e:
+            raise ToolError(str(e)) from e
+        return {"ok": True, "dimension": d.to_dict() | {"hidden": d.hidden}}
+
+    @mcp.tool(
+        description="Read Steve's clue ratings, newest `updated_at` first, `limit` per page; "
+        "pass the returned `next_cursor` (null at the end) to get the next page with the same "
+        "filters. Each item: the clue `snapshot` as it was revealed (game_name, round, "
+        "category_title, category_intro, value, daily_double, wager, clue, response, note), "
+        "`outcome` (right / wrong / unanswered / null), `buzz_ms` (buzzers open to his winning "
+        "buzz; null for no buzz, Daily Doubles and Final), `scores` keyed by dimension label "
+        "('(hidden)' marks a hidden one), his `note`, `created_at` / `updated_at` (epoch "
+        "seconds). The first page (no cursor) also carries a `summary` of every matching "
+        "rating: count, per-dimension averages and the most extreme low/high ones. Filters: "
+        "`since` (epoch seconds, or 'last_refresh' = the current taste profile's "
+        "refreshed_through; all ratings before the first profile), `game`, `dimension` (key or "
+        "label) with optional `min` / `max` scores, `has_note`. " + RATING_SCALE
+    )
+    async def get_clue_ratings(
+        since: Annotated[
+            float | str | None,
+            Field(description="Epoch seconds (exclusive) or 'last_refresh'"),
+        ] = None,
+        game: Annotated[
+            int | str | None,
+            Field(description="Game id or exact name; omit for every game (and deleted ones)"),
+        ] = None,
+        dimension: Annotated[
+            str | None, Field(description="Only ratings that scored this dimension (key or label)")
+        ] = None,
+        min: Annotated[  # noqa: A002 - the spec's argument name
+            int | None, Field(ge=SCORE_MIN, le=SCORE_MAX, description="Lowest score (-3..3)")
+        ] = None,
+        max: Annotated[  # noqa: A002
+            int | None, Field(ge=SCORE_MIN, le=SCORE_MAX, description="Highest score (-3..3)")
+        ] = None,
+        has_note: Annotated[
+            bool | None, Field(description="True: only with a note; false: only without")
+        ] = None,
+        limit: Annotated[int, Field(ge=1, le=500, description="Page size (1-500)")] = 100,
+        cursor: Annotated[str | None, Field(description="next_cursor from the last page")] = None,
+    ) -> dict[str, Any]:
+        store = get_active().store
+        dims = all_dims()
+        since_ts: float | None
+        if since is None or since == "":
+            since_ts = None
+        elif since == "last_refresh":
+            prof = store.latest_taste_profile()
+            since_ts = None if prof is None else prof.refreshed_through
+        elif isinstance(since, str):
+            try:
+                since_ts = float(since)
+            except ValueError as e:
+                raise ToolError("since must be epoch seconds or 'last_refresh'") from e
+        else:
+            since_ts = float(since)
+        dim_key = None
+        if dimension:
+            if dimension in dims:
+                dim_key = dimension
+            else:
+                hit = [k for k, d in dims.items() if d.label.casefold() == dimension.casefold()]
+                if not hit:
+                    keys = ", ".join(dims)
+                    raise ToolError(f"unknown rating dimension {dimension!r}; keys: {keys}")
+                dim_key = hit[0]
+        filters: dict[str, Any] = {
+            "since": since_ts,
+            "game_id": None if game is None or game == "" else resolve(game),
+            "dimension": dim_key,
+            "min_score": min,
+            "max_score": max,
+            "has_note": has_note,
+        }
+        try:
+            items, nxt = store.list_clue_ratings(**filters, limit=limit, cursor=cursor)
+            out: dict[str, Any] = {
+                "since": since_ts,
+                "items": [rating_item(r, dims) for r in items],
+                "next_cursor": nxt,
+            }
+            if not cursor:
+                every: list[ClueRating] = []
+                page: str | None = None
+                while True:
+                    got, page = store.list_clue_ratings(**filters, limit=500, cursor=page)
+                    every += got
+                    if page is None:
+                        break
+                out["summary"] = ratings_summary(every, dims)
+        except RatingError as e:
+            raise ToolError(str(e)) from e
+        return out
+
+    @mcp.tool(
+        description="Steve's current clue-taste profile: `body` (Markdown; his standing "
+        "preferences for writing clues), `version`, `refreshed_through` (the newest rating "
+        "updated_at the profile covers), `created_at`, and `ratings_since_refresh` (ratings "
+        "saved or changed since then: 25 or more means a refresh is due). Before the first "
+        "save the body is empty and version null. " + RATING_SCALE
+    )
+    async def get_taste_profile() -> dict[str, Any]:
+        store = get_active().store
+        prof = store.latest_taste_profile()
+        since = None if prof is None else prof.refreshed_through
+        base = (
+            {"body": "", "version": None, "refreshed_through": None, "created_at": None}
+            if prof is None
+            else prof.to_dict()
+        )
+        return base | {"ratings_since_refresh": store.count_clue_ratings(since=since)}
+
+    @mcp.tool(
+        description="Save a new version of Steve's clue-taste profile (append-only; the old ones "
+        "stay in get_taste_profile_history). Show Steve the changes and get his OK before "
+        "calling. `body` is the whole Markdown profile (max "
+        f"{MAX_PROFILE_BYTES // 1024} KB; aim for under ~15 KB): '# Steve's clue taste (vN, "
+        "through <date>, from N ratings)' then '## Principles', '## Calibration', '## Loved', "
+        "'## Avoid', '## Open questions'. `refreshed_through` = the `updated_at` of the newest "
+        "rating this refresh covered (so get_clue_ratings(since='last_refresh') starts after "
+        "it). To roll back, save an old version's body again."
+    )
+    async def save_taste_profile(
+        body: Annotated[str, Field(description="The full Markdown profile")],
+        refreshed_through: Annotated[
+            float | None,
+            Field(description="updated_at (epoch seconds) of the newest rating covered"),
+        ],
+    ) -> dict[str, Any]:
+        try:
+            prof = get_active().store.save_taste_profile(body, refreshed_through)
+        except RatingError as e:
+            raise ToolError(str(e)) from e
+        return {"ok": True} | prof.to_dict()
+
+    @mcp.tool(
+        description="Past taste-profile versions, newest first (body, version, "
+        "refreshed_through, created_at), for comparing or rolling back (save an old body "
+        "again with save_taste_profile)."
+    )
+    async def get_taste_profile_history(
+        limit: Annotated[int, Field(ge=1, le=100, description="How many versions")] = 5,
+    ) -> dict[str, Any]:
+        rows = get_active().store.taste_profile_history(limit)
+        return {"versions": [p.to_dict() for p in rows]}
 
     return mcp

@@ -27,7 +27,8 @@ GAME_ENV := MAD_XIX_PORT=$(MAD_XIX_PORT) MAD_XIX_DB=$(MAD_XIX_DB)
 
 .PHONY: help install lint format typecheck test check css css-watch game-css game-css-watch \
 	serve dev seed-demo synth diff-site deploy-site site-url \
-	game-secrets deploy-game diff-game export-game destroy-game seed-demo-game seed-rehearsal-game \
+	game-secrets deploy-game diff-game export-game import-ratings destroy-game seed-demo-game \
+	seed-rehearsal-game \
 	activate-game smoke-prod game-run game-url
 
 help:
@@ -116,6 +117,10 @@ deploy-game: game-css ## Deploy/redeploy the game: cdk deploy Z911GameStack, pus
 
 export-game: ## Save every game (clues + live state/scores) from the instance into exports/
 	$(GAME_REMOTE) export ../exports
+
+import-ratings: ## Restore solo clue ratings + taste profile from an export onto the instance: make import-ratings FILE=exports/mad-xix-<ts>.json (idempotent)
+	@test -n "$(FILE)" || { echo "usage: make import-ratings FILE=exports/mad-xix-<ts>.json"; exit 1; }
+	$(GAME_REMOTE) import-ratings $(abspath $(FILE))
 
 destroy-game: game-css ## export-game, detach the game from CloudFront (deploy-site, no origin), then cdk destroy Z911GameStack. SKIP_EXPORT=1 to skip the export
 	$(if $(SKIP_EXPORT),,@$(MAKE) --no-print-directory export-game)

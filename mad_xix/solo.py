@@ -39,6 +39,15 @@ to ``final_revealed``.
 
 Privacy: ``view()`` carries a clue's ``response`` / ``note`` only once it is revealed in this run
 (the Final's only at ``final_revealed``), never a hidden category's title or intro.
+
+Revealed-clue copy (Z91-1060, for clue ratings): when a clue's response is revealed (``reveal``,
+a no-buzz/``skip`` ending, the Final reveal) the run copies ``category_title, category_intro,
+clue, response, note`` (``ClueCopy``) into that cell's record (``Cell.copy``; the Final's into
+``SoloState.final_copy``), so later game edits never change what a rating refers to. A winning
+buzz records ``buzz_ms`` (ms since the buzz window opened) on the current clue and its cell; a
+Daily Double's wager is kept on the cell too. ``revealed_clue()`` reads them back (old snapshots
+without a copy fall back to live content). The copies are snapshot-only: ``view()`` never
+carries them.
 """
 
 from __future__ import annotations
@@ -155,6 +164,8 @@ RoundName = Literal["single", "double", "final"]
 SoloOutcome = Literal["correct", "wrong", "unanswered"]
 _OUTCOMES: frozenset[str] = frozenset({"correct", "wrong", "unanswered"})
 FINAL_KEY = "final"
+# Engine outcome -> the word clue ratings store (``clue_ratings.outcome``).
+RATING_OUTCOMES: dict[str, str] = {"correct": "right", "wrong": "wrong", "unanswered": "unanswered"}
 
 SOLO_ACTIONS = frozenset(
     {
@@ -188,16 +199,64 @@ class Timer:
 
 
 @dataclass
+class ClueCopy:
+    """The clue as it was revealed in this run (text only)."""
+
+    category_title: str = ""
+    category_intro: str = ""
+    clue: str = ""
+    response: str = ""
+    note: str = ""
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "category_title": self.category_title,
+            "category_intro": self.category_intro,
+            "clue": self.clue,
+            "response": self.response,
+            "note": self.note,
+        }
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> ClueCopy:
+        if not isinstance(d, Mapping):
+            raise TypeError("expected an object")
+        vals = {k: d.get(k, "") for k in _COPY_FIELDS}
+        if not all(isinstance(v, str) for v in vals.values()):
+            raise TypeError("expected text")
+        return cls(**vals)
+
+
+_COPY_FIELDS = ("category_title", "category_intro", "clue", "response", "note")
+
+
+@dataclass
 class Cell:
     outcome: SoloOutcome | None = None  # None: picked, not (yet / any more) graded
     delta: int = 0
+    copy: ClueCopy | None = None  # set when the response is revealed
+    buzz_ms: int | None = None  # winning buzz, ms after the buzz window opened
+    wager: int | None = None  # Daily Double wager (kept for ratings made later)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"outcome": self.outcome, "delta": self.delta}
+        return {
+            "outcome": self.outcome,
+            "delta": self.delta,
+            "copy": None if self.copy is None else self.copy.to_dict(),
+            "buzz_ms": self.buzz_ms,
+            "wager": self.wager,
+        }
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> Cell:
-        return cls(_outcome(d.get("outcome")), _int(d.get("delta", 0)))
+        # Fields added in Z91-1060 load tolerantly: bad or missing -> None.
+        return cls(
+            _outcome(d.get("outcome")),
+            _int(d.get("delta", 0)),
+            copy=_load_or_none(ClueCopy.from_dict, d.get("copy")),
+            buzz_ms=_try(lambda: _ms(d["buzz_ms"]), None),
+            wager=_try(lambda: _int(d["wager"]), None),
+        )
 
 
 @dataclass
@@ -209,6 +268,7 @@ class CurrentClue:
     wager: int | None = None
     revealed: bool = False
     outcome: SoloOutcome | None = None
+    buzz_ms: int | None = None  # winning buzz, ms after the buzz window opened
 
     @property
     def key(self) -> str:
@@ -227,6 +287,7 @@ class CurrentClue:
             "wager": self.wager,
             "revealed": self.revealed,
             "outcome": self.outcome,
+            "buzz_ms": self.buzz_ms,
         }
 
     @classmethod
@@ -246,6 +307,7 @@ class CurrentClue:
             wager=None if wager is None else _int(wager),
             revealed=bool(d.get("revealed", False)),
             outcome=_outcome(d.get("outcome")),
+            buzz_ms=_try(lambda: _ms(d["buzz_ms"]), None),
         )
 
 
@@ -280,6 +342,7 @@ class SoloState:
     buzz_locked_until: float | None = None  # early-buzz lockout deadline (current clue)
     final_wager: int | None = None
     final_outcome: SoloOutcome | None = None
+    final_copy: ClueCopy | None = None  # the Final as revealed in this run
     undo: list[GradeRecord] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -297,6 +360,7 @@ class SoloState:
             "buzz_locked_until": self.buzz_locked_until,
             "final_wager": self.final_wager,
             "final_outcome": self.final_outcome,
+            "final_copy": None if self.final_copy is None else self.final_copy.to_dict(),
             "undo": [r.to_dict() for r in self.undo],
         }
 
@@ -333,6 +397,7 @@ class SoloState:
         s.buzz_locked_until = _try(lambda: _num(d["buzz_locked_until"]), None)
         s.final_wager = _try(lambda: _int(d["final_wager"]), None)
         s.final_outcome = _try(lambda: _outcome(d["final_outcome"]), None)
+        s.final_copy = _load_or_none(ClueCopy.from_dict, d.get("final_copy"))
         undo: list[GradeRecord] = []
         raw_undo = d.get("undo")
         if isinstance(raw_undo, list):
@@ -367,6 +432,8 @@ class SoloState:
                 self.phase = SoloPhase.FINAL_WAGER
             if self.phase != SoloPhase.FINAL_WAGER and self.final_wager is None:
                 self.phase = SoloPhase.FINAL_WAGER
+            if self.phase in (SoloPhase.FINAL_WAGER, SoloPhase.FINAL_ANSWERING):
+                self.final_copy = None  # not revealed yet
             if self.phase == SoloPhase.FINAL_WAGER:
                 self.final_outcome = None
             if self.phase == SoloPhase.FINISHED and self.final_outcome is None:
@@ -404,6 +471,8 @@ class SoloState:
             cur.wager = None
         if self.phase == SoloPhase.REVEALED:
             cur.revealed = True
+        elif not cur.revealed:
+            self.played[cur.key].copy = None  # not revealed yet
         self._fit_timer()
         if self.phase in (SoloPhase.READING, SoloPhase.OPEN) and self.timer is None:
             # Can't resume a clock we don't have: the clue goes unanswered.
@@ -417,7 +486,8 @@ class SoloState:
         self.timer = None
         self.buzz_locked_until = None
         cur.revealed, cur.outcome = True, "unanswered"
-        self.played[cur.key] = Cell("unanswered", 0)
+        cell = self.played.setdefault(cur.key, Cell())
+        cell.outcome, cell.delta = "unanswered", 0
         self.phase = SoloPhase.REVEALED
 
     def _fit_timer(self) -> None:
@@ -455,6 +525,13 @@ def _int(value: object) -> int:
     if isinstance(value, float) and value.is_integer():
         return int(value)
     raise TypeError("expected a whole number")
+
+
+def _ms(value: object) -> int:
+    n = _int(value)
+    if n < 0:
+        raise ValueError("negative duration")
+    return n
 
 
 def _outcome(value: object) -> SoloOutcome | None:
@@ -508,6 +585,8 @@ class SoloRun:
         self._settings = solo_settings_from(settings or {})
         self._now = now
         self._rng = rng or random.Random()
+        # A restore may have ended a clue on load (``_repair`` -> unanswered): copy it now.
+        self._capture()
 
     @classmethod
     def new(
@@ -586,6 +665,7 @@ class SoloRun:
                 s.timer = self._timer(SoloTimer.BUZZ_WINDOW, "buzz_window", start=t.deadline)
             elif t.kind == SoloTimer.BUZZ_WINDOW:
                 s.mark_unanswered()
+                self._capture()
             else:  # answer / Final clock: time's up, the clock never grades
                 s.timer = None
                 s.times_up = True
@@ -680,6 +760,12 @@ class SoloRun:
         if s.phase == SoloPhase.OPEN:
             if s.buzz_locked_until is not None:
                 return SoloBuzz.LOCKED_OUT
+            window = s.timer
+            if window is not None and s.current is not None:
+                opened = window.deadline - window.duration
+                ms = max(0, round((now - opened) * 1000))
+                s.current.buzz_ms = ms
+                s.played.setdefault(s.current.key, Cell()).buzz_ms = ms
             s.phase = SoloPhase.ANSWERING
             s.timer = self._timer(SoloTimer.ANSWER, "answer", start=now)
             return SoloBuzz.WON
@@ -698,6 +784,7 @@ class SoloRun:
         if self._state.phase not in (SoloPhase.READING, SoloPhase.OPEN):
             raise GameError("nothing to skip right now")
         self._state.mark_unanswered()
+        self._capture()
 
     def set_wager(self, amount: int) -> None:
         self.settle()
@@ -737,10 +824,12 @@ class SoloRun:
             s.current.revealed = True
             s.timer = None
             s.phase = SoloPhase.REVEALED
+            self._capture()
             return
         if s.phase == SoloPhase.FINAL_ANSWERING:
             s.timer = None
             s.phase = SoloPhase.FINAL_REVEALED
+            self._capture()
             return
         raise GameError("nothing to reveal right now")
 
@@ -756,7 +845,8 @@ class SoloRun:
             amount = cur.wager if cur.daily_double and cur.wager is not None else cur.value
             delta = amount if correct else -amount
             cur.outcome = outcome
-            s.played[cur.key] = Cell(outcome, delta)
+            cell = s.played.setdefault(cur.key, Cell())
+            cell.outcome, cell.delta = outcome, delta
             s.score += delta
             s.undo.append(GradeRecord(cur.key, delta, outcome))
             return
@@ -806,13 +896,95 @@ class SoloRun:
             if s.phase == SoloPhase.FINISHED:
                 s.phase = SoloPhase.FINAL_REVEALED
         else:
-            s.played[rec.key] = Cell()
+            cell = s.played.setdefault(rec.key, Cell())
+            cell.outcome, cell.delta = None, 0  # stays played; copy / buzz time kept
             cur = s.current
             if cur is not None and cur.key == rec.key and s.phase == SoloPhase.REVEALED:
                 cur.outcome = None
         self._clamp_wagers()
 
     # ---- internals -------------------------------------------------------------------------
+
+    def _capture(self) -> None:
+        """Copy the clue just revealed into its record (see module docstring)."""
+        s = self._state
+        if s.round == "final":
+            if s.phase in (SoloPhase.FINAL_REVEALED, SoloPhase.FINISHED) and s.final_copy is None:
+                s.final_copy = self._live_copy("final", 0, 0)
+            return
+        cur = s.current
+        if cur is None or not cur.revealed:
+            return
+        cell = s.played.setdefault(cur.key, Cell())
+        if cell.copy is None:
+            cell.copy = self._live_copy(cur.round, cur.cat, cur.row)
+        if cur.buzz_ms is not None:
+            cell.buzz_ms = cur.buzz_ms
+        if cur.daily_double:
+            cell.wager = cur.wager
+
+    def _live_copy(self, round_name: RoundName, cat: int, row: int) -> ClueCopy:
+        if round_name == "final":
+            fin = self._game.final
+            return ClueCopy(fin.category, "", fin.clue, fin.response, fin.note)
+        category = self._game.round(round_name).categories[cat]
+        clue = category.clues[row]
+        return ClueCopy(category.title, category.intro, clue.clue, clue.response, clue.note)
+
+    def revealed_clue(self, round_name: RoundName, cat: int, row: int) -> dict[str, Any] | None:
+        """A clue already revealed in this run, as a rating snapshot needs it (``None`` if it
+        hasn't been revealed): ``round, cat, row, category_title, category_intro, value,
+        daily_double, wager, clue, response, note, outcome, buzz_ms``. Text comes from the run's
+        copy; an old snapshot without one falls back to live content. ``outcome`` uses the
+        engine's words (``correct``/``wrong``/``unanswered``/``None``; ``RATING_OUTCOMES`` maps
+        them). The Final is ``("final", 0, 0)`` with ``value`` None and ``buzz_ms`` None."""
+        s = self._state
+        if round_name == "final":
+            if (cat, row) != (0, 0) or s.round != "final":
+                return None
+            if s.phase not in (SoloPhase.FINAL_REVEALED, SoloPhase.FINISHED):
+                return None
+            copy = s.final_copy or self._live_copy("final", 0, 0)
+            return {
+                "round": "final",
+                "cat": 0,
+                "row": 0,
+                **copy.to_dict(),
+                "value": None,
+                "daily_double": False,
+                "wager": s.final_wager,
+                "outcome": s.final_outcome,
+                "buzz_ms": None,
+            }
+        if not (0 <= cat < NUM_CATEGORIES and 0 <= row < NUM_ROWS):
+            return None
+        key = cell_key(round_name, cat, row)
+        cell = s.played.get(key)
+        if cell is None:
+            return None
+        cur = s.current if s.current is not None and s.current.key == key else None
+        if cur is not None and not cur.revealed:
+            return None  # picked, response not shown yet
+        if cur is None and cell.copy is None and cell.outcome is None:
+            return None  # no proof it was ever revealed (e.g. a clue dropped by _repair)
+        copy = cell.copy or self._live_copy(round_name, cat, row)
+        dd = key in s.daily_doubles.get(round_name, [])
+        wager = cell.wager
+        if cur is not None and cur.daily_double:
+            wager = cur.wager
+        if dd and wager is None and cell.delta:
+            wager = abs(cell.delta)  # old snapshot: the graded delta is the wager
+        return {
+            "round": round_name,
+            "cat": cat,
+            "row": row,
+            **copy.to_dict(),
+            "value": clue_value(round_name, row),
+            "daily_double": dd,
+            "wager": wager if dd else None,
+            "outcome": cell.outcome,
+            "buzz_ms": None if dd else cell.buzz_ms,
+        }
 
     def _require(self, *phases: SoloPhase) -> None:
         if self._state.phase not in phases:

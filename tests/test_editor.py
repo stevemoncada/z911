@@ -71,6 +71,13 @@ def test_tool_list_and_descriptions_explain_clue_vs_response() -> None:
             "delete_game",
             "reset_game",
             "import_game",
+            "list_rating_dimensions",
+            "set_rating_dimension",
+            "hide_rating_dimension",
+            "get_clue_ratings",
+            "get_taste_profile",
+            "save_taste_profile",
+            "get_taste_profile_history",
         }
         for name in ("set_category", "update_clue", "set_final", "set_tiebreaker", "get_game"):
             desc = tools[name].description or ""
@@ -616,3 +623,209 @@ def test_import_game_is_strict_and_all_or_nothing() -> None:
         assert len((await call(c, "list_games"))["games"]) == before
 
     run(body)
+
+
+# ---- clue ratings + taste profile (Z91-1062) ---------------------------------------------------
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.t = 1_700_000_000.0
+
+    def __call__(self) -> float:
+        self.t += 1.0
+        return self.t
+
+
+def run_ratings(body: Fn) -> None:
+    async def main() -> None:
+        store = GameStore(":memory:", clock=_Clock())
+        store.set_active_game(store.create_game("Party", make_game()))
+        active = open_active_engine(store, ManualScheduler())
+        async with Client(build_editor(lambda: active)) as c:
+            await body(c, active)
+        store.close()
+
+    asyncio.run(asyncio.wait_for(main(), 20))
+
+
+def _rate(
+    active: ActiveGame,
+    *,
+    cat: int,
+    row: int = 0,
+    scores: dict[str, int],
+    note: str = "",
+    run_id: int | None = None,
+    game_id: int | None = None,
+) -> Any:
+    return active.store.save_clue_rating(
+        user_id=f"user{cat}",  # global: every user's ratings come back
+        run_id=run_id,
+        game_id=game_id,
+        round="single",
+        cat=cat,
+        row=row,
+        snapshot={
+            "game_name": "Party",
+            "category_title": f"Cat {cat}",
+            "value": 200 * (row + 1),
+            "clue": f"Clue {cat}",
+            "response": f"Resp {cat}",
+        },
+        outcome="right",
+        buzz_ms=900,
+        scores=scores,
+        note=note,
+    )
+
+
+def test_rating_tools_listed_with_scale_in_descriptions() -> None:
+    async def body(c: Client, _a: ActiveGame) -> None:
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+        for name in (
+            "list_rating_dimensions",
+            "set_rating_dimension",
+            "get_clue_ratings",
+            "get_taste_profile",
+        ):
+            desc = tools[name].description or ""
+            assert "-3..+3" in desc and "0 never appears" in desc, name
+            assert "relative to the clue's dollar value" in desc, name
+        assert "get his OK" in (tools["save_taste_profile"].description or "")
+        assert {"hide_rating_dimension", "get_taste_profile_history"} <= set(tools)
+
+    run(body)
+
+
+def test_dimensions_list_create_update_hide_and_show_again() -> None:
+    async def body(c: Client, _a: ActiveGame) -> None:
+        dims = (await call(c, "list_rating_dimensions"))["dimensions"]
+        assert [d["key"] for d in dims] == [
+            "difficulty",
+            "obscurity",
+            "category_fit",
+            "fairness",
+            "fun",
+        ]
+        assert dims[0]["relative_to_value"] is True and dims[0]["hidden"] is False
+
+        new = await call(
+            c, "set_rating_dimension", key="wordplay", low_label="flat", high_label="clever"
+        )
+        assert new["dimension"]["label"] == "Wordplay" and new["dimension"]["position"] == 5
+        assert "low_label" in await fails(c, "set_rating_dimension", key="other", label="X")
+        assert "slug" in await fails(c, "set_rating_dimension", key="Bad Key", low_label="a")
+
+        upd = await call(c, "set_rating_dimension", key="fun", high_label="adored")
+        assert upd["dimension"]["high_label"] == "adored" and upd["dimension"]["low_label"] == "meh"
+
+        await call(c, "hide_rating_dimension", key="fun")
+        assert "fun" not in [
+            d["key"] for d in (await call(c, "list_rating_dimensions"))["dimensions"]
+        ]
+        shown = await call(c, "list_rating_dimensions", include_hidden=True)
+        assert next(d for d in shown["dimensions"] if d["key"] == "fun")["hidden"] is True
+        assert "no rating dimension" in await fails(c, "hide_rating_dimension", key="nope")
+
+        again = await call(c, "set_rating_dimension", key="fun")
+        assert again["dimension"]["hidden"] is False
+
+    run(body)
+
+
+def test_get_clue_ratings_filters_paging_summary_and_hidden_labels() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        gid = active.game_id
+        other = active.store.create_game("Other", make_game())
+        _rate(active, cat=0, scores={"fun": 3, "difficulty": -2}, game_id=gid)
+        _rate(active, cat=1, scores={"fun": -3}, note="  groan  ", game_id=gid)
+        _rate(active, cat=2, scores={"fairness": 1}, game_id=other)
+        _rate(active, cat=3, scores={"fun": 1}, note="ok")
+
+        first = await call(c, "get_clue_ratings", limit=3)
+        assert [i["snapshot"]["clue"] for i in first["items"]] == ["Clue 3", "Clue 2", "Clue 1"]
+        assert first["next_cursor"]
+        item = first["items"][2]
+        assert item["category"] == 2 and item["row"] == 1 and item["note"] == "groan"
+        assert item["outcome"] == "right" and item["buzz_ms"] == 900
+        assert item["scores"] == {"Fun": -3}
+
+        summ = first["summary"]
+        assert summ["count"] == 4 and summ["with_note"] == 2
+        fun = summ["dimensions"]["Fun"]
+        assert fun["rated"] == 3 and fun["average"] == 0.33
+        assert [x["clue"] for x in fun["highest"]] == ["Clue 0", "Clue 3"]
+        assert [x["score"] for x in fun["lowest"]] == [-3]
+        assert list(summ["dimensions"]) == ["Difficulty", "Fairness", "Fun"]  # display order
+
+        rest = await call(c, "get_clue_ratings", limit=3, cursor=first["next_cursor"])
+        assert [i["snapshot"]["clue"] for i in rest["items"]] == ["Clue 0"]
+        assert rest["next_cursor"] is None and "summary" not in rest
+
+        by_game = await call(c, "get_clue_ratings", game="Other")
+        assert [i["snapshot"]["clue"] for i in by_game["items"]] == ["Clue 2"]
+        noted = await call(c, "get_clue_ratings", has_note=True)
+        assert {i["snapshot"]["clue"] for i in noted["items"]} == {"Clue 1", "Clue 3"}
+        loved = await call(c, "get_clue_ratings", dimension="Fun", min=1)
+        assert [i["snapshot"]["clue"] for i in loved["items"]] == ["Clue 3", "Clue 0"]
+        assert loved["summary"]["count"] == 2
+        hated = await call(c, "get_clue_ratings", dimension="fun", max=-1)
+        assert [i["snapshot"]["clue"] for i in hated["items"]] == ["Clue 1"]
+        assert "unknown rating dimension" in await fails(c, "get_clue_ratings", dimension="zzz")
+        assert "need a dimension" in await fails(c, "get_clue_ratings", min=1)
+        assert "bad cursor" in await fails(c, "get_clue_ratings", cursor="garbage")
+        await fails(c, "get_clue_ratings", dimension="fun", min=4)
+
+        active.store.hide_rating_dimension("fun")
+        hid = await call(c, "get_clue_ratings", dimension="fun")
+        assert hid["items"][0]["scores"] == {"Fun (hidden)": 1}
+        assert "Fun (hidden)" in hid["summary"]["dimensions"]
+
+    run_ratings(body)
+
+
+def test_since_last_refresh_and_taste_profile_versions() -> None:
+    async def body(c: Client, active: ActiveGame) -> None:
+        empty = await call(c, "get_taste_profile")
+        assert empty == {
+            "body": "",
+            "version": None,
+            "refreshed_through": None,
+            "created_at": None,
+            "ratings_since_refresh": 0,
+        }
+        a = _rate(active, cat=0, scores={"fun": 2})
+        _rate(active, cat=1, scores={"fun": -1})
+        assert (await call(c, "get_taste_profile"))["ratings_since_refresh"] == 2
+        everything = await call(c, "get_clue_ratings", since="last_refresh")
+        assert len(everything["items"]) == 2 and everything["since"] is None
+
+        newest = everything["items"][0]["updated_at"]
+        v1 = await call(c, "save_taste_profile", body="# v1", refreshed_through=newest)
+        assert v1["ok"] and v1["version"] == 1 and v1["refreshed_through"] == newest
+        prof = await call(c, "get_taste_profile")
+        assert prof["body"] == "# v1" and prof["ratings_since_refresh"] == 0
+        assert (await call(c, "get_clue_ratings", since="last_refresh"))["items"] == []
+
+        _rate(active, cat=2, scores={"fairness": 3})
+        _rate(active, cat=0, scores={"fun": 3}, run_id=None)  # a new row (no run): counts too
+        assert a is not None
+        assert (await call(c, "get_taste_profile"))["ratings_since_refresh"] == 2
+        fresh = await call(c, "get_clue_ratings", since="last_refresh")
+        assert [i["snapshot"]["clue"] for i in fresh["items"]] == ["Clue 0", "Clue 2"]
+        assert fresh["summary"]["count"] == 2
+        assert len((await call(c, "get_clue_ratings", since=0))["items"]) == 4
+        assert "epoch seconds" in await fails(c, "get_clue_ratings", since="yesterday")
+
+        await call(c, "save_taste_profile", body="# v2", refreshed_through=None)
+        await call(c, "save_taste_profile", body="# v1", refreshed_through=newest)  # roll back
+        hist = (await call(c, "get_taste_profile_history", limit=2))["versions"]
+        assert [(p["version"], p["body"]) for p in hist] == [(3, "# v1"), (2, "# v2")]
+        assert len((await call(c, "get_taste_profile_history"))["versions"]) == 3
+        assert "KB" in await fails(
+            c, "save_taste_profile", body="x" * (40 * 1024 + 1), refreshed_through=None
+        )
+        assert (await call(c, "get_taste_profile"))["version"] == 3
+
+    run_ratings(body)

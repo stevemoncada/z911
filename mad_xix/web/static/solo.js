@@ -174,8 +174,10 @@
   // ---- HTTP --------------------------------------------------------------------------------
 
   // Resolves {status, body}; 401/403 drop to the gate (and resolve with handled: true).
-  function api(method, path, body) {
+  // `keepalive`: the page may be going away (a rating saved on visibilitychange).
+  function api(method, path, body, keepalive) {
     var opts = { method: method, cache: "no-store", credentials: "same-origin", headers: {} };
+    if (keepalive) opts.keepalive = true;
     if (body !== undefined) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);
@@ -223,6 +225,7 @@
   function route() {
     var id = routeRunId();
     closeSheets();
+    if (id == null || !run || run.id !== id) syncRater(null); // quit / another run: save the rating
     if (id == null) {
       MadXix.applyTheme({});
       run = null;
@@ -350,16 +353,19 @@
       row.append(fresh);
       card.append(row);
       if (g.finished.length) {
-        var past = el("p", "text-xs text-white/60");
-        past.textContent =
-          "Past: " +
-          g.finished
-            .slice(0, 4)
-            .map(function (r) {
-              return shortDate(r.finished_at) + " " + money(r.score);
-            })
-            .join(" · ") +
-          (g.finished.length > 4 ? " …" : "");
+        // past runs open on their results screen, where their clues can be rated
+        var past = el("div", "flex flex-wrap items-center gap-1.5 text-xs text-white/60");
+        past.append(el("span", "", "Past (tap to rate):"));
+        g.finished.slice(0, 6).forEach(function (r) {
+          var chip = el("button", "host-chip solo-past text-white", shortDate(r.finished_at) + " " + money(r.score));
+          chip.type = "button";
+          chip.addEventListener("click", function () {
+            unlock();
+            goRun(r.id);
+          });
+          past.append(chip);
+        });
+        if (g.finished.length > 6) past.append(el("span", "", "…"));
         card.append(past);
       }
       box.append(card);
@@ -527,6 +533,7 @@
     if (!view || !run) return;
     var v = view;
     var ph = v.phase;
+    syncRater(v); // first: leaving a clue saves its rating before anything reloads
     $("round-label").textContent = (run.game_name ? run.game_name + " · " : "") + (ROUND_SHORT[v.round] || "");
     $("score").textContent = money(v.score);
     show($("undo"), !!v.can_undo, null);
@@ -704,6 +711,7 @@
     $("res-final").textContent = fin
       ? "Final: " + (fin.outcome === "correct" ? "right, +" : "wrong, −") + money(fin.wager || 0) + " · " + fin.response
       : "";
+    if (rateListFor !== run.id) loadRateList();
     renderHistory();
     if (!games || !games.some(function (g) { return g.id === run.game_id && g.finished.some(function (f) { return f.id === run.id; }); })) {
       loadGames();
@@ -726,6 +734,300 @@
       li.append(el("span", "font-display tabular-nums", money(f.score)));
       ol.append(li);
     });
+  }
+
+  // ---- clue ratings (spec 2026-12-24-solo-clue-ratings-design.md) ------------------------------
+  // Optional sliders once a response is revealed (revealed / final_revealed), and a "Rate clues"
+  // list + sheet on the results screen. Every slider starts at the center = no opinion; only
+  // moved ones are sent. No Save button: a rating is PUT when its clue is left (Back to board,
+  // the Final's grade, quit, another run), when the sheet closes, and when the page is hidden.
+  // The PUT replaces the whole rating; empty scores + empty note deletes it.
+
+  var dims = null; // active rating dimensions, in order (re-fetched at every new clue)
+  var rater = null; // the revealed screen's rater
+  var rateKey = null; // run/clue the revealed screen's rating block is for (rater may still be loading)
+  var sheetRater = null; // the results sheet's rater
+  var saving = Promise.resolve(); // settles once every rating save sent so far has
+  var rateList = null; // last GET /runs/{id}/ratings for the results list
+  var rateListFor = null; // run id it belongs to
+  var OUTCOME_WORDS = { right: "Right", wrong: "Wrong", unanswered: "No buzz" };
+
+  function loadDims() {
+    return api("GET", "/rating-dimensions").then(function (res) {
+      if (res.status === 200) dims = res.body.dimensions || [];
+      return dims || [];
+    });
+  }
+
+  function dimsSig(list) {
+    return JSON.stringify(
+      (list || []).map(function (d) {
+        return [d.key, d.label, d.low_label, d.high_label, d.relative_to_value];
+      })
+    );
+  }
+
+  function clueKey(t) {
+    return t.round + ":" + t.cat + ":" + t.row;
+  }
+
+  function findRating(list, t) {
+    return (list || []).filter(function (r) {
+      return r.round === t.round && r.cat === t.cat && r.row === t.row;
+    })[0];
+  }
+
+  // Difficulty-style dimensions are judged against the clue's value: "too hard for $600".
+  function highLabel(d, t) {
+    if (!d.relative_to_value) return d.high_label;
+    var what = t.round === "final" ? "Final" : t.daily_double ? "this clue" : money(t.value);
+    return d.high_label + " for " + what;
+  }
+
+  // Canonical form of a rating, to tell whether it changed since it was loaded or saved.
+  function canon(scores, note) {
+    var keys = Object.keys(scores || {})
+      .filter(function (k) {
+        return scores[k];
+      })
+      .sort();
+    return JSON.stringify([
+      keys.map(function (k) {
+        return [k, scores[k]];
+      }),
+      String(note || "").trim(),
+    ]);
+  }
+
+  // Build the sliders + note into `box` for clue `t` ({round, cat, row, value, daily_double}).
+  function makeRater(box, runId, t, list) {
+    clear(box);
+    var r = { runId: runId, t: t, base: canon({}, ""), touched: false, rows: [] };
+    var head = el("div", "mb-1 flex items-center justify-between gap-2");
+    var h = el("p", "text-xs font-semibold uppercase tracking-widest text-white/70", "Rate this clue ");
+    h.append(el("span", "normal-case tracking-normal text-white/50", "(optional)"));
+    var reset = el("button", "host-chip", "Reset");
+    reset.type = "button";
+    head.append(h, reset);
+    box.append(head);
+    list.forEach(function (d) {
+      var wrap = el("div", "solo-rate-dim");
+      wrap.append(el("p", "solo-rate-name", d.label));
+      var input = document.createElement("input");
+      input.type = "range";
+      input.min = "-3";
+      input.max = "3";
+      input.step = "1";
+      input.value = "0";
+      input.className = "solo-rate-range";
+      input.setAttribute("aria-label", d.label + ": " + d.low_label + " to " + highLabel(d, t) + " (center = no opinion)");
+      var ends = el("div", "solo-rate-ends");
+      var lo = el("span", "", d.low_label);
+      var hi = el("span", "text-right", highLabel(d, t));
+      ends.append(lo, hi);
+      wrap.append(input, ends);
+      box.append(wrap);
+      var row = { key: d.key, input: input, lo: lo, hi: hi };
+      r.rows.push(row);
+      input.addEventListener("input", function () {
+        r.touched = true;
+        paint(row);
+      });
+    });
+    var note = document.createElement("input");
+    note.type = "text";
+    note.maxLength = 500;
+    note.placeholder = "Note (optional): what struck you?";
+    note.setAttribute("enterkeyhint", "done");
+    note.setAttribute("aria-label", "Note");
+    note.className = "solo-rate-note mt-1 w-full min-w-0 select-text rounded-xl bg-black/30 px-3 py-2 text-base text-white";
+    note.addEventListener("input", function () {
+      r.touched = true;
+    });
+    note.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") note.blur();
+    });
+    box.append(note);
+    r.note = note;
+
+    function paint(row) {
+      var v = Number(row.input.value);
+      row.input.toggleAttribute("data-set", v !== 0);
+      row.lo.classList.toggle("on", v < 0);
+      row.hi.classList.toggle("on", v > 0);
+    }
+    function setAll(scores, text) {
+      r.rows.forEach(function (row) {
+        var v = scores && scores[row.key];
+        row.input.value = String(v || 0);
+        paint(row);
+      });
+      note.value = text || "";
+    }
+    reset.addEventListener("click", function () {
+      r.touched = true;
+      setAll({}, "");
+    });
+    r.current = function () {
+      var scores = {};
+      r.rows.forEach(function (row) {
+        var v = Number(row.input.value);
+        if (v) scores[row.key] = v;
+      });
+      return { scores: scores, note: note.value.trim() };
+    };
+    r.dirty = function () {
+      var c = r.current();
+      return canon(c.scores, c.note) !== r.base;
+    };
+    // Saved values arrive: show them unless he has already started rating this clue.
+    r.restore = function (saved) {
+      r.base = canon(saved.scores, saved.note);
+      if (!r.touched) setAll(saved.scores, saved.note);
+    };
+    return r;
+  }
+
+  // PUT the rating if it changed since it was loaded/saved. Returns `saving`.
+  function saveRating(r, keepalive) {
+    if (!r || !r.dirty()) return saving;
+    var c = r.current();
+    var before = r.base;
+    var sent = canon(c.scores, c.note);
+    r.base = sent;
+    var body = { round: r.t.round, cat: r.t.cat, row: r.t.row, scores: c.scores, note: c.note };
+    var fail = function (msg) {
+      if (r.base === sent) r.base = before; // try again at the next save point
+      toast(msg || "Couldn't save the rating.");
+    };
+    var p = api("PUT", "/runs/" + r.runId + "/ratings", body, keepalive)
+      .then(function (res) {
+        if (res.handled) return;
+        if (res.status !== 200) fail(res.body.error);
+      })
+      .catch(function () {
+        fail("Couldn't save the rating. Check the connection.");
+      });
+    saving = Promise.all([saving, p]);
+    return saving;
+  }
+
+  function rateTarget(v) {
+    var c = v.current;
+    if (v.phase === "revealed" && c) return { round: c.round, cat: c.category, row: c.row, value: c.value, daily_double: c.daily_double };
+    if (v.phase === "final_revealed") return { round: "final", cat: 0, row: 0, value: null, daily_double: false };
+    return null;
+  }
+
+  // Keep the revealed screen's rating block on the clue in view: leaving a clue saves it.
+  function syncRater(v) {
+    var t = v && run ? rateTarget(v) : null;
+    var key = t ? run.id + "/" + clueKey(t) : null;
+    if (key === rateKey) return;
+    if (rater) saveRating(rater);
+    rater = null;
+    rateKey = key;
+    var box = $("rate");
+    box.hidden = !t;
+    clear(box);
+    if (!t) return;
+    var runId = run.id;
+    var cached = dims;
+    if (cached) rater = makeRater(box, runId, t, cached);
+    else box.append(el("p", "text-sm text-white/60", "Loading the rating sliders…"));
+    Promise.all([loadDims(), api("GET", "/runs/" + runId + "/ratings")])
+      .then(function (got) {
+        if (rateKey !== key) return;
+        if (!rater || (!rater.touched && dimsSig(got[0]) !== dimsSig(cached))) rater = makeRater(box, runId, t, got[0]);
+        var res = got[1];
+        if (res.status === 200) {
+          var saved = findRating(res.body.ratings, t);
+          if (saved) rater.restore(saved);
+        }
+      })
+      .catch(function () {
+        if (rateKey !== key || rater) return;
+        clear(box);
+        box.append(el("p", "text-sm text-white/60", "Couldn't load the rating sliders."));
+      });
+  }
+
+  // ---- results: "Rate clues" list + sheet ------------------------------------------------------
+
+  function loadRateList() {
+    if (!run) return;
+    var runId = run.id;
+    rateListFor = runId;
+    if (!rateList || rateList.runId !== runId) $("res-rate-wrap").hidden = true;
+    saving
+      .then(function () {
+        return Promise.all([loadDims(), api("GET", "/runs/" + runId + "/ratings")]);
+      })
+      .then(function (got) {
+        var res = got[1];
+        if (res.handled || !run || run.id !== runId) return;
+        if (res.status !== 200) return toast(res.body.error || "Couldn't load the clue list.");
+        rateList = res.body;
+        rateList.runId = runId;
+        renderRateList();
+      })
+      .catch(netError);
+  }
+
+  function clueLabel(c) {
+    if (c.round === "final") return "Final · " + c.category_title;
+    return c.category_title + " · " + (c.daily_double ? "DD " : "") + money(c.value);
+  }
+
+  function renderRateList() {
+    var box = $("res-rate-list");
+    clear(box);
+    var clues = (rateList && rateList.clues) || [];
+    $("res-rate-wrap").hidden = !clues.length;
+    var lastRound = null;
+    clues.forEach(function (c) {
+      if (c.round !== lastRound) {
+        lastRound = c.round;
+        box.append(el("p", "mt-2 text-[11px] font-semibold uppercase tracking-widest text-white/50", ROUND_NAMES[c.round] || c.round));
+      }
+      var b = el("button", "solo-rate-item");
+      b.type = "button";
+      b.disabled = !c.revealed;
+      var dot = el("span", "solo-rate-dot");
+      dot.toggleAttribute("data-on", !!c.rated);
+      dot.setAttribute("aria-label", c.rated ? "rated" : "not rated");
+      b.append(dot, el("span", "min-w-0 flex-1 truncate", clueLabel(c)));
+      var out = el("span", "shrink-0 text-xs", OUTCOME_WORDS[c.outcome] || "—");
+      if (c.outcome === "right") out.classList.add("solo-good");
+      else if (c.outcome === "wrong") out.classList.add("solo-bad");
+      else out.classList.add("text-white/60");
+      b.append(out);
+      b.addEventListener("click", function () {
+        openRateSheet(c);
+      });
+      box.append(b);
+    });
+  }
+
+  function openRateSheet(c) {
+    if (!run || !rateList) return;
+    $("rs-tag").textContent = c.round === "final" ? "Final Jeopardy! · " + c.category_title : clueLabel(c).replace(" · DD ", " · Daily Double · ");
+    $("rs-clue").textContent = c.clue || "";
+    $("rs-response").textContent = c.response || "";
+    sheetRater = makeRater($("rs-rate"), run.id, c, dims || []);
+    var saved = findRating(rateList.ratings, c);
+    if (saved) sheetRater.restore(saved);
+    show($("rate-sheet"), true, null);
+  }
+
+  function closeRateSheet() {
+    var r = sheetRater;
+    sheetRater = null;
+    show($("rate-sheet"), false, null);
+    if (r && r.dirty()) {
+      saveRating(r);
+      if (run && r.runId === run.id) loadRateList(); // after the save: the dot follows
+    }
   }
 
   // ---- keypad (Daily Double + Final wagers) --------------------------------------------------
@@ -1051,6 +1353,7 @@
   }
 
   function closeSheets() {
+    closeRateSheet();
     show($("settings"), false, null);
     show($("quit-sheet"), false, null);
     show($("confirm"), false, null);
@@ -1110,7 +1413,11 @@
     show($("start"), false);
   });
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState !== "visible") return;
+    if (document.visibilityState !== "visible") {
+      saveRating(rater, true);
+      saveRating(sheetRater, true);
+      return;
+    }
     try {
       MadXixSound.resume();
     } catch (e) {
@@ -1119,6 +1426,11 @@
     keepAwake();
     if (run && routeRunId() === run.id) loadRun(run.id, true); // back from the background: settle
   });
+  window.addEventListener("pagehide", function () {
+    saveRating(rater, true);
+    saveRating(sheetRater, true);
+  });
+  $("rs-done").addEventListener("click", closeRateSheet);
   window.addEventListener("hashchange", route);
 
   buildKeys();

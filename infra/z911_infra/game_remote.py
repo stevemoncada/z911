@@ -2,10 +2,12 @@
 
     python -m z911_infra.game_remote deploy           # re-run bootstrap.sh: fetch code, restart
     python -m z911_infra.game_remote export DIR       # save every game as JSON into DIR
+    python -m z911_infra.game_remote import-ratings FILE  # restore clue ratings from an export
     python -m z911_infra.game_remote run 'CMD'        # run a shell command as root, print output
     python -m z911_infra.game_remote secrets ENVFILE  # sync .env secrets -> SSM /z911/game/*
 
-Run from infra/ (`make deploy-game`, `make export-game`, `make game-run`, `make game-secrets`).
+Run from infra/ (`make deploy-game`, `make export-game`, `make import-ratings`, `make game-run`,
+`make game-secrets`).
 Secret values are never printed or passed on a command line.
 """
 
@@ -171,6 +173,35 @@ def export(dest_dir: Path) -> Path:
     return path
 
 
+RATING_KEYS = ("rating_dimensions", "clue_ratings", "taste_profile")
+
+
+def import_ratings(export_file: Path) -> None:
+    """Upload only the rating tables of a local export and run ``mad_xix.import_ratings`` on the
+    instance (as the service user; idempotent, safe while the server runs)."""
+    data = json.loads(export_file.read_text())
+    payload = {k: data.get(k) or [] for k in RATING_KEYS}
+    blob = base64.b64encode(gzip.compress(json.dumps(payload).encode(), 9)).decode()
+    tmp = "/tmp/mad-xix-ratings.json.gz.b64"
+    dest = "/tmp/mad-xix-ratings.json"
+    run([f"rm -f {tmp} {dest}", f"install -m 600 /dev/null {tmp}"])
+    for start in range(0, len(blob), CHUNK):  # base64: no shell quoting needed
+        run([f"printf %s '{blob[start : start + CHUNK]}' >> {tmp}"])
+    out = run(
+        [
+            "set -euo pipefail",
+            f"base64 -d {tmp} | gunzip > {dest}",
+            f"chown madxix {dest} && chmod 600 {dest}",
+            "cd /opt/z911/current",
+            "rc=0; sudo -u madxix MAD_XIX_DB=/var/lib/madxix/mad_xix.db .venv/bin/python "
+            f"-m mad_xix.import_ratings {dest} || rc=$?",
+            f"rm -f {tmp} {dest}",
+            "exit $rc",
+        ]
+    )
+    print(out, end="")
+
+
 def read_env(path: Path) -> dict[str, str]:
     env: dict[str, str] = {}
     for line in path.read_text().splitlines():
@@ -221,6 +252,8 @@ def main(argv: list[str]) -> None:
         deploy()
     elif cmd == "export":
         export(Path(rest[0]) if rest else Path("../exports"))
+    elif cmd == "import-ratings" and rest:
+        import_ratings(Path(rest[0]))
     elif cmd == "run" and rest:
         print(run([" ".join(rest)]), end="")
     elif cmd == "secrets" and rest:

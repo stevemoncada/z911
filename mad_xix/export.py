@@ -1,4 +1,6 @@
-"""Dump every game (clues + live state/scores) from a MAD XIX database as JSON.
+"""Dump every game (clues + live state/scores) from a MAD XIX database as JSON, plus Steve's
+solo clue ratings: ``rating_dimensions``, ``clue_ratings`` and every ``taste_profile`` version
+(restore those with ``python -m mad_xix.import_ratings``). Solo runs aren't exported.
 
     MAD_XIX_DB=path python -m mad_xix.export > game.json
 
@@ -43,6 +45,7 @@ def export_db(path: str | Path) -> dict[str, Any]:
             "exported_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "active_game_id": store.active_game_id(),
             "games": games,
+            **store.export_ratings(),
         }
     finally:
         store.close()

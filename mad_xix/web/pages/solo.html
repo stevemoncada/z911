@@ -93,6 +93,9 @@
           </div>
         </article>
 
+        <!-- optional clue rating, once the response is revealed (solo.js makeRater; saved on leaving the clue) -->
+        <section id="rate" class="solo-rate tile rounded-2xl p-4" hidden></section>
+
         <!-- buzzer: reading (early = lockout), open, then the answer clock in the button -->
         <div id="buzz-wrap" class="hidden flex-col items-center justify-center gap-3 py-1">
           <button id="buzz" type="button" data-mode="idle" class="buzzer solo-buzzer" aria-label="Buzz in">
@@ -125,6 +128,10 @@
             <div class="rounded-2xl bg-black/30 py-3"><p id="res-wrong" class="font-display text-3xl solo-bad">0</p><p class="text-xs uppercase tracking-wider text-white/60">Wrong</p></div>
             <div class="rounded-2xl bg-black/30 py-3"><p id="res-none" class="font-display text-3xl text-white/80">0</p><p class="text-xs uppercase tracking-wider text-white/60">No buzz</p></div>
           </div>
+          <div id="res-rate-wrap" class="flex flex-col gap-1" hidden>
+            <p class="text-xs font-semibold uppercase tracking-widest text-white/60">Rate clues <span class="normal-case tracking-normal text-white/45">(optional · tap one)</span></p>
+            <div id="res-rate-list" class="flex flex-col gap-1"></div>
+          </div>
           <div id="res-history-wrap" class="hidden flex-col gap-1">
             <p class="text-xs font-semibold uppercase tracking-widest text-white/60">Your runs of this game</p>
             <ol id="res-history" class="flex flex-col gap-1"></ol>
@@ -155,6 +162,22 @@
         <p class="mb-3 text-sm text-white/70">For your solo runs only (party mode keeps its own). A change starts with the next clock; one already running keeps its time.</p>
         <div id="settings-rows" class="flex flex-col gap-2"></div>
         <button id="settings-defaults" type="button" class="host-btn host-btn-dark mt-4 w-full py-4 text-lg">Defaults</button>
+      </div>
+    </div>
+
+    <!-- Rate-a-clue sheet (results screen): the clue, its response and the same sliders; saved on close -->
+    <div id="rate-sheet" class="host-overlay hidden">
+      <div class="host-sheet">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <p id="rs-tag" class="min-w-0 truncate text-xs font-semibold uppercase tracking-widest text-white/70"></p>
+          <button id="rs-done" type="button" class="host-chip">Done</button>
+        </div>
+        <p id="rs-clue" class="font-clue text-lg leading-snug text-white"></p>
+        <div class="mt-2 flex flex-col rounded-xl bg-black/35 px-3 py-2">
+          <p class="text-[11px] font-semibold uppercase tracking-widest text-jeopardy-gold/80">Correct response</p>
+          <p id="rs-response" class="font-display text-xl leading-tight text-jeopardy-gold"></p>
+        </div>
+        <div id="rs-rate" class="solo-rate mt-4"></div>
       </div>
     </div>
 

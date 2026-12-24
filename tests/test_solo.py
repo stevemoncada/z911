@@ -819,9 +819,12 @@ def test_repair_sweep_never_raises_or_sticks(
                     "row": 2,
                     "daily_double": dd,
                     "outcome": outcome,
+                    "buzz_ms": 900 if outcome else "x",
                 },
+                "played": {"single:1:2": {"outcome": outcome, "copy": {"clue": 7}}},
                 "final_wager": 0 if outcome else None,
                 "final_outcome": outcome,
+                "final_copy": {"response": "stale"} if outcome else None,
                 "buzz_locked_until": clock.t + 0.5,
             }
             if kind is not None:
@@ -831,3 +834,193 @@ def test_repair_sweep_never_raises_or_sticks(
             run.settle()
             run.view()
             drive_to_end(run, clock)
+            # A cell has a rating record iff it was shown (copy or outcome); never otherwise.
+            for key, cell in run.state.played.items():
+                rid, c, r = key.split(":")
+                rec = run.revealed_clue(rid, int(c), int(r))  # type: ignore[arg-type]
+                shown = cell.copy is not None or cell.outcome is not None
+                assert (rec is not None) == shown, key
+                assert rec is None or rec["clue"], key
+            assert run.revealed_clue("final", 0, 0) is not None
+
+
+# ---- revealed-clue copy + buzz timing (Z91-1060, for clue ratings) ----------------------------
+
+DD_KEY = f"single:{SINGLE_DD[0]}:{SINGLE_DD[1]}"
+
+
+def test_buzz_ms_on_winning_buzz_survives_round_trip(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    open_buzzers(run, clock, 0, 0)
+    clock.advance(1.25)
+    assert run.buzz() == SoloBuzz.WON
+    assert run.state.current is not None and run.state.current.buzz_ms == 1250
+    run.reveal()
+    run.grade(True)
+    run.back_to_board()
+    snap = run.snapshot()
+    assert snap["played"]["single:0:0"]["buzz_ms"] == 1250
+    restored = SoloRun.restore(run.game, json.loads(json.dumps(snap)), now=clock)
+    rec = restored.revealed_clue("single", 0, 0)
+    assert rec is not None and rec["buzz_ms"] == 1250 and rec["outcome"] == "correct"
+
+
+def test_buzz_ms_null_for_no_buzz_skip_dd_and_final(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    play(run, clock, 0, 0, None)  # buzz window ran out
+    run.pick("single", 1, 0)
+    run.skip()
+    run.back_to_board()
+    run.pick("single", *SINGLE_DD)
+    run.set_wager(50)
+    run.reveal()
+    run.grade(False)
+    run.back_to_board()
+    for cat, row in ((0, 0), (1, 0), SINGLE_DD):
+        rec = run.revealed_clue("single", cat, row)
+        assert rec is not None and rec["buzz_ms"] is None
+    dd = run.revealed_clue("single", *SINGLE_DD)
+    assert dd is not None and dd["daily_double"] and dd["wager"] == 50
+    assert run.revealed_clue("single", 1, 0)["outcome"] == "unanswered"  # type: ignore[index]
+    run.end_round()
+    run.end_round()
+    run.set_wager(0)
+    assert run.revealed_clue("final", 0, 0) is None  # not revealed yet
+    run.reveal()
+    fin = run.revealed_clue("final", 0, 0)
+    assert fin is not None and fin["buzz_ms"] is None and fin["value"] is None
+    assert fin["response"] == "SECRET-FINAL-RESPONSE" and fin["note"] == "SECRET-FN-NOTE"
+
+
+def test_reveal_copies_the_clue_and_later_edits_dont_change_it(
+    run: SoloRun, clock: FakeClock
+) -> None:
+    board(run)
+    open_buzzers(run, clock, 0, 0)
+    assert run.revealed_clue("single", 0, 0) is None  # picked, not revealed
+    assert run.snapshot()["played"]["single:0:0"]["copy"] is None
+    run.buzz()
+    run.reveal()
+    rec = run.revealed_clue("single", 0, 0)
+    assert rec is not None
+    want = run.game.single.categories[0]
+    assert rec["category_title"] == want.title and rec["category_intro"] == want.intro
+    assert rec["clue"] == want.clues[0].clue and rec["response"] == "SECRET-RESPONSE single 0/0"
+    assert rec["note"] == "SECRET-NOTE single 0/0" and rec["value"] == 200
+    run.grade(True)
+    run.back_to_board()
+    edited = Game.from_dict(run.game.to_dict())
+    edited.single.categories[0].title = "Renamed"
+    edited.single.categories[0].clues[0].response = "Changed"
+    run.set_content(edited)
+    rec = run.revealed_clue("single", 0, 0)
+    assert rec is not None and rec["category_title"] == want.title
+    assert rec["response"] == "SECRET-RESPONSE single 0/0"
+    run.undo()  # undo after leaving keeps the copy
+    rec = run.revealed_clue("single", 0, 0)
+    assert rec is not None and rec["outcome"] is None and rec["response"].startswith("SECRET")
+    assert run.revealed_clue("single", 3, 3) is None  # never picked
+    # Skip and the buzz window running out copy too.
+    run.pick("single", 1, 0)
+    run.skip()
+    assert run.snapshot()["played"]["single:1:0"]["copy"]["response"] == (
+        "SECRET-RESPONSE single 1/0"
+    )
+    run.back_to_board()
+    play(run, clock, 2, 0, None)
+    assert run.snapshot()["played"]["single:2:0"]["copy"] is not None
+
+
+def test_final_copy_survives_edits_and_undo(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    run.end_round()
+    run.end_round()
+    run.set_wager(0)
+    assert run.snapshot()["final_copy"] is None
+    run.reveal()
+    run.grade(True)
+    edited = Game.from_dict(run.game.to_dict())
+    edited.final.response = "Changed"
+    run.set_content(edited)
+    run.undo()
+    fin = run.revealed_clue("final", 0, 0)
+    assert fin is not None and fin["response"] == "SECRET-FINAL-RESPONSE"
+
+
+def test_old_snapshot_without_copy_falls_back_to_live_content(clock: FakeClock) -> None:
+    g = make_game()
+    old = {
+        "round": "single",
+        "phase": "board",
+        "categories_revealed": 6,
+        "daily_doubles": {"single": [DD_KEY]},
+        "played": {
+            "single:0:0": {"outcome": "correct", "delta": 200},
+            DD_KEY: {"outcome": "wrong", "delta": -300},
+        },
+        "score": -100,
+    }
+    run = SoloRun.restore(g, old, now=clock)
+    rec = run.revealed_clue("single", 0, 0)
+    assert rec is not None and rec["response"] == "SECRET-RESPONSE single 0/0"
+    assert rec["buzz_ms"] is None
+    dd = run.revealed_clue("single", *SINGLE_DD)
+    assert dd is not None and dd["wager"] == 300  # from the graded delta
+    # Junk in the new fields loads as None.
+    junk = dict(old, played={"single:0:0": {"outcome": "correct", "copy": 5, "buzz_ms": -2}})
+    run = SoloRun.restore(g, junk, now=clock)
+    cell = run.state.played["single:0:0"]
+    assert cell.copy is None and cell.buzz_ms is None and cell.outcome == "correct"
+
+
+def test_copy_never_in_view_and_not_taken_before_reveal(clock: FakeClock) -> None:
+    run = SoloRun.new(make_game(), now=clock, rng=random.Random(5))
+    run.reveal_all_categories()
+    run.pick("single", 0, 0)
+    snap = json.dumps(run.snapshot())
+    assert "SECRET-RESPONSE" not in snap and "SECRET-NOTE" not in snap
+    run.skip()
+    run.back_to_board()
+    assert "SECRET-RESPONSE single 0/0" in json.dumps(run.snapshot())
+    assert not _secrets(run.view())  # the copy stays in the snapshot only
+    run.pick("single", *SINGLE_DD)
+    run.set_wager(5)
+    snap = json.dumps(run.snapshot())
+    assert f"SECRET-RESPONSE single {SINGLE_DD[0]}/{SINGLE_DD[1]}" not in snap
+    # A hand-edited snapshot with a copy on an unrevealed clue drops it.
+    raw = run.snapshot()
+    raw["played"][DD_KEY]["copy"] = {"response": "SECRET-RESPONSE x"}
+    restored = SoloRun.restore(run.game, raw, now=clock)
+    assert restored.state.played[DD_KEY].copy is None
+    assert restored.revealed_clue("single", *SINGLE_DD) is None
+
+
+def test_clue_ended_on_load_by_repair_is_copied(clock: FakeClock) -> None:
+    g = make_game()
+    cur = {"round": "single", "cat": 1, "row": 1, "revealed": False}
+    stuck = {"phase": "open", "categories_revealed": 6, "current": cur}  # no timer
+    run = SoloRun.restore(g, stuck, now=clock)
+    assert run.state.phase == SoloPhase.REVEALED
+    cell = run.state.played["single:1:1"]
+    assert cell.copy is not None and cell.copy.response == "SECRET-RESPONSE single 1/1"
+    edited = Game.from_dict(g.to_dict())
+    edited.single.categories[1].clues[1].response = "Changed"
+    run.set_content(edited)
+    rec = run.revealed_clue("single", 1, 1)
+    assert rec is not None and rec["response"] == "SECRET-RESPONSE single 1/1"
+
+
+def test_picked_clue_dropped_by_repair_is_not_revealed(clock: FakeClock) -> None:
+    # A clue phase whose current clue is from another round: _repair drops it to the board,
+    # leaving a picked, never-revealed cell in ``played``.
+    snap = {
+        "round": "double",
+        "phase": "answering",
+        "categories_revealed": 6,
+        "current": {"round": "single", "cat": 2, "row": 2},
+        "played": {"double:2:2": {"outcome": None}},
+    }
+    run = SoloRun.restore(make_game(), snap, now=clock)
+    assert run.state.phase == SoloPhase.BOARD and "double:2:2" in run.state.played
+    assert run.revealed_clue("double", 2, 2) is None
+    assert "SECRET-RESPONSE" not in json.dumps(run.snapshot())

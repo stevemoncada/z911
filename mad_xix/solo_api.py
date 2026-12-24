@@ -18,6 +18,16 @@ Request/response only: no hub, no WebSocket, never touches the party game's live
   run → 409.
 - ``GET/PUT /mad-xix/solo/api/settings`` → ``{settings, limits}``; PUT takes a partial object,
   merged over the saved settings and validated strictly (400 on any bad key/value).
+- ``GET  /mad-xix/solo/api/rating-dimensions`` → ``{dimensions: [...]}`` (active ones, in order).
+- ``GET  /mad-xix/solo/api/runs/{id}/ratings`` → ``{ratings, clues}``: this run's ratings
+  (``{round, cat, row, scores, note, outcome, updated_at}``; scores of hidden dimensions left
+  out) and its played clues in board order, then the Final once revealed (``{round, cat, row,
+  category_title, value, daily_double, outcome, revealed, rated}`` + ``clue``/``response`` only
+  when revealed in the run). Outcomes use the rating words (``right``/``wrong``/``unanswered``).
+- ``PUT  /mad-xix/solo/api/runs/{id}/ratings {round, cat, row, scores?, note?}`` → ``{rating}``
+  (null when it ended up empty and was deleted). The snapshot (the run's revealed copy +
+  ``game_name``), outcome and ``buzz_ms`` are built here, never taken from the page. 400 for a
+  clue not revealed in this run or a bad key/value; abandoned runs → 409.
 
 Run payload: ``{run: {id, game_id, game_name, status, created_at, updated_at, finished_at},
 view: SoloRun.view()}``. Views carry ``response``/``note`` only once revealed in that run.
@@ -41,9 +51,24 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
 from .auth import AuthConfig, read_session, same_origin
-from .engine import GameError
-from .solo import SOLO_SETTING_LIMITS, Clock, SoloRun, validate_solo_settings
-from .store import GameStore, SoloRunConflict, SoloRunRecord, StoreError
+from .content import NUM_CATEGORIES, NUM_ROWS, clue_value
+from .engine import GameError, cell_key
+from .solo import (
+    RATING_OUTCOMES,
+    SOLO_SETTING_LIMITS,
+    Clock,
+    RoundName,
+    SoloRun,
+    validate_solo_settings,
+)
+from .store import (
+    ClueRating,
+    GameStore,
+    RatingError,
+    SoloRunConflict,
+    SoloRunRecord,
+    StoreError,
+)
 
 API = "/mad-xix/solo/api"
 MAX_BODY = 8 * 1024
@@ -85,6 +110,15 @@ class SoloApi:
                 f"{API}/runs/{{run_id:int}}/abandon",
                 self._guard(self.abandon, write=True),
                 methods=["POST"],
+            ),
+            Route(f"{API}/rating-dimensions", self._guard(self.rating_dimensions)),
+            Route(
+                f"{API}/runs/{{run_id:int}}/ratings", self._guard(self.get_ratings), methods=["GET"]
+            ),
+            Route(
+                f"{API}/runs/{{run_id:int}}/ratings",
+                self._guard(self.put_rating, write=True),
+                methods=["PUT"],
             ),
             Route(f"{API}/settings", self._guard(self.get_settings), methods=["GET"]),
             Route(f"{API}/settings", self._guard(self.put_settings, write=True), methods=["PUT"]),
@@ -297,3 +331,138 @@ class SoloApi:
             for k, lim in SOLO_SETTING_LIMITS.items()
         }
         return {"settings": settings, "limits": limits}
+
+    # ---- clue ratings (spec: 2026-12-24-solo-clue-ratings-design.md) ------------------------
+
+    async def rating_dimensions(self, request: Request, user: str) -> Response:
+        dims = self._store(request).list_rating_dimensions()
+        return _json({"dimensions": [d.to_dict() for d in dims]})
+
+    def _settled(self, store: GameStore, rec: SoloRunRecord, user: str) -> SoloRun:
+        """The run with expired deadlines applied (saved if that changed anything), so a clue
+        the buzz window ran out on counts as revealed."""
+        run = self._engine(store, rec, user)
+        if rec.status != "abandoned" and run.settle():
+            self._save(store, rec, user, run)
+        return run
+
+    @staticmethod
+    def _rating_out(r: ClueRating, visible: set[str]) -> dict[str, Any]:
+        return {
+            "round": r.round,
+            "cat": r.cat,
+            "row": r.row,
+            "scores": {k: v for k, v in r.scores.items() if k in visible},
+            "note": r.note,
+            "outcome": r.outcome,
+            "updated_at": r.updated_at,
+        }
+
+    async def get_ratings(self, request: Request, user: str) -> Response:
+        run_id = int(request.path_params["run_id"])
+        store = self._store(request)
+        with self._lock(run_id):
+            rec = self._record(store, run_id, user)
+            run = self._settled(store, rec, user)
+        visible = {d.key for d in store.list_rating_dimensions()}
+        ratings = store.list_run_ratings(run_id, user)
+        rated = {(r.round, r.cat, r.row) for r in ratings}
+        played = run.state.played
+        clues: list[dict[str, Any]] = []
+        cells: list[tuple[RoundName, int, int]] = [
+            (rid, cat, row)
+            for rid in ("single", "double")
+            for cat in range(NUM_CATEGORIES)
+            for row in range(NUM_ROWS)
+            if cell_key(rid, cat, row) in played
+        ]
+        for rid, cat, row in [*cells, ("final", 0, 0)]:
+            got = run.revealed_clue(rid, cat, row)
+            if got is None:
+                if rid == "final":
+                    continue  # the Final is listed once revealed
+                cell = played[cell_key(rid, cat, row)]
+                item: dict[str, Any] = {
+                    "round": rid,
+                    "cat": cat,
+                    "row": row,
+                    "category_title": run.game.round(rid).categories[cat].title,
+                    "value": clue_value(rid, row),
+                    "daily_double": cell_key(rid, cat, row) in run.state.daily_doubles.get(rid, []),
+                    "outcome": RATING_OUTCOMES.get(cell.outcome or ""),
+                    "revealed": False,
+                }
+            else:
+                item = {
+                    "round": rid,
+                    "cat": cat,
+                    "row": row,
+                    "category_title": got["category_title"],
+                    "value": got["value"],
+                    "daily_double": got["daily_double"],
+                    "outcome": RATING_OUTCOMES.get(got["outcome"] or ""),
+                    "revealed": True,
+                    "clue": got["clue"],
+                    "response": got["response"],
+                }
+            item["rated"] = (rid, cat, row) in rated
+            clues.append(item)
+        return _json({"ratings": [self._rating_out(r, visible) for r in ratings], "clues": clues})
+
+    async def put_rating(self, request: Request, user: str) -> Response:
+        run_id = int(request.path_params["run_id"])
+        body = await self._body(request)
+        rid, cat, row = body.get("round"), body.get("cat"), body.get("row")
+        if rid not in ("single", "double", "final") or type(cat) is not int or type(row) is not int:
+            raise ApiError(400, "round must be single, double or final and cat/row integers")
+        store = self._store(request)
+        with self._lock(run_id):
+            rec = self._record(store, run_id, user)
+            if rec.status == "abandoned":
+                raise ApiError(409, "that run was abandoned")
+            if "scores" not in body or "note" not in body:
+                raise ApiError(400, "send the whole rating: scores and note (the PUT replaces it)")
+            scores, note = body["scores"], body["note"]
+            if not isinstance(scores, dict):
+                raise ApiError(400, "scores must be an object")
+            run = self._settled(store, rec, user)
+            got = run.revealed_clue(rid, cat, row)
+            if got is None:
+                raise ApiError(400, "that clue hasn't been revealed in this run")
+            names = {g.id: g.name for g in store.list_games()}
+            snapshot = {
+                "game_name": names.get(rec.game_id, ""),
+                "round": rid,
+                **{
+                    k: got[k]
+                    for k in (
+                        "category_title",
+                        "category_intro",
+                        "value",
+                        "daily_double",
+                        "wager",
+                        "clue",
+                        "response",
+                        "note",
+                    )
+                },
+            }
+            outcome = RATING_OUTCOMES.get(got["outcome"] or "")
+            try:
+                saved = store.save_clue_rating(
+                    user_id=user,
+                    run_id=run_id,
+                    game_id=rec.game_id,
+                    round=rid,
+                    cat=cat,
+                    row=row,
+                    snapshot=snapshot,
+                    outcome=outcome,  # type: ignore[arg-type]
+                    buzz_ms=got["buzz_ms"],
+                    scores=scores,
+                    note=note,
+                )
+            except RatingError as e:
+                raise ApiError(400, str(e)) from e
+        visible = {d.key for d in store.list_rating_dimensions()}
+        return _json({"rating": None if saved is None else self._rating_out(saved, visible)})
