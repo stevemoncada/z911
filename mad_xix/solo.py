@@ -26,13 +26,16 @@ Phases (``SoloPhase``)::
     board --pick--> reading --> open --buzz--> answering --reveal--> revealed --grade--> revealed
     board --pick (DD)--> dd_wager --set_wager--> dd_answering --reveal--> revealed --grade-->
     revealed (graded or unanswered) --back_to_board--> board | next round when the board is clear
+    reading | open --skip--> revealed (outcome "unanswered", same as the buzz window running out)
     reveal/board --end_round--> next round (Single -> Double -> Final)
     final_wager --set_wager--> final_answering --reveal--> final_revealed --grade--> finished
 
 Scoring: Right +value (DD/Final: +wager), Wrong -value, unanswered no change. DD wager
 $5..max(score, round top value); Final $0..max(0, score). ``undo`` reverses the latest grade:
 still on that clue -> back to revealed, ungraded; else only the score and cell outcome revert
-(cell stays played). Undoing the Final grade goes from ``finished`` back to ``final_revealed``.
+(cell stays played). An unanswered clue (timeout or ``skip``) has no grade, so nothing to undo:
+an undo there reverses the grade before it. Undoing the Final grade goes from ``finished`` back
+to ``final_revealed``.
 
 Privacy: ``view()`` carries a clue's ``response`` / ``note`` only once it is revealed in this run
 (the Final's only at ``final_revealed``), never a hidden category's title or intro.
@@ -159,6 +162,7 @@ SOLO_ACTIONS = frozenset(
         "reveal_all_categories",
         "pick",
         "buzz",
+        "skip",
         "reveal",
         "grade",
         "back_to_board",
@@ -403,10 +407,18 @@ class SoloState:
         self._fit_timer()
         if self.phase in (SoloPhase.READING, SoloPhase.OPEN) and self.timer is None:
             # Can't resume a clock we don't have: the clue goes unanswered.
-            self.phase = SoloPhase.REVEALED
-            cur.revealed, cur.outcome = True, "unanswered"
-            self.played[cur.key] = Cell("unanswered", 0)
-            self.buzz_locked_until = None
+            self.mark_unanswered()
+
+    def mark_unanswered(self) -> None:
+        """The current regular clue ends with no buzz (buzz window ran out, or ``skip``):
+        response shown, outcome ``unanswered``, no score change, no undo record."""
+        cur = self.current
+        assert cur is not None
+        self.timer = None
+        self.buzz_locked_until = None
+        cur.revealed, cur.outcome = True, "unanswered"
+        self.played[cur.key] = Cell("unanswered", 0)
+        self.phase = SoloPhase.REVEALED
 
     def _fit_timer(self) -> None:
         """Drop a timer whose kind doesn't belong to the phase; an answer clock that's gone
@@ -573,13 +585,7 @@ class SoloRun:
                 s.phase = SoloPhase.OPEN
                 s.timer = self._timer(SoloTimer.BUZZ_WINDOW, "buzz_window", start=t.deadline)
             elif t.kind == SoloTimer.BUZZ_WINDOW:
-                cur = s.current
-                assert cur is not None
-                s.timer = None
-                s.buzz_locked_until = None
-                cur.revealed, cur.outcome = True, "unanswered"
-                s.played[cur.key] = Cell("unanswered", 0)
-                s.phase = SoloPhase.REVEALED
+                s.mark_unanswered()
             else:  # answer / Final clock: time's up, the clock never grades
                 s.timer = None
                 s.times_up = True
@@ -684,6 +690,14 @@ class SoloRun:
         ):
             return SoloBuzz.TOO_LATE
         raise GameError("nothing to buzz for")
+
+    def skip(self) -> None:
+        """ "Skip to answer": end the clue now exactly as if the buzz window ran out with no
+        buzz (reading or open, regular clue only). Like that timeout it isn't undoable."""
+        self.settle()
+        if self._state.phase not in (SoloPhase.READING, SoloPhase.OPEN):
+            raise GameError("nothing to skip right now")
+        self._state.mark_unanswered()
 
     def set_wager(self, amount: int) -> None:
         self.settle()

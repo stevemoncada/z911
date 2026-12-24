@@ -373,6 +373,96 @@ def test_final_at_or_below_zero_wagers_only_zero(run: SoloRun, clock: FakeClock)
     assert run.view()["results"] == {"score": -200, "right": 0, "wrong": 2, "unanswered": 0}
 
 
+# ---- skip to answer -------------------------------------------------------------------------
+
+
+def _assert_skipped(run: SoloRun) -> None:
+    s = run.state
+    assert s.phase == SoloPhase.REVEALED
+    assert s.timer is None and s.buzz_locked_until is None
+    assert s.current is not None and s.current.outcome == "unanswered"
+    v = run.view()
+    assert v["current"]["outcome"] == "unanswered" and v["timer"] is None
+    assert v["current"]["response"] == "SECRET-RESPONSE single 0/0"
+    assert v["current"]["note"] == "SECRET-NOTE single 0/0"
+    assert v["score"] == 0 and not v["can_undo"]
+    with pytest.raises(GameError):
+        run.grade(True)
+    run.back_to_board()
+    assert run.view()["board"]["categories"][0]["cells"][0] == {
+        "value": 200,
+        "played": True,
+        "outcome": "unanswered",
+    }
+    assert run.counts()["unanswered"] == 1
+
+
+def test_skip_from_reading_is_an_unanswered_clue(run: SoloRun, clock: FakeClock) -> None:
+    board(run).pick("single", 0, 0)
+    run.buzz()  # an early-buzz lockout is cleared too
+    assert run.state.buzz_locked_until is not None
+    run.apply({"type": "skip"})
+    _assert_skipped(run)
+
+
+def test_skip_from_open_matches_the_buzz_window_running_out(run: SoloRun, clock: FakeClock) -> None:
+    other = SoloRun.new(make_game(), now=clock, rng=random.Random(3))
+    open_buzzers(board(run), clock)
+    open_buzzers(board(other), clock)
+    run.skip()
+    clock.advance(10)
+    other.settle()
+    assert run.snapshot() == other.snapshot()
+    assert run.buzz() == SoloBuzz.TOO_LATE  # a late buzz after a skip is "too late"
+    _assert_skipped(run)
+
+
+def test_skip_refused_outside_reading_and_open(run: SoloRun, clock: FakeClock) -> None:
+    def refused() -> None:
+        before = run.snapshot()
+        with pytest.raises(GameError, match="nothing to skip"):
+            run.skip()
+        assert run.snapshot() == before
+
+    refused()  # reveal
+    board(run)
+    refused()  # board
+    open_buzzers(run, clock)
+    run.buzz()
+    refused()  # answering
+    run.reveal()
+    refused()  # revealed
+    run.grade(True)
+    run.back_to_board()
+    run.pick("single", *SINGLE_DD)
+    refused()  # dd_wager
+    run.set_wager(5)
+    refused()  # dd_answering
+    run.reveal()
+    run.grade(True)
+    run.back_to_board()
+    run.end_round()
+    run.end_round()
+    refused()  # final_wager
+    run.set_wager(0)
+    refused()  # final_answering
+
+
+def test_undo_after_skip_reverses_the_grade_before_it(run: SoloRun, clock: FakeClock) -> None:
+    board(run)
+    play(run, clock, 0, 1, True)  # +400
+    open_buzzers(run, clock, 0, 0)
+    run.skip()
+    assert run.score == 400 and run.can_undo
+    run.undo()  # the skip has no grade: the undo takes back the earlier Right
+    assert run.score == 0 and not run.can_undo
+    assert run.state.phase == SoloPhase.REVEALED
+    assert run.state.current is not None and run.state.current.outcome == "unanswered"
+    run.back_to_board()  # the skipped clue still ends normally
+    cells = run.view()["board"]["categories"][0]["cells"]
+    assert cells[0]["outcome"] == "unanswered" and cells[1]["outcome"] is None
+
+
 # ---- undo -------------------------------------------------------------------------------------
 
 

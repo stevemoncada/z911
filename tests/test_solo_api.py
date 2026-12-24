@@ -314,6 +314,19 @@ def test_a_failed_action_still_saves_the_settle(steve: TestClient, clock: FakeCl
     assert act(steve, run_id, type="buzz")["buzz"] == "too_late"
 
 
+def test_skip_to_answer_over_http(steve: TestClient) -> None:
+    run_id = new_run(steve)["run"]["id"]
+    act(steve, run_id, type="reveal_all_categories")
+    act(steve, run_id, type="pick", round="single", category=0, row=0)
+    body = act(steve, run_id, type="skip")
+    v = body["view"]
+    assert v["phase"] == "revealed" and v["current"]["outcome"] == "unanswered"
+    assert v["current"]["response"] == "SECRET-RESPONSE single 0/0" and v["score"] == 0
+    assert store_of(steve).get_solo_run(run_id, STEVE).state["phase"] == "revealed"
+    assert "skip" in act(steve, run_id, 400, type="skip")["error"]
+    assert act(steve, run_id, type="back_to_board")["view"]["phase"] == "board"
+
+
 def test_daily_double_and_final_to_finished_and_back(steve: TestClient) -> None:
     run_id = new_run(steve)["run"]["id"]
     act(steve, run_id, type="reveal_all_categories")

@@ -44,6 +44,9 @@
   var toastTimer = null;
   var flashTimer = null;
   var wakeLock = null;
+  var lastBuzzAt = 0; // performance.now() of the last buzzer press
+  var skippedKey = null; // clue we skipped (its reveal plays no time's-up sting)
+  var SKIP_GUARD_MS = 600; // a Skip tap this soon after a buzzer press is ignored
 
   // ---- small helpers -----------------------------------------------------------------------
 
@@ -507,7 +510,8 @@
     }
     var answering = { answering: 1, dd_answering: 1, final_answering: 1 };
     if (answering[v.phase] && p.phase === v.phase && !p.times_up && v.times_up) sound("timesUp");
-    if (p.phase === "open" && v.phase === "revealed" && v.current && v.current.outcome === "unanswered") sound("timesUp");
+    // A skip ends the clue on purpose: no time's-up sting for it.
+    if (p.phase === "open" && v.phase === "revealed" && v.current && v.current.outcome === "unanswered" && curKey(v) !== skippedKey) sound("timesUp");
     var graded = null;
     if (v.current && p.current && curKey(v) === curKey(p) && p.current.outcome == null && v.current.outcome != null && v.current.outcome !== "unanswered") {
       graded = v.current.outcome;
@@ -573,7 +577,7 @@
       sub = "Buzz once it's read. Too early locks you out for a moment.";
     } else if (ph === "open") {
       head = "Buzz in!";
-      sub = "Not sure? Let the clock run out: no change to your score.";
+      sub = "Not sure? Skip or let the clock run out: no change to your score.";
     } else if (ph === "answering" || ph === "dd_answering") {
       head = v.times_up ? "Time's up" : "Say your response";
       sub = "Out loud, then reveal it and grade yourself.";
@@ -908,6 +912,7 @@
     var wrap = $("buzz-wrap");
     var buzzPhase = ph === "reading" || ph === "open" || ph === "answering" || ph === "dd_answering";
     show(wrap, buzzPhase);
+    show($("skip"), ph === "reading" || ph === "open", null);
     $("buzz").removeAttribute("data-hurry");
     if (ph === "reading" || ph === "open") {
       if (lock > 0) {
@@ -954,7 +959,18 @@
 
   $("buzz").addEventListener("pointerdown", function (ev) {
     ev.preventDefault();
+    lastBuzzAt = performance.now();
     buzz();
+  });
+
+  // "Skip to answer": a click (not pointerdown, so a thumb sliding off the buzzer can't fire it),
+  // and ignored for a moment after a buzzer press.
+  $("skip").addEventListener("click", function () {
+    if (!view || (view.phase !== "reading" && view.phase !== "open")) return;
+    if (performance.now() - lastBuzzAt < SKIP_GUARD_MS) return;
+    if (!started) unlock();
+    skippedKey = curKey(view);
+    act("skip");
   });
   $("buzz").addEventListener("click", function (ev) {
     if (ev.detail === 0) buzz();
