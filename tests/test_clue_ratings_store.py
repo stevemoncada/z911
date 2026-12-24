@@ -361,3 +361,17 @@ def test_import_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         import_main(["x.json"])
     with pytest.raises(SystemExit, match="usage"):
         import_main([])
+
+
+def test_dimension_labels_are_unique(store: GameStore) -> None:
+    dims = store.list_rating_dimensions()
+    first, second = dims[0], dims[2]
+    with pytest.raises(RatingError, match="already has the label"):
+        store.set_rating_dimension(first.key, label=second.label.upper())
+    with pytest.raises(RatingError, match="already has the label"):
+        store.set_rating_dimension("brand_new", label=second.label, low_label="a", high_label="b")
+    store.hide_rating_dimension(second.key)  # hidden ones still hold their label
+    with pytest.raises(RatingError):
+        store.set_rating_dimension(first.key, label=second.label)
+    # Re-saving a dimension's own label is fine.
+    assert store.set_rating_dimension(first.key, label=first.label).label == first.label

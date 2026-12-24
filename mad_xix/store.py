@@ -618,6 +618,7 @@ class GameStore:
                     ).fetchone()
                     fields["position"] = int(top) + 1
                 fields.setdefault("relative_to_value", 0)
+                self._check_label_free(c, key, fields["label"])
                 cols = ["key", *fields]
                 c.execute(
                     f"INSERT INTO rating_dimensions ({', '.join(cols)}) "
@@ -625,12 +626,24 @@ class GameStore:
                     [key, *fields.values()],
                 )
             else:
+                if "label" in fields:
+                    self._check_label_free(c, key, fields["label"])
                 sets = [f"{k} = ?" for k in fields] + ["hidden_at = NULL"]
                 c.execute(
                     f"UPDATE rating_dimensions SET {', '.join(sets)} WHERE key = ?",
                     [*fields.values(), key],
                 )
         return self.get_rating_dimension(key)
+
+    @staticmethod
+    def _check_label_free(c: sqlite3.Connection, key: str, label: str) -> None:
+        """Labels are how the connector names dimensions, so no two (hidden ones included)
+        may share one, ignoring case."""
+        for other, other_label in c.execute(
+            "SELECT key, label FROM rating_dimensions WHERE key != ?", (key,)
+        ):
+            if str(other_label).casefold() == label.casefold():
+                raise RatingError(f"dimension {other!r} already has the label {other_label!r}")
 
     def hide_rating_dimension(self, key: str) -> RatingDimension:
         """Take a dimension off the phone; its ratings stay (and stay readable)."""
