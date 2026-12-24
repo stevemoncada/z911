@@ -2050,3 +2050,129 @@
     animation: none;
   }
 }
+/* past finished runs on the game list: small chips that open the run's results (to rate clues) */
+.host-chip.solo-past {
+  min-height: 2rem;
+  padding: 0 0.65rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+/* clue rating (Z91-1063): one 7-stop slider per dimension, -3..+3; the center = no opinion, and a
+   moved slider's thumb turns the accent colour. Greys + theme tokens only (theme guard). */
+.solo-rate-dim {
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem 0 0.2rem;
+}
+.solo-rate-name {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.85);
+}
+.solo-rate-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: rgb(255 255 255 / 0.55);
+}
+.solo-rate-ends > .on {
+  font-weight: 700;
+  color: var(--color-jeopardy-gold);
+}
+.solo-rate-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 2.25rem;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.solo-rate-range:focus {
+  outline: none;
+}
+.solo-rate-range::-webkit-slider-runnable-track {
+  height: 0.5rem;
+  border-radius: 9999px;
+  /* a brighter notch marks the center (no opinion) */
+  background:
+    linear-gradient(90deg, transparent calc(50% - 1.5px), rgb(255 255 255 / 0.7) calc(50% - 1.5px) calc(50% + 1.5px), transparent calc(50% + 1.5px)),
+    rgb(255 255 255 / 0.16);
+}
+.solo-rate-range::-moz-range-track {
+  height: 0.5rem;
+  border-radius: 9999px;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 1.5px), rgb(255 255 255 / 0.7) calc(50% - 1.5px) calc(50% + 1.5px), transparent calc(50% + 1.5px)),
+    rgb(255 255 255 / 0.16);
+}
+.solo-rate-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-top: -0.55rem;
+  border-radius: 9999px;
+  border: 2px solid rgb(255 255 255 / 0.85);
+  background: rgb(120 120 120 / 0.9);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+}
+.solo-rate-range::-moz-range-thumb {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 9999px;
+  border: 2px solid rgb(255 255 255 / 0.85);
+  background: rgb(120 120 120 / 0.9);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+}
+.solo-rate-range[data-set]::-webkit-slider-thumb {
+  border-color: #fff;
+  background: var(--color-jeopardy-gold);
+}
+.solo-rate-range[data-set]::-moz-range-thumb {
+  border-color: #fff;
+  background: var(--color-jeopardy-gold);
+}
+.solo-rate-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.5);
+}
+.solo-rate-note {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+}
+.solo-rate-note::placeholder {
+  color: rgb(255 255 255 / 0.4);
+}
+/* results: one row per played clue, a dot when rated */
+.solo-rate-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  padding: 0.4rem 0.75rem;
+  text-align: left;
+  font-size: 0.875rem;
+  background: rgb(0 0 0 / 0.25);
+  touch-action: manipulation;
+}
+.solo-rate-item:active {
+  transform: scale(0.98);
+}
+.solo-rate-item:disabled {
+  opacity: 0.4;
+}
+.solo-rate-dot {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.35);
+}
+.solo-rate-dot[data-on] {
+  background: var(--color-jeopardy-gold);
+  box-shadow: none;
+}
