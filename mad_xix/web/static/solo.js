@@ -912,7 +912,8 @@
     var wrap = $("buzz-wrap");
     var buzzPhase = ph === "reading" || ph === "open" || ph === "answering" || ph === "dd_answering";
     show(wrap, buzzPhase);
-    show($("skip"), ph === "reading" || ph === "open", null);
+    // the `hidden` attribute, not the class: .host-btn's display:flex beats Tailwind's .hidden
+    $("skip").hidden = !(ph === "reading" || ph === "open");
     $("buzz").removeAttribute("data-hurry");
     if (ph === "reading" || ph === "open") {
       if (lock > 0) {
