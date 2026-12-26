@@ -499,6 +499,16 @@ class Smoke:
             "settings: early_lockout 0.5 s set, 0.6 refused, reset_settings to defaults, restored",
             f"settings {orig}",
         )
+        # Courtesy Hold would turn a leader's buzz into `held`: play with it off. The final
+        # restore() (in run's finally) puts the original settings back.
+        self.orig_settings = orig
+        if orig.get("level_delay", 0) != 0:
+            await self.host_cmd(
+                h,
+                {"type": "set_setting", "key": "level_delay", "seconds": 0},
+                lambda s: s["settings"]["level_delay"] == 0,
+                "level_delay off for the run",
+            )
 
     async def restore_settings(self, h: Client) -> None:
         orig = self.orig_settings
