@@ -24,7 +24,14 @@ Client -> server
            state, never persisted, untouched by undo/reset/game switches. Allowed only between
            clues (``JOIN_QR_PHASES``: ``board``, ``final_standings``, ``tiebreak_done``); showing
            it elsewhere is an ``error``, and any transition into another phase (a clue picked, a
-           Daily Double, Final, the tiebreaker) clears it, so it never covers live play
+           Daily Double, Final, the tiebreaker) clears it, so it never covers live play. A
+           category reveal also clears it, and showing it clears the tutorial
+    {"type": "show_tutorial", "show": bool}
+        -- host only, handled here: show/hide the pregame tutorial slideshow on the board. Same
+           hub-memory-only rules as the QR, but only before the game starts (``JOIN_QR_PHASES``
+           and not ``engine.started``, else ``error`` "the tutorial plays before the game
+           starts"); exclusive with the QR; cleared by a category reveal, a pick or any other
+           phase change. States carry ``tutorial``: null | {"early_lockout": <seconds>}
 
 Final (players): each team has ONE shared wager and ONE shared response; phones send them live as
 teammates type (debounced, and on blur), last write wins, and every phone on the team sees the saved
@@ -136,7 +143,9 @@ TEAM_LOCK_PHASES = FINAL_TEAM_LOCK_PHASES  # Final/tiebreaker lock: its own mess
 TEAMS_LOCKED = "teams are locked during Final"
 TEAMS_LOCKED_STARTED = "teams are locked once the game starts"
 # Host commands the hub handles itself (content edits, not engine transitions).
-HUB_HOST_COMMANDS = frozenset({"set_team_names", "set_active_game", "show_join_qr"})
+HUB_HOST_COMMANDS = frozenset(
+    {"set_team_names", "set_active_game", "show_join_qr", "show_tutorial"}
+)
 # Phases where the join QR may cover the board (between clues); entering any other clears it.
 JOIN_QR_PHASES = frozenset({Phase.BOARD, Phase.FINAL_STANDINGS, Phase.TIEBREAK_DONE})
 
@@ -193,6 +202,9 @@ class Hub:
         self._device_team: dict[str, TeamId] = {}
         # Full-screen join QR on the board (``show_join_qr``); hub memory only.
         self.join_qr = False
+        # Pregame tutorial slideshow on the board (``show_tutorial``); hub memory only.
+        self.tutorial = False
+        self._revealed_seen: int | None = None  # last ``categories_revealed`` seen
 
     # ---- engine side -----------------------------------------------------------------------
 
@@ -202,8 +214,16 @@ class Hub:
 
     def broadcast_state(self) -> None:
         """Invalidate cached projections and queue a state send to every greeted connection."""
-        if self.join_qr and self._engine().state.phase not in JOIN_QR_PHASES:
+        engine = self._engine()
+        if self.join_qr and engine.state.phase not in JOIN_QR_PHASES:
             self.join_qr = False  # play started: never cover a live clue
+        if self.tutorial and (engine.state.phase not in JOIN_QR_PHASES or engine.started):
+            self.tutorial = False
+        revealed = engine.state.categories_revealed
+        if self._revealed_seen is not None and revealed > self._revealed_seen:
+            self.join_qr = False  # a category reveal means the show is on
+            self.tutorial = False
+        self._revealed_seen = revealed
         self._views.clear()
         for conn in self.connections:
             if conn.role is not None:
@@ -225,7 +245,12 @@ class Hub:
             self._views[key] = proj
         # Timers tick without bumping seq, so re-stamp the time-dependent fields on every send.
         now = engine.scheduler.now()
-        fresh = {**proj, "server_time": now, "join_qr": self.join_qr}
+        fresh = {
+            **proj,
+            "server_time": now,
+            "join_qr": self.join_qr,
+            "tutorial": self._tutorial_stamp(engine),
+        }
         timer = proj.get("timer")
         if timer is not None:
             fresh["timer"] = {**timer, "remaining": max(0.0, timer["deadline"] - now)}
@@ -233,6 +258,11 @@ class Hub:
         if hold is not None:
             fresh["hold"] = {**hold, "remaining": max(0.0, hold["deadline"] - now)}
         return json.dumps({"type": "state", "state": fresh})
+
+    def _tutorial_stamp(self, engine: GameEngine) -> dict[str, Any] | None:
+        if not self.tutorial:
+            return None
+        return {"early_lockout": float(engine.state.settings["early_lockout"])}
 
     # ---- connection lifecycle --------------------------------------------------------------
 
@@ -314,6 +344,8 @@ class Hub:
                 self._active_game(msg)
             elif kind == "show_join_qr":
                 self._show_join_qr(msg)
+            elif kind == "show_tutorial":
+                self._show_tutorial(msg)
             else:
                 self._engine().apply(msg)
             return
@@ -356,11 +388,33 @@ class Hub:
             raise GameError("show must be true or false")
         if show and self._engine().state.phase not in JOIN_QR_PHASES:
             raise GameError("the join QR can only go up between clues")
-        if show != self.join_qr:
+        if show:
+            self._revealed_seen = self._engine().state.categories_revealed
+        if show != self.join_qr or (show and self.tutorial):
             self.join_qr = show
-            for conn in self.connections:  # views are unchanged: just re-send with the new stamp
-                if conn.role is not None:
-                    self._queue_state(conn)
+            if show:
+                self.tutorial = False
+            self._resend_state()
+
+    def _show_tutorial(self, msg: Mapping[str, Any]) -> None:
+        show = msg.get("show")
+        if not isinstance(show, bool):
+            raise GameError("show must be true or false")
+        engine = self._engine()
+        if show and (engine.state.phase not in JOIN_QR_PHASES or engine.started):
+            raise GameError("the tutorial plays before the game starts")
+        if show:
+            self._revealed_seen = engine.state.categories_revealed
+        if show != self.tutorial or (show and self.join_qr):
+            self.tutorial = show
+            if show:
+                self.join_qr = False
+            self._resend_state()
+
+    def _resend_state(self) -> None:
+        for conn in self.connections:  # views are unchanged: just re-send with the new stamps
+            if conn.role is not None:
+                self._queue_state(conn)
 
     def _hello(self, conn: Connection, msg: Mapping[str, Any]) -> None:
         role = msg.get("role")

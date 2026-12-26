@@ -795,9 +795,13 @@ async def _join_qr(tmp_path: Path) -> None:
         assert engine.state.seq == before
         assert "join_qr" not in json.dumps(engine.snapshot())
 
-        # Category reveals keep it up; picking a clue hides it.
+        # A category reveal clears it (it can go back up); picking a clue hides it.
         await host.send({"type": "reveal_all_categories"})
-        await board.state(lambda s: s["board"]["categories"][5]["title"] is not None)
+        await board.state(
+            lambda s: s["join_qr"] is False and s["board"]["categories"][5]["title"] is not None
+        )
+        await host.send({"type": "show_join_qr", "show": True})
+        await board.state(lambda s: s["join_qr"] is True)
         await host.send({"type": "set_control", "team": "left"})
         await board.state(lambda s: s["control"] == "left")
         assert APPS[addr].state.hub.join_qr is True
@@ -819,6 +823,100 @@ async def _join_qr(tmp_path: Path) -> None:
 
 def test_host_toggles_join_qr(tmp_path: Path) -> None:
     run(_join_qr, tmp_path)
+
+
+# ---- pregame tutorial on the board -------------------------------------------------------------
+
+
+async def _tutorial(tmp_path: Path) -> None:
+    async with (
+        game_server(tmp_path) as addr,
+        host_page(addr) as host,
+        client(addr, {"role": "board"}) as board,
+        client(addr, {"role": "player", "team": "left", "device": "L1", "name": "Pl L1"}) as left,
+        client(addr, {"role": "host"}) as anon,
+    ):
+        engine = APPS[addr].state.active.engine
+        hub = APPS[addr].state.hub
+        await host.send({"type": "reset_game"})
+        await board.state(lambda s: s["board"]["categories"][0]["title"] is None)
+
+        assert (await board.state())["tutorial"] is None
+
+        await anon.send({"type": "show_tutorial", "show": True})
+        assert await anon.error() == "sign in as the host first"
+        await left.send({"type": "show_tutorial", "show": True})
+        assert await left.error() == "that's a host action"
+        await board.send({"type": "show_tutorial", "show": True})
+        assert await board.error() == "that's a host action"
+        for bad in ("yes", 1, None):
+            await host.send({"type": "show_tutorial", "show": bad})
+            assert await host.error() == "show must be true or false", bad
+
+        before = engine.state.seq
+        await host.send({"type": "show_tutorial", "show": True})
+        stamp = {"early_lockout": 1.0}
+        await board.state(lambda s: s["tutorial"] == stamp)
+        await host.state(lambda s: s["tutorial"] == stamp)
+        await left.state(lambda s: s["tutorial"] == stamp)
+        assert engine.state.seq == before
+        assert "tutorial" not in json.dumps(engine.snapshot())
+
+        await host.send({"type": "set_setting", "key": "early_lockout", "value": 1.5})
+        await board.state(lambda s: s["tutorial"] == {"early_lockout": 1.5})
+
+        # Exclusive with the join QR.
+        await host.send({"type": "show_join_qr", "show": True})
+        await board.state(lambda s: s["join_qr"] is True and s["tutorial"] is None)
+        await host.send({"type": "show_tutorial", "show": True})
+        await board.state(lambda s: s["join_qr"] is False and s["tutorial"] is not None)
+
+        # A category reveal clears it; it can go up again before the first pick.
+        await host.send({"type": "reveal_category"})
+        await board.state(lambda s: s["tutorial"] is None and s["join_qr"] is False)
+        await host.send({"type": "show_tutorial", "show": True})
+        await board.state(lambda s: s["tutorial"] is not None)
+        await host.send({"type": "reveal_all_categories"})
+        await board.state(lambda s: s["tutorial"] is None)
+
+        # A pick clears it; not while a clue is up.
+        await host.send({"type": "show_tutorial", "show": True})
+        await board.state(lambda s: s["tutorial"] is not None)
+        await host.send({"type": "set_control", "team": "left"})
+        await host.send({"type": "pick_clue", "cat": 0, "row": 0})
+        await board.state(lambda s: s["phase"] == "reading" and s["tutorial"] is None)
+        await host.send({"type": "show_tutorial", "show": True})
+        assert await host.error() == "the tutorial plays before the game starts"
+
+        # Cancelling the very first pick un-starts the game, so it is allowed again.
+        await host.send({"type": "cancel_clue"})
+        await board.state(phase("board"))
+        assert not engine.started
+        await host.send({"type": "show_tutorial", "show": True})
+        await board.state(lambda s: s["tutorial"] is not None)
+
+        # Once a clue has been played the game has started: refused until a reset.
+        await host.send({"type": "pick_clue", "cat": 0, "row": 0})
+        await board.state(phase("reading"))
+        await host.send({"type": "kill_clue"})
+        await host.send({"type": "back_to_board"})
+        await board.state(phase("board"))
+        assert engine.started
+        await host.send({"type": "show_tutorial", "show": True})
+        assert await host.error() == "the tutorial plays before the game starts"
+        await host.send({"type": "reset_game"})
+        await board.state(lambda s: s["board"]["categories"][0]["title"] is None)
+        await host.send({"type": "show_tutorial", "show": True})
+        await board.state(lambda s: s["tutorial"] is not None)
+        assert hub.tutorial is True
+
+        await host.send({"type": "show_tutorial", "show": False})
+        await board.state(lambda s: s["tutorial"] is None)
+        await host.alive()
+
+
+def test_host_toggles_tutorial(tmp_path: Path) -> None:
+    run(_tutorial, tmp_path)
 
 
 async def _page_theme(tmp_path: Path) -> None:
