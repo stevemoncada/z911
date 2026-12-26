@@ -132,6 +132,15 @@
     show($("buzz-wrap"), mode !== "hidden");
   }
 
+  // Seconds left on the courtesy hold (Z91-1065), counted down from receipt; 0 = none/expired
+  // (a cached view can keep `hold` with remaining 0).
+  function holdLeft(s) {
+    const h = s && s.hold;
+    if (!h) return 0;
+    const elapsed = s.receivedAt ? (performance.now() - s.receivedAt) / 1000 : 0;
+    return Math.max(0, h.remaining - elapsed);
+  }
+
   // The bar under the buzzer: null hides it; otherwise {frac: 0..1 left, kind}.
   function buzzBar(bar) {
     const el = $("buzz-bar");
@@ -308,6 +317,10 @@
           if (cur.locked_teams.includes(t)) {
             subline = "Your team already answered this one";
             buzzer("out", "LOCKED OUT");
+          } else if (s.hold && s.hold.team === t && holdLeft(s) > 0) {
+            subline = "Buzzers open!";
+            buzzer("penalty", "Courtesy Hold");
+            buzzBar({ frac: holdLeft(s) / (s.hold.duration || 1), kind: "penalty" });
           } else {
             subline = cur.locked_teams.length ? "Buzzers re-opened!" : "Buzzers open!";
             buzzer(penalty ? "penalty" : "open", penalty ? "WAIT" : "BUZZ!");
@@ -543,6 +556,10 @@
             setNote("Too early! Wait until the host opens the buzzers.", ms);
             break;
           }
+          case "held":
+            // Courtesy hold (Z91-1065): no lockout, sound or flash; the buzzer already says so.
+            render();
+            break;
           case "team_locked": {
             const msg =
               tb && !tb.tied.includes(team())
@@ -869,7 +886,7 @@
   // Countdown + penalty expiry tick (only re-render while something is moving).
   setInterval(() => {
     const settling = Object.values(boxes).some((b) => b.timer || b.pending != null || performance.now() - b.typedAt < TYPING_MS + 200);
-    if (last && (last.timer || settling || performance.now() < noteUntil + 200)) render();
+    if (last && (last.timer || holdLeft(last) > 0 || settling || performance.now() < noteUntil + 200)) render();
   }, 100);
 
   render();

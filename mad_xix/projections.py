@@ -46,6 +46,20 @@ def _timer(engine: GameEngine) -> dict[str, Any] | None:
     }
 
 
+def _hold(engine: GameEngine) -> dict[str, Any] | None:
+    """Courtesy hold on the open buzzers (Z91-1065); the hub re-stamps ``remaining`` per send."""
+    deadline = engine.hold_deadline()
+    cur = engine.state.current
+    if deadline is None or cur is None or cur.held_team is None:
+        return None
+    return {
+        "team": cur.held_team,
+        "duration": cur.hold_seconds,
+        "deadline": deadline,
+        "remaining": max(0.0, deadline - engine.scheduler.now()),
+    }
+
+
 def _board(engine: GameEngine, *, host: bool) -> dict[str, Any] | None:
     s = engine.state
     if s.round == "final":
@@ -217,6 +231,7 @@ def _common(engine: GameEngine, *, host: bool, team: TeamId | None) -> dict[str,
         "board": _board(engine, host=host),
         "current": _current(engine, host=host),
         "timer": _timer(engine),
+        "hold": _hold(engine),
         "times_up": s.times_up,
         "final": _final(engine, host=host, team=team),
         "tiebreak": _tiebreak(engine, host=host),

@@ -24,7 +24,14 @@ from tests.helpers import open_clue
 
 
 def test_defaults() -> None:
-    expected = {"buzz_window": 10, "answer": 10, "final": 60, "early_lockout": 1.0}
+    expected = {
+        "buzz_window": 10,
+        "answer": 10,
+        "final": 60,
+        "early_lockout": 1.0,
+        "level_delay": 0,
+        "level_lead": 3000,
+    }
     assert default_settings() == expected
     assert LiveState().settings == default_settings()
 
@@ -289,3 +296,34 @@ def test_early_lockout_lifecycle(game: Game, sched: ManualScheduler) -> None:
     assert active.engine.state.settings["early_lockout"] == 1.5
     active.engine.reset_settings()
     assert active.engine.state.settings["early_lockout"] == 1.0
+
+
+def test_level_lead_must_be_a_500_step(engine: GameEngine) -> None:
+    with pytest.raises(GameError, match=r"level lead must be \$500-\$10,000 in \$500 steps"):
+        engine.set_setting("level_lead", 750)
+    with pytest.raises(GameError):
+        engine.set_setting("level_lead", 10500)
+    engine.set_setting("level_lead", 500)
+    assert engine.state.settings["level_lead"] == 500
+
+
+def test_apply_value_and_seconds_keys(engine: GameEngine) -> None:
+    engine.apply({"type": "set_setting", "key": "level_lead", "value": 4000})
+    assert engine.state.settings["level_lead"] == 4000
+    engine.apply({"type": "set_setting", "key": "level_delay", "seconds": 1.5})
+    assert engine.state.settings["level_delay"] == 1.5
+    engine.apply({"type": "set_setting", "key": "level_delay", "value": 0.5, "seconds": 2})
+    assert engine.state.settings["level_delay"] == 0.5
+
+
+def test_level_settings_survive_reset_game(engine: GameEngine) -> None:
+    engine.set_setting("level_lead", 6000)
+    engine.set_setting("level_delay", 1.25)
+    engine.reset_game()
+    assert engine.state.settings["level_lead"] == 6000
+    assert engine.state.settings["level_delay"] == 1.25
+
+
+def test_final_still_accepts_any_whole_second(engine: GameEngine) -> None:
+    engine.set_setting("final", 47)
+    assert engine.state.settings["final"] == 47
