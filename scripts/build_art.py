@@ -7,9 +7,9 @@ the built CSS.
 
 - Icons and link-preview images always exist: with no source file a simple placeholder is drawn,
   so browsers and link scrapers never hit a 404.
-- Optional art (hero, splashes, logo, team icons) is only written when its source exists, and a
-  generated ``art.gen.css`` (imported by the Tailwind input) switches it on. Without it the pages
-  keep their CSS/text rendering and never request the file.
+- Optional art (hero, splashes, logo, team icons, tutorial slides) is only written when its
+  source exists, and a generated ``art.gen.css`` (imported by the Tailwind input) switches it on.
+  Without it the pages keep their CSS/text rendering and never request the file.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ INK = (7, 7, 12)
 
 SPLASH = (2300, 1000)  # the board's main area (stage minus podiums) is ~2.3:1
 TEAMS = ("left", "center", "right")
+TUT_SLIDES = ("no-question", "daily-double", "wait", "anyone")  # board.js TUT_SLIDES ids
 
 
 def source(*names: str) -> Path | None:
@@ -208,6 +209,24 @@ def build_game() -> list[str]:
             save_jpg(cover(load(src), SPLASH), GAME_ART / f"{out}.jpg")
             css.append(f"{selector} {{ background: url({u}/{out}.jpg) center / cover no-repeat; }}")
 
+    # Pregame tutorial slides (16:9, the whole stage): tut-stage is the default for every slide,
+    # so it's emitted before the per-slide rules (same specificity, later wins).
+    stage = source("tut-stage")
+    if stage:
+        save_jpg(cover(load(stage), (1920, 1080)), GAME_ART / "tut-stage.jpg")
+        css.append(
+            f"html #tutorial .tut-slide {{ background: url({u}/tut-stage.jpg) center / cover "
+            "no-repeat; }"
+        )
+    for slide in TUT_SLIDES:
+        src = source(f"tut-{slide}")
+        if src:
+            save_jpg(cover(load(src), (1920, 1080)), GAME_ART / f"tut-{slide}.jpg")
+            css.append(
+                f'html #tutorial .tut-slide[data-slide="{slide}"] {{ '
+                f"background: url({u}/tut-{slide}.jpg) center / cover no-repeat; }}"
+            )
+
     for team in TEAMS:
         src = source(f"team-{team}")
         if src:
@@ -229,7 +248,7 @@ def build_game() -> list[str]:
         n
         for n in (
             "mad-xix-logo", "board-start", "daily-double", "double-jeopardy", "final-jeopardy",
-            *(f"team-{t}" for t in TEAMS),
+            *(f"team-{t}" for t in TEAMS), "tut-stage", *(f"tut-{t}" for t in TUT_SLIDES),
         )
         if source(n)
     ]  # fmt: skip

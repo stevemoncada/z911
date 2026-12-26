@@ -22,7 +22,7 @@ under the exact file name below, then deploy. No code changes.
 | You changed… | Run | Publishes |
 | --- | --- | --- |
 | `icon`, `hero`, `og`, `og-mad-xix` (site) | `make deploy-site` | `site/public` → S3 + CloudFront invalidation |
-| `mad-xix-icon`, `mad-xix-logo`, `board-start`, splashes, `team-*` (game) | `make deploy-game` | game code + art to the EC2 box, then chains `deploy-site` |
+| `mad-xix-icon`, `mad-xix-logo`, `board-start`, splashes, `team-*`, `tut-*` (game) | `make deploy-game` | game code + art to the EC2 box, then chains `deploy-site` |
 | Both | `make deploy-game` | everything (it runs `deploy-site` at the end) |
 
 Local preview: `make css` (site) / `make game-css` (game), then reload. The `make dev` server serves
@@ -42,7 +42,7 @@ draws the words, and ChatGPT misspells them).
 
 ## The slots
 
-**Required: 4. Optional: 9.**
+**Required: 4. Optional: 14.**
 
 ### Site (`make deploy-site`)
 
@@ -180,6 +180,62 @@ draws the words, and ChatGPT misspells them).
 - **Prompt:** *"Simple bold mascot badge icon: a [couch / chef's hat / door] silhouette in gold with
   a thick black outline, flat, on a transparent background, readable at 28 px. Original design, no
   logos."*
+
+### Tutorial slides (`make deploy-game`)
+
+The pregame tutorial (Z91-1068) is a four-slide autoplay deck on the TV, turned on from the host
+phone before the first pick. The page draws every word (headline, subline, progress dots) and the
+join QR card, so **all five slots are optional backgrounds with no text**; without them a slide shows
+the spinning blue sunburst.
+
+| # | Slot | Drop | Slide |
+| --- | --- | --- | --- |
+| 14 | Tutorial stage | `art/tut-stage.png` | background for any slide without its own art |
+| 15 | No "What is…" | `art/tut-no-question.png` | 1. No "What is…" needed |
+| 16 | Daily Doubles | `art/tut-daily-double.png` | 2. Daily Doubles are hiding |
+| 17 | Wait for the lights | `art/tut-wait.png` | 3. Your phone is your buzzer |
+| 18 | Anyone can buzz | `art/tut-anyone.png` | 4. Anyone can buzz |
+
+- **Source:** landscape, any size. ChatGPT's 1536×1024 (3:2) works: it's cropped to **16:9**, so
+  the **top and bottom get trimmed**. Keep the subject centred vertically. No transparency.
+- **Served as:** `/mad-xix/static/art/tut-<id>.jpg`, 1920×1080. JPG, about 300 to 500 KB.
+- **Safe zone:** the text panel covers the **left ~45%** (dark scrim, so it can be busy-ish, but keep
+  it calm), and the join QR card covers the **bottom-right corner** (about 17% of the width, a third
+  of the height). Put the subject centre to centre-right. Overscan: nothing important in the outer
+  5%.
+
+**Style preamble** (prepend to every tutorial prompt): *"1970s Saturday-morning cartoon style,
+limited animation look: thick black ink outlines, flat cel-shaded colors, subtle halftone dot
+texture, retro 70s TV game-show set with marquee light bulbs and a radiating sunburst backdrop.
+Palette: deep royal blue (#060ce9), warm gold (#ffcc00), white, with orange and teal accents.
+Landscape 3:2. No text, no letters, no numbers. Original design, no logos, no trademarks, no real
+TV-show branding, no real people."*
+
+**Mascot "The Host"** (original character): generate a turnaround sheet first, then attach it to
+every slide prompt with *"use this exact character"*: *"Character turnaround sheet (front, three
+quarter, side, back) of an original cartoon game-show host: lanky, big toothy grin, thick mustache,
+feathered brown hair, powder-blue leisure suit with wide lapels, oversized gold bow tie, holding a
+skinny vintage stick microphone. Plain white background."* (plus the preamble).
+
+**Prompts** (preamble first):
+
+- **`tut-stage`:** *"An empty retro game-show set before the show: a stage floor, wood-panel
+  contestant podiums at the far right edge, marquee light bulbs framing a big radiating sunburst
+  backdrop, spotlights. No characters. Large clear calm area in the centre and on the left."*
+- **`tut-no-question`:** *"The Host (use this exact character), standing centre-right, winks at the
+  viewer while tossing a giant gold question-mark shape over his shoulder into a wastebasket, a
+  motion arc behind it. Sunburst backdrop, marquee bulbs."* (A question-mark shape isn't a letter,
+  but check that no text sneaks in.)
+- **`tut-daily-double`:** *"A giant game board of blank royal-blue panels, centre-right, with one
+  panel bursting open in a shower of gold confetti and light rays; the Host (use this exact
+  character) beside it, delighted, hands on cheeks. No writing on the panels."*
+- **`tut-wait`:** *"A contestant at a wood-panel podium, centre-right, frozen mid-tap over a phone
+  with a big glowing round button, sweating nervously; the Host (use this exact character) dressed
+  as a traffic cop with a whistle, pointing at two tall white light columns on either side of the
+  stage. Tense, funny."*
+- **`tut-anyone`:** *"Three teammates on a couch, centre-right, lunging at their phones at the same
+  moment, cartoon impact stars and speed lines, one finger clearly touching first with a burst of
+  light; the Host (use this exact character) cheering in the background."*
 
 ## Not image slots (on purpose)
 

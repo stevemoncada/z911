@@ -168,6 +168,7 @@
 
     if (started) S.think(s.phase === "final_answering");
     renderJoinQr(s);
+    renderTutorial(s);
     tickClocks();
   }
 
@@ -178,6 +179,57 @@
     const el = $("join-qr");
     el.classList.toggle("on", on);
     el.setAttribute("aria-hidden", on ? "false" : "true");
+  }
+
+  // Pregame tutorial (Z91-1068): the host toggles it before the first pick (the hub clears it at
+  // the first category reveal or pick). state.tutorial = null | {early_lockout}. Off -> on starts
+  // at slide 1 (also on first render / reconnect); while on, a local timer advances and loops, and
+  // a new state only refreshes the live setting in the copy. Silent, so it runs under Tap to start.
+  const TUT_SLIDES = [
+    { id: "no-question", ms: 9000 },
+    { id: "daily-double", ms: 9000 },
+    { id: "wait", ms: 9000 },
+    { id: "anyone", ms: 9000 },
+  ];
+  const tut = { on: false, index: 0, timer: null };
+  const tutEl = $("tutorial");
+  const tutSlides = TUT_SLIDES.map((d) => tutEl.querySelector(`.tut-slide[data-slide="${d.id}"]`));
+  const tutDots = tutEl.querySelectorAll(".tut-dot");
+  tutEl.querySelector(".tut-url").textContent = `${location.host}/mad-xix/play`;
+  const formatSeconds = (x) => (x === 1 ? "1 second" : `${x} seconds`);
+
+  function fitTutorial() {
+    const el = tutSlides[tut.index];
+    fit(el.querySelector(".tut-head-box"), el.querySelector(".tut-head"), 7.2, 3);
+    fit(el.querySelector(".tut-sub-box"), el.querySelector(".tut-sub"), 3.4, 1.6);
+  }
+
+  function tutShow(i) {
+    clearTimeout(tut.timer);
+    tut.index = i;
+    tutSlides.forEach((el, n) => el.classList.toggle("active", n === i));
+    for (let n = 0; n < tutDots.length; n++) tutDots[n].classList.toggle("on", n === i);
+    fitTutorial();
+    tut.timer = setTimeout(() => tutShow((i + 1) % TUT_SLIDES.length), TUT_SLIDES[i].ms);
+  }
+
+  function renderTutorial(s) {
+    const t = s.tutorial || null;
+    const on = !!t;
+    if (on) {
+      const text = formatSeconds(Number(t.early_lockout));
+      const lock = tutEl.querySelectorAll(".tut-lockout");
+      for (let n = 0; n < lock.length; n++) lock[n].textContent = text;
+    }
+    if (on && !tut.on) tutShow(0);
+    else if (!on && tut.on) {
+      clearTimeout(tut.timer);
+      // drop .active so the next run's first slide pops in again
+      for (const el of tutSlides) el.classList.remove("active");
+    } else if (on) fitTutorial(); // a setting change or a resize: re-fit (cached when unchanged)
+    tut.on = on;
+    tutEl.classList.toggle("on", on);
+    tutEl.setAttribute("aria-hidden", on ? "false" : "true");
   }
 
   // Title last rendered per column: null = hidden (blank tile, category reveal), undefined = never
@@ -686,6 +738,7 @@
   if (document.fonts && document.fonts.load) {
     document.fonts.load("1em Anton").then(() => {
       for (const id of ["wash-team", "band-team"]) delete $(id).dataset.fit;
+      for (const el of tutEl.querySelectorAll(".tut-head")) delete el.dataset.fit;
       render();
     }, () => {});
   }
