@@ -14,6 +14,8 @@
     { key: "answer", label: "Answer clock", hint: "Starts on a winning buzz" },
     { key: "final", label: "Final clock", hint: "Final Jeopardy! think time" },
     { key: "early_lockout", label: "Early-buzz lockout", hint: "Penalty for buzzing early" },
+    { key: "level_delay", label: "Courtesy hold", hint: "Delay for a runaway leader · 0 = off", fmt: "s" },
+    { key: "level_lead", label: "Hold when ahead by", hint: "Lead over 2nd place", fmt: "$" },
   ];
   const $ = (id) => document.getElementById(id);
 
@@ -329,6 +331,17 @@
     const w = $("clue-wager");
     w.textContent = wager || "";
     show(w, !!wager, null);
+    renderHold(s);
+  }
+
+  // Courtesy hold note (Z91-1065): only on a live regular clue in `open` while the local countdown
+  // is still running; `hold` can linger in a cached view with remaining 0.
+  function renderHold(s) {
+    const h = $("clue-hold");
+    const hold = s.hold;
+    const on = !!hold && s.phase === "open" && hold.remaining - (s.receivedAt ? (performance.now() - s.receivedAt) / 1000 : 0) > 0;
+    if (on) h.textContent = `${nameOf(s, hold.team)} on courtesy hold (${+Number(hold.duration).toFixed(2)} s)`;
+    show(h, on, null);
   }
 
   function renderFinalClue(fin) {
@@ -851,6 +864,7 @@
 
   // Seconds as shown: "10 s", "1 s", "0.75 s", "1.5 s" (values are on a 0.25 s grid at worst).
   const fmtSeconds = (v) => `${+Number(v).toFixed(2)} s`;
+  const fmtSetting = (def, v) => (def.fmt === "$" ? money(v) : fmtSeconds(v));
 
   function stepSetting(def, lim, v, dir) {
     const base = pendingSettings[def.key] ?? v;
@@ -860,8 +874,8 @@
     if (next === base) return;
     pendingSettings[def.key] = next;
     const num = document.querySelector(`[data-setting="${def.key}"]`);
-    if (num) num.textContent = fmtSeconds(next);
-    send("set_setting", { key: def.key, seconds: next });
+    if (num) num.textContent = fmtSetting(def, next);
+    send("set_setting", { key: def.key, value: next });
   }
 
   function renderSettingsSheet(s) {
@@ -883,10 +897,10 @@
       down.setAttribute("aria-label", `${def.label} shorter`);
       const mid = el("div", "min-w-0 text-center");
       mid.append(el("p", "truncate text-xs font-bold uppercase tracking-wider text-white/70", def.label));
-      const num = el("p", "font-display text-3xl tabular-nums text-jeopardy-gold", fmtSeconds(shown));
+      const num = el("p", "font-display text-3xl tabular-nums text-jeopardy-gold", fmtSetting(def, shown));
       num.dataset.setting = def.key;
       mid.append(num);
-      mid.append(el("p", "truncate text-[11px] text-white/50", `${def.hint} · ${lim.min}–${fmtSeconds(lim.max)}`));
+      mid.append(el("p", "truncate text-[11px] text-white/50", `${def.hint} · ${fmtSetting(def, lim.min)}–${fmtSetting(def, lim.max)}`));
       const up = button("+", "host-btn-dark py-3 text-2xl", () => stepSetting(def, lim, v, 1));
       up.disabled = shown >= lim.max;
       up.setAttribute("aria-label", `${def.label} longer`);
@@ -1043,6 +1057,7 @@
   buildSettingsSheet();
   setInterval(() => {
     if (last && last.timer) renderClock(last);
+    if (last && last.hold && last.current) renderHold(last);
   }, 100);
 
   const authError = new URLSearchParams(location.search).get("auth_error");
