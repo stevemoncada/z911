@@ -98,6 +98,7 @@ Final response window. Early-buzz device lockouts are transient and are not pers
 from __future__ import annotations
 
 import copy
+import logging
 import math
 import random
 from collections.abc import Callable, Collection, Mapping
@@ -161,6 +162,8 @@ TIEBREAK_PHASES = frozenset(
     }
 )
 TIEBREAK_LIVE = frozenset({Phase.TIEBREAK_READING, Phase.TIEBREAK_OPEN, Phase.TIEBREAK_ANSWERING})
+log = logging.getLogger("mad_xix.engine")
+
 TIEBREAK_KEY = "tiebreaker"  # Judgment.clue_key of tiebreaker judgments
 # Final phases in which a phone can't move to another team (its team shares one wager/response box).
 # Also while the tiebreaker is live, so nobody hops onto a tied team. (Teams are locked anyway once
@@ -1031,6 +1034,15 @@ class GameEngine:
         cur.held_team = held
         cur.hold_seconds = float(self._state.settings[LEVEL_DELAY]) if held is not None else 0.0
         self._start_timer(TimerKind.BUZZ_WINDOW)
+        if held is not None:
+            scores = sorted((self._state.scores[t] for t in TEAMS), reverse=True)
+            log.info(
+                "courtesy hold: %s held %.2fs (lead $%d over 2nd) on %s",
+                held,
+                cur.hold_seconds,
+                scores[0] - scores[1],
+                cur.key,
+            )
 
     def buzz(self, team: TeamId, device: str, player: str | None = None) -> BuzzResult:
         """A phone buzzed. Arrival order at this (single-threaded) call decides; no ties.
@@ -1053,6 +1065,14 @@ class GameEngine:
         if s.phase != Phase.OPEN:
             return BuzzResult.IGNORED
         if team == cur.held_team and (d := self.hold_deadline()) is not None and now < d:
+            if cur.hold_seconds > 0 and s.timer is not None:
+                log.info(
+                    "courtesy hold: blocked %s tap by %s at %.2fs of %.2fs",
+                    team,
+                    player or "?",
+                    now - s.timer.started_at,
+                    cur.hold_seconds,
+                )
             return BuzzResult.HELD
         if self._device_lockouts.get(device, 0.0) > now:
             return BuzzResult.LOCKED_OUT
@@ -1060,6 +1080,17 @@ class GameEngine:
             return BuzzResult.TEAM_LOCKED
         cur.buzzed_team = team
         cur.buzzed_player = player
+        if s.timer is not None:
+            log.info(
+                "buzz won: %s %s at %.2fs after open on %s%s",
+                team,
+                player or "?",
+                now - s.timer.started_at,
+                cur.key,
+                f" (held {cur.held_team} {cur.hold_seconds:.2f}s)"
+                if cur.held_team is not None
+                else "",
+            )
         cur.held_team = None
         cur.hold_seconds = 0.0
         s.phase = Phase.ANSWERING

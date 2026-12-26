@@ -990,6 +990,8 @@
   }
 
   function buildSettingsSheet() {
+    const bm = document.querySelector('meta[name="madxix-build"]');
+    if (bm && bm.content) $("build-label").textContent = "Build " + bm.content;
     $("settings-open").addEventListener("click", () => show($("settings"), true, null));
     $("settings-close").addEventListener("click", () => show($("settings"), false, null));
     $("settings").addEventListener("click", (ev) => {

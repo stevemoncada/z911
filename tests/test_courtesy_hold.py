@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import random
+
+import pytest
 
 from mad_xix.clock import ManualScheduler
 from mad_xix.content import Game
@@ -223,3 +226,30 @@ def test_projection_hold_public_and_host(engine: GameEngine) -> None:
         }
     assert engine.buzz("center", "d2") == BuzzResult.WON
     assert engine.projection("host")["hold"] is None
+
+
+def test_log_hold_start_blocked_tap_and_win(
+    engine: GameEngine, sched: ManualScheduler, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="mad_xix.engine")
+    lead(engine, 3000)
+    open_clue(engine)
+    sched.advance(0.25)
+    assert engine.buzz("left", "d1", "Sam") == BuzzResult.HELD
+    sched.advance(1.0)
+    assert engine.buzz("left", "d1", "Sam") == BuzzResult.WON
+    lines = [r.getMessage() for r in caplog.records if r.name == "mad_xix.engine"]
+    assert lines[0] == "courtesy hold: left held 1.00s (lead $3000 over 2nd) on single:0:0"
+    assert lines[1] == "courtesy hold: blocked left tap by Sam at 0.25s of 1.00s"
+    assert lines[2] == "buzz won: left Sam at 1.25s after open on single:0:0 (held left 1.00s)"
+
+
+def test_log_win_without_hold(
+    engine: GameEngine, sched: ManualScheduler, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="mad_xix.engine")
+    open_clue(engine)
+    sched.advance(0.4)
+    engine.buzz("center", "d2")
+    lines = [r.getMessage() for r in caplog.records if r.name == "mad_xix.engine"]
+    assert lines == ["buzz won: center ? at 0.40s after open on single:0:0"]

@@ -15,6 +15,7 @@ cdk.context.json.bak
 bin/
 site/public/styles.css
 mad_xix/web/static/game.css
+mad_xix/BUILD
 
 # Misc
 .DS_Store

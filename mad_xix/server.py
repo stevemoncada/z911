@@ -33,6 +33,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
+from html import escape
 from pathlib import Path
 
 import httpx
@@ -67,6 +68,7 @@ from .solo import Clock
 from .solo_api import SoloApi
 from .store import ActiveGame, GameStore, open_active_engine
 from .theme import expand_theme, theme_css
+from .version import BUILD, CLIENT
 
 log = logging.getLogger("mad_xix.server")
 # Some hosts' mime tables (AL2023) lack woff2; StaticFiles would serve the TV font as octet-stream.
@@ -323,6 +325,7 @@ def versioned_page(html: str) -> str:
 # The chooser's "Solo" tile: only rendered for an allowlisted host session (solo play is
 # Steve-only for now, so guests never see a link that would just say "Not authorized").
 SOLO_LINK_MARKER = "<!--solo-link-->"
+BUILD_MARKER = "<!--build-->"
 SOLO_LINK = (
     '<a href="/mad-xix/solo" class="tile rounded-2xl px-4 py-5 text-center font-display '
     'text-xl uppercase active:scale-[0.98]">Solo</a>'
@@ -344,7 +347,12 @@ def _page(
         # The active game's color overrides (validated #rrggbb only) so the first paint is themed;
         # client.js keeps this element in step with every state afterwards.
         css = theme_css(expand_theme(request.app.state.active.engine.game.theme)) if themed else ""
-        html = html.replace("</head>", f'<style id="theme">{css}</style></head>', 1)
+        metas = (
+            f'<meta name="madxix-client" content="{CLIENT}">'
+            f'<meta name="madxix-build" content="{escape(BUILD, quote=True)}">'
+        )
+        html = html.replace("</head>", f'<style id="theme">{css}</style>{metas}</head>', 1)
+        html = html.replace(BUILD_MARKER, escape(BUILD), 1)
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
     return endpoint
@@ -403,7 +411,7 @@ def _healthz(request: Request) -> Response:
     hub: Hub = request.app.state.hub
     return JSONResponse(
         {"ok": True, "game_id": active.game_id, "seq": active.engine.state.seq}
-        | {"connections": len(hub.connections)}
+        | {"connections": len(hub.connections), "build": BUILD, "client": CLIENT}
     )
 
 

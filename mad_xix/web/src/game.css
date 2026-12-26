@@ -2176,3 +2176,22 @@
   background: var(--color-jeopardy-gold);
   box-shadow: none;
 }
+
+/* "Update ready" pill (client.js checkVersion): greys + gold only, so it is theme-safe */
+.update-pill {
+  position: fixed;
+  left: max(0.75rem, env(safe-area-inset-left));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  z-index: 60;
+  padding: 0.45rem 0.8rem;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-jeopardy-gold);
+  background: rgb(0 0 0 / 0.85);
+  box-shadow: inset 0 0 0 1px var(--color-jeopardy-gold);
+  touch-action: manipulation;
+}
+.update-pill:active {
+  transform: scale(0.97);
+}
