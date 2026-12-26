@@ -8,6 +8,7 @@ from mad_xix.clock import ManualScheduler
 from mad_xix.content import Game
 from mad_xix.engine import BuzzResult, GameEngine, Phase
 from tests.helpers import clear_round, open_clue, reveal_all
+from tests.test_tiebreaker import to_open, to_standings
 
 
 def lead(engine: GameEngine, amount: int, delay: float = 1.0) -> None:
@@ -173,3 +174,28 @@ def test_reading_early_buzz_still_locks_leader(engine: GameEngine) -> None:
     engine.pick_clue(0, 0)
     assert engine.buzz("left", "d1") == BuzzResult.EARLY
     assert engine.device_locked_until("d1") > 0.0
+
+
+def test_tiebreaker_buzz_never_held(engine: GameEngine, sched: ManualScheduler) -> None:
+    engine.set_setting("level_delay", 2.0)
+    to_standings(engine, sched, {"left": 5000, "center": 5000})  # right $0: 5,000 behind
+    to_open(engine)
+    assert engine.state.current is None
+    assert engine.hold_deadline() is None
+    assert engine.buzz("left", "d1") == BuzzResult.WON
+
+
+def test_undo_correct_of_leader_locks_and_reopens_unheld(engine: GameEngine) -> None:
+    lead(engine, 3000)
+    open_clue(engine)
+    engine.set_setting("level_delay", 1.0)
+    # the leader can't buzz during the hold, so let it in after, then undo its Correct
+    engine.adjust_score("center", 4000)  # center now leads left by 1,000: nobody qualifies
+    assert engine.held_team() is None
+    engine.buzz("center", "d2")
+    engine.judge(True)
+    engine.undo()
+    cur = engine.state.current
+    assert cur is not None and "center" in cur.locked_teams
+    assert engine.held_team() is None
+    assert cur.held_team is None
