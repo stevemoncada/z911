@@ -68,8 +68,10 @@ Server -> client
     {"type": "state", "state": <projection>}       -- on hello and after every transition (and
                                                        on a ``show_join_qr`` toggle); stamped at
                                                        send time with ``server_time``, the timer's
-                                                       ``remaining`` and ``join_qr`` (bool; phones
-                                                       ignore it)
+                                                       and ``hold``'s ``remaining`` and ``join_qr``
+                                                       (bool; phones ignore it). ``hold`` = courtesy
+                                                       hold {team, duration, deadline, remaining}
+                                                       or null
     {"type": "devices", "teams": {"left": n, ...}, "names": {"left": ["Bob", ...], ...},
      "boards": n, "hosts": n}                       -- authed hosts; names sorted, distinct
     {"type": "games", "games": [{"id": n, "name": "...", "active": bool}, ...]}
@@ -77,7 +79,7 @@ Server -> client
                                                        list or the active game changes (seen at
                                                        the next state broadcast, so MCP
                                                        ``set_active_game`` is covered too)
-    {"type": "buzz_result", "result": "won"|"early"|..., "locked_until": ts|null, "id"?}
+    {"type": "buzz_result", "result": "won"|"early"|"held"|..., "locked_until": ts|null, "id"?}
         (result: won, early, locked_out, team_locked, too_late = another team has it,
          already_in = your own team has it, ignored)
     {"type": "error", "message": "...", "id"?}       -- only to the sender
@@ -223,6 +225,9 @@ class Hub:
         timer = proj.get("timer")
         if timer is not None:
             fresh["timer"] = {**timer, "remaining": max(0.0, timer["deadline"] - now)}
+        hold = proj.get("hold")
+        if hold is not None:
+            fresh["hold"] = {**hold, "remaining": max(0.0, hold["deadline"] - now)}
         return json.dumps({"type": "state", "state": fresh})
 
     # ---- connection lifecycle --------------------------------------------------------------

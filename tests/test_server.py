@@ -683,6 +683,30 @@ async def _fresh_clock_fields(tmp_path: Path) -> None:
         assert s["timer"]["remaining"] <= first["timer"]["remaining"] - 0.3
 
 
+async def _held_buzz(tmp_path: Path) -> None:
+    async with (
+        game_server(tmp_path) as addr,
+        host_page(addr) as host,
+        client(addr, {"role": "player", "team": "left", "device": "L1", "name": "Pl L1"}) as left,
+    ):
+        await host.send({"type": "adjust_score", "team": "left", "delta": 3000})
+        await host.send({"type": "set_setting", "key": "level_delay", "seconds": 1})
+        await host.send({"type": "set_control", "team": "left"})
+        await host.send({"type": "reveal_all_categories"})
+        await host.send({"type": "pick_clue", "cat": 0, "row": 0})
+        await host.state(phase("reading"))
+        await host.send({"type": "open_buzzers"})
+        opened = await left.state(phase("open"))
+        assert opened["hold"]["team"] == "left" and 0 < opened["hold"]["remaining"] <= 1.0
+        await left.send({"type": "buzz", "id": 7})
+        held = await left.expect(lambda m: m["type"] == "buzz_result")
+        assert held["result"] == "held" and held["locked_until"] is None and held["id"] == 7
+
+
+def test_held_buzz_over_websockets(tmp_path: Path) -> None:
+    run(_held_buzz, tmp_path)
+
+
 def test_reconnect_mid_timer_gets_fresh_clock_fields(tmp_path: Path) -> None:
     run(_fresh_clock_fields, tmp_path)
 

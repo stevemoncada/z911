@@ -199,3 +199,27 @@ def test_undo_correct_of_leader_locks_and_reopens_unheld(engine: GameEngine) -> 
     assert cur is not None and "center" in cur.locked_teams
     assert engine.held_team() is None
     assert cur.held_team is None
+
+
+def test_projection_hold_null_when_off(engine: GameEngine) -> None:
+    engine.adjust_score("left", 3000)
+    open_clue(engine)
+    assert engine.projection("host")["hold"] is None
+    assert engine.projection("public", "left")["hold"] is None
+
+
+def test_projection_hold_public_and_host(engine: GameEngine) -> None:
+    lead(engine, 3000)
+    reveal_all(engine)
+    engine.pick_clue(0, 0)
+    assert engine.projection("host")["hold"] is None  # reading
+    engine.open_buzzers()
+    for view in (engine.projection("host"), engine.projection("public", None)):
+        assert view["hold"] == {
+            "team": "left",
+            "duration": 1.0,
+            "deadline": engine.hold_deadline(),
+            "remaining": 1.0,
+        }
+    assert engine.buzz("center", "d2") == BuzzResult.WON
+    assert engine.projection("host")["hold"] is None
