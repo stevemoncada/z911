@@ -131,6 +131,9 @@ team buzzes in, 60 s Final. A phone that buzzes before the buzzers open is locke
 **Settings** (header chip, beside **Scores ⋯**) tunes the three timers and the early-buzz lockout
 with − / + steppers: buzz window 3–30 s, answer 5–60 s (1 s steps), Final 15–180 s (5 s steps),
 early-buzz lockout 0.25–3 s (0.25 s steps). **Defaults** puts them back.
+**Courtesy hold** (off by default): to level the field, set Settings → **Courtesy hold** above 0 s
+and **Hold when ahead by** to the lead (default $3,000). A sole leader that far ahead waits that long
+after the buzzers open (phone shows "Courtesy Hold", no penalty for tapping).
 A change applies to the next clock started; one already running keeps its time. Settings survive
 restarts, Reset and Undo, and carry over when you switch the active game, so tune them on Rehearsal
 Friday and MAD XIX plays with them Saturday.
