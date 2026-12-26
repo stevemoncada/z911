@@ -494,6 +494,14 @@
     show($("st-tb"), !!tbText);
   }
 
+  // Courtesy hold seconds left (Z91-1065), counted down from receipt; a cached view can keep
+  // `hold` with remaining 0.
+  function holdLeft(s) {
+    const h = s && s.hold;
+    if (!h) return 0;
+    return Math.max(0, h.remaining - (s.receivedAt ? (performance.now() - s.receivedAt) / 1000 : 0));
+  }
+
   function podiumTag(s, id) {
     const cur = s.current;
     const fin = s.final;
@@ -515,6 +523,7 @@
     }
     if (cur && CLUE_PHASES.concat("dd_wager").includes(s.phase)) {
       if (cur.daily_double) return s.control === id ? "Daily Double" : "";
+      if (s.phase === "open" && s.hold && s.hold.team === id && holdLeft(s) > 0) return "Courtesy Hold";
       if (cur.locked_teams.includes(id)) return "Locked out";
       if (cur.buzzed_team === id && s.phase === "answering") return cur.buzzed_player || "Buzzed in";
       return "";
@@ -540,7 +549,12 @@
     return (s.round === "single" || s.round === "double") && s.control === id;
   }
 
+  let holdTimer = null;
   function renderPodiums(s) {
+    // Re-render when the courtesy hold ends so its tag clears even if no new state arrives.
+    clearTimeout(holdTimer);
+    const hl = s.phase === "open" ? holdLeft(s) : 0;
+    if (hl > 0) holdTimer = setTimeout(() => renderPodiums(s), hl * 1000 + 30);
     for (const id of TEAMS) {
       const p = podiums[id];
       const t = teamOf(s, id);
