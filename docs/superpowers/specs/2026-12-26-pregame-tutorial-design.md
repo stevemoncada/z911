@@ -14,8 +14,8 @@ Every slide carries the join QR, so a late arrival can join from any slide.
 - Host turns the tutorial on/off from the host phone, same weight as the join QR.
 - The board runs the deck on its own timer and loops until turned off or play starts.
 - Each slide: big headline + short subline readable from the couch, optional background art, the
-  join QR in a corner. Each loop ends on a full-screen join slide.
-- Copy that quotes a timer setting reads the live value (lockout, answer clock, Final clock).
+  join QR in a corner. At most four slides.
+- Copy that quotes a setting reads the live value (the early-buzz lockout).
 - Art is optional per slide (drop into `art/`, deploy); the deck looks finished without it.
 
 ## Non-goals
@@ -61,8 +61,8 @@ Every slide carries the join QR, so a late arrival can join from any slide.
 - **Mutually exclusive with the join QR:** turning the tutorial on sets `join_qr = False` and vice
   versa (the tutorial already shows the QR). Turning one off doesn't touch the other.
 - Every `state` frame is stamped (in `_view`, beside `join_qr`) with
-  `tutorial: null | {"early_lockout": <float>, "answer": <int>, "final": <int>}` — `null` when off,
-  else the live values from `engine.state.settings`. These are the only settings the copy quotes;
+  `tutorial: null | {"early_lockout": <float>}` — `null` when off, else the live value from
+  `engine.state.settings`. It's the only setting the copy quotes;
   they aren't secret. A `set_setting` during the tutorial is an engine transition, so the new value
   arrives with the broadcast. Phones and host ignore the payload beyond the on/off bit.
 - Document the command in the protocol docstring at the top of `hub.py` and in `CLAUDE.md`.
@@ -91,11 +91,10 @@ Every slide carries the join QR, so a late arrival can join from any slide.
   QR's slowly spinning sunburst on the theme board colour), a scrim/panel behind the text, headline
   in Anton (`--font-block`), subline in the clue font, progress dots along the bottom, and the
   corner QR: `/mad-xix/join.svg` on a white card ~18% of stage height, bottom-right, with
-  `<location.host>/mad-xix/play` under it. The corner QR is absent on the final join slide.
+  `<location.host>/mad-xix/play` and "Scan to join" with it. It's the only join prompt, so keep it
+  scannable from across the room.
 - Transitions: ~0.6 s slide/fade between slides, headline pops in; the Host mascot art can bob
   (CSS) if present. `prefers-reduced-motion`: plain cuts, no spin/bob. No sounds.
-- Duration per slide ~8 s (wordier slides up to ~10 s; final join slide ~12 s). Exact values are
-  the builder's call; keep them in one table in `board.js`.
 - Copy fitted with the existing `fit()` helper.
 - Theme rules: colours via `--theme-*` inside the `@supports (color-mix…)` block with literal
   fallbacks; `tests/test_theme_guard.py` must pass (use `/* theme: fixed — why */` for the white QR
@@ -103,27 +102,23 @@ Every slide carries the join QR, so a late arrival can join from any slide.
 
 ### Slide deck (copy; builder may tighten wording, not change the facts)
 
-`{lockout}` = `early_lockout` formatted ("1 second", "1.5 seconds"); `{answer}`, `{final}` = seconds.
+Four slides, max (Steve, 2026-12-26), matching the original brief: the two gameplay rules and the
+two buzzer rules. No welcome, board, Final or full-screen join slide: the corner QR covers joining.
+`{lockout}` = `early_lockout` formatted ("1 second", "1.5 seconds").
 
 | # | id | Headline | Subline |
 |---|----|----------|---------|
-| 1 | `welcome` | Welcome to MAD XIX! | Three teams. Two rounds. One Final. Grab your phone. |
-| 2 | `board` | Pick a clue | Six categories, five clues each. Bigger money, harder clue. Get one right and your team picks next. |
-| 3 | `no-question` | No “What is…” needed | Just say the answer. We're not that kind of show. |
-| 4 | `daily-double` | Daily Doubles are hiding | They're placed at random. Find one and only your team plays it: wager first, then answer. |
-| 5 | `buzzers` | Your phone is your buzzer | Open the player page, pick your team and your name. |
-| 6 | `wait` | Wait for the lights! | The buzzers open when the lights on the TV come on. Buzz early and you're locked out for {lockout}. |
-| 7 | `anyone` | Anyone can buzz | Everyone on a team has a buzzer. The first phone in wins it for the whole team. |
-| 8 | `wrong` | Wrong answers cost you | Right adds the clue's value, wrong takes it away, and the other teams get a shot. You have {answer} seconds to answer. |
-| 9 | `final` | Final: one answer per team | Wager, then type your answer together on your phones. You have {final} seconds. |
-| 10 | `join` | Scan to join | Pick your team and name. (Full-screen QR + URL; no corner QR.) |
+| 1 | `no-question` | No “What is…” needed | Just say the answer. We're not that kind of show. |
+| 2 | `daily-double` | Daily Doubles are hiding | They're placed at random. Find one and only your team plays it: wager first, then answer. |
+| 3 | `wait` | Your phone is your buzzer | Wait for the lights on the TV, then tap. Buzz early and you're locked out for {lockout}. |
+| 4 | `anyone` | Anyone can buzz | Everyone on a team has a buzzer. The first phone in wins it for the whole team. |
 
-Then loop to 1.
+Then loop to 1. ~9 s per slide (builder's call, one table in `board.js`).
 
 ### Art slots (`scripts/build_art.py`, `docs/assets.md`)
 
-- Optional sources `art/tut-<id>.png` for ids 1–9 above, plus `art/tut-stage.png` (an empty set
-  used as the background for any slide without its own art, and for the join slide). Cropped with
+- Optional sources `art/tut-<id>.png` for the four ids above, plus `art/tut-stage.png` (an empty
+  set used as the background for any slide without its own art). Cropped with
   `cover()` to 1920×1080 JPG into `mad_xix/web/static/art/tut-<id>.jpg`; `art.gen.css` gets one
   rule per present file, e.g. `html #tutorial .tut-slide[data-slide="wait"] { background: url(…)
   center / cover no-repeat; }` (and `tut-stage` as the `.tut-slide` default). Missing → no rule,
@@ -145,26 +140,24 @@ Mascot "The Host" (original): lanky, big grin, thick mustache, feathered brown h
 leisure suit, oversized gold bow tie, skinny vintage stick microphone. Generate a turnaround sheet
 first, then attach it to every slide prompt ("use this exact character").
 
-Per-slot prompts: welcome (host bursting through sparkly curtains, spotlights), board (giant 6-wide
-grid of blank glowing blue panels, host presenting), no-question (host tossing a giant question-mark
-shape into a wastebasket, winking), daily-double (one panel bursting open in gold confetti, host
-delighted), buzzers (three contestants at wood podiums holding phones with a big glowing round
-button), wait (contestant frozen mid-tap, sweating, host as traffic cop pointing at two tall unlit
-light columns), anyone (teammates lunging at their phones, impact stars, one finger first), wrong
-(contestant under a rain cloud, rivals perking up), final (team huddled over phones, host with a
-hand to his ear, big retro stopwatch), stage (empty set, no characters, large clear centre). Full
+Per-slot prompts: no-question (host tossing a giant question-mark shape into a wastebasket,
+winking), daily-double (one panel of a giant blank blue board bursting open in gold confetti, host
+delighted), wait (contestant at a wood podium frozen mid-tap over a phone with a big glowing round
+button, sweating, host as traffic cop pointing at two tall light columns), anyone (teammates
+lunging at their phones, impact stars, one finger first), stage (empty set, no characters, large
+clear centre). Full
 wording lives in `docs/assets.md`.
 
 ### Tests
 
 - Hub/server (`tests/test_server.py`, alongside the join QR test): host-only (anon/player/board get
   `error`), bad `show` → `error`, refused outside `JOIN_QR_PHASES`, on → every role's state has
-  `tutorial` with the three live values; `set_setting` while on updates them; a pick clears it;
+  `tutorial` with the live `early_lockout`; `set_setting` while on updates it; a pick clears it;
   turning it on clears `join_qr` and vice versa; toggling doesn't bump `seq`; reset/undo/game switch
   leave it; refused once a clue has been picked; `reveal_category` and `reveal_all_categories` each
   clear both the tutorial and the join QR (and the join QR can be re-shown after the reveal).
 - Board/host are vanilla JS with no unit harness: verify by a local Playwright run (board at 16:9
-  showing slides advancing, corner QR, loop to the join slide, clear on pick; host popover toggles).
+  showing slides advancing, corner QR, loop back to slide 1, clear on pick; host popover toggles).
 - `make check` (theme guard, game-css test) green; es-check on `board.js` and `client.js` if touched.
 
 ## Left to the builder
