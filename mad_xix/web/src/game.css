@@ -1333,6 +1333,10 @@
   background: #fff;
   box-shadow: 0 calc(var(--u) * 0.3) calc(var(--u) * 0.8) rgb(0 0 0 / 0.55);
 }
+/* Courtesy hold just ended: the tag lingers so the room can read it, dimmed (that team can buzz). */
+.podium-tag.hold-over {
+  opacity: 0.6;
+}
 .podium.lit {
   box-shadow:
     0 0 0 calc(var(--u) * 0.35) var(--color-jeopardy-gold),
