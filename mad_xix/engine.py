@@ -62,6 +62,16 @@ duration. Settings are not game state: undo never reverts them, ``reset_game`` k
 ``store.ActiveGame.switch`` carries them into the next game. A winning buzz goes straight to
 ``answering`` with the answer clock running (no lead-in).
 
+Courtesy hold
+-------------
+``level_delay`` (0-2 s, 0 = off) and ``level_lead`` ($500-$10,000, default $3,000, the same in
+both rounds) are settings too. Each time a regular clue's buzzers open (``open_buzzers`` and the
+reopen after a Wrong or an undone Correct) ``held_team()`` picks the sole first-place team that
+leads 2nd by at least ``level_lead`` (never when it is the only unlocked team), recorded on
+``CurrentClue.held_team`` / ``hold_seconds``. Until ``hold_deadline()`` its buzzes return
+``BuzzResult.HELD``: no device lockout, no state change. Never on Daily Doubles, Final or the
+tiebreaker. A restore restarts the buzz window, and so the hold.
+
 Tiebreaker
 ----------
 One sudden-death clue (``Game.tiebreaker``), offered in ``final_standings`` when two or more
@@ -188,6 +198,7 @@ class SettingLimit:
     max: Seconds
     step: Seconds  # host stepper increment
     whole: bool = True  # whole seconds only (the timers); else any multiple of ``step``
+    snap: bool = False  # a whole value must also be a multiple of ``step`` (``level_lead``)
 
     def to_dict(self) -> dict[str, Seconds]:
         return {"default": self.default, "min": self.min, "max": self.max, "step": self.step}
@@ -204,6 +215,8 @@ class SettingLimit:
             if not float(value).is_integer():
                 return None
             out = int(value)
+            if self.snap and out % int(self.step) != 0:
+                return None
         else:
             steps = value / self.step
             if abs(steps - round(steps)) > 1e-9:
@@ -213,6 +226,8 @@ class SettingLimit:
 
 
 EARLY_LOCKOUT = "early_lockout"  # setting key: seconds a phone that buzzed early is locked out
+LEVEL_DELAY = "level_delay"  # setting key: courtesy hold seconds for a big leader (0 = off)
+LEVEL_LEAD = "level_lead"  # setting key: dollar lead over 2nd place that triggers the hold
 
 # Host-tunable settings: the timers (whole seconds, keyed by the timer they drive) and the
 # early-buzz lockout (0.25 s steps).
@@ -221,6 +236,8 @@ SETTING_LIMITS: dict[str, SettingLimit] = {
     str(TimerKind.ANSWER): SettingLimit(default=10, min=5, max=60, step=1),
     str(TimerKind.FINAL): SettingLimit(default=60, min=15, max=180, step=5),
     EARLY_LOCKOUT: SettingLimit(default=1.0, min=0.25, max=3.0, step=0.25, whole=False),
+    LEVEL_DELAY: SettingLimit(default=0, min=0, max=2.0, step=0.25, whole=False),
+    LEVEL_LEAD: SettingLimit(default=3000, min=500, max=10000, step=500, snap=True),
 }
 
 
@@ -246,6 +263,7 @@ class BuzzResult(StrEnum):
     TEAM_LOCKED = "team_locked"  # team already answered wrong on this clue
     TOO_LATE = "too_late"  # another team already won the buzz
     ALREADY_IN = "already_in"  # your own team already has the clue
+    HELD = "held"  # courtesy hold: your team's buzzers open a moment later (no lockout)
     IGNORED = "ignored"  # nothing to buzz for (board, Daily Double, Final, ...)
 
 
@@ -306,6 +324,10 @@ class CurrentClue:
     # Who had control when the clue was picked (Throw out restores it). None in snapshots that
     # predate it: throw_out then falls back to the first judgment's prev_control.
     control_at_pick: TeamId | None = None
+    # Courtesy hold, set at each regular buzzer open: the team held back and for how long
+    # (0 = no hold). Cleared when the clue goes to answering or ends.
+    held_team: TeamId | None = None
+    hold_seconds: float = 0.0
 
     @property
     def key(self) -> str:
@@ -327,6 +349,8 @@ class CurrentClue:
             "buzzed_player": self.buzzed_player,
             "outcome": self.outcome,
             "control_at_pick": self.control_at_pick,
+            "held_team": self.held_team,
+            "hold_seconds": self.hold_seconds,
         }
 
     @classmethod
@@ -344,6 +368,8 @@ class CurrentClue:
             control_at_pick=(
                 None if d.get("control_at_pick") is None else as_team(d["control_at_pick"])
             ),
+            held_team=None if d.get("held_team") is None else as_team(d["held_team"]),
+            hold_seconds=float(d.get("hold_seconds") or 0.0),
         )
 
 
@@ -831,7 +857,9 @@ class GameEngine:
                 case "reset_game":
                     return self.reset_game()
                 case "set_setting":
-                    return self.set_setting(str(a["key"]), _as_number(a["seconds"]))
+                    return self.set_setting(
+                        str(a["key"]), _as_number(a["value"] if "value" in a else a["seconds"])
+                    )
                 case "reset_settings":
                     return self.reset_settings()
                 case "buzz":
@@ -958,8 +986,51 @@ class GameEngine:
             self._start_timer(TimerKind.ANSWER)
         else:
             s.phase = Phase.OPEN
-            self._start_timer(TimerKind.BUZZ_WINDOW)
+            self._open_regular_window(cur)
         self._commit()
+
+    def held_team(self) -> TeamId | None:
+        """The team a courtesy hold would delay right now (None when off or no one qualifies):
+        sole first place, ahead of 2nd by at least ``level_lead``, regular clue, and not the
+        only team still unlocked."""
+        s = self._state
+        cur = s.current
+        if cur is None or cur.daily_double or s.round == "final":
+            return None
+        if float(s.settings[LEVEL_DELAY]) <= 0:
+            return None
+        ranked = sorted(TEAMS, key=lambda t: s.scores[t], reverse=True)
+        first, second = ranked[0], ranked[1]
+        if s.scores[first] - s.scores[second] < int(s.settings[LEVEL_LEAD]):
+            return None
+        if first in cur.locked_teams:
+            return None
+        if all(t == first or t in cur.locked_teams for t in TEAMS):
+            return None
+        return first
+
+    def hold_deadline(self) -> float | None:
+        """When the running courtesy hold ends (None when there is none)."""
+        s = self._state
+        cur = s.current
+        timer = s.timer
+        if (
+            s.phase != Phase.OPEN
+            or cur is None
+            or cur.held_team is None
+            or cur.hold_seconds <= 0
+            or timer is None
+            or timer.kind != TimerKind.BUZZ_WINDOW
+        ):
+            return None
+        return timer.started_at + cur.hold_seconds
+
+    def _open_regular_window(self, cur: CurrentClue) -> None:
+        """Open a regular clue's buzz window, deciding the courtesy hold from the scores now."""
+        held = self.held_team()
+        cur.held_team = held
+        cur.hold_seconds = float(self._state.settings[LEVEL_DELAY]) if held is not None else 0.0
+        self._start_timer(TimerKind.BUZZ_WINDOW)
 
     def buzz(self, team: TeamId, device: str, player: str | None = None) -> BuzzResult:
         """A phone buzzed. Arrival order at this (single-threaded) call decides; no ties.
@@ -981,12 +1052,16 @@ class GameEngine:
             return BuzzResult.ALREADY_IN if team == cur.buzzed_team else BuzzResult.TOO_LATE
         if s.phase != Phase.OPEN:
             return BuzzResult.IGNORED
+        if team == cur.held_team and (d := self.hold_deadline()) is not None and now < d:
+            return BuzzResult.HELD
         if self._device_lockouts.get(device, 0.0) > now:
             return BuzzResult.LOCKED_OUT
         if team in cur.locked_teams:
             return BuzzResult.TEAM_LOCKED
         cur.buzzed_team = team
         cur.buzzed_player = player
+        cur.held_team = None
+        cur.hold_seconds = 0.0
         s.phase = Phase.ANSWERING
         s.times_up = False
         self._start_timer(TimerKind.ANSWER)
@@ -1067,7 +1142,7 @@ class GameEngine:
             else:
                 s.phase = Phase.OPEN
                 s.times_up = False
-                self._start_timer(TimerKind.BUZZ_WINDOW)
+                self._open_regular_window(cur)
         self._push_undo(record)
         self._commit()
 
@@ -1472,7 +1547,7 @@ class GameEngine:
             self._finish_clue("dead")
         else:
             s.phase = Phase.OPEN
-            self._start_timer(TimerKind.BUZZ_WINDOW)
+            self._open_regular_window(cur)
 
     def reset_game(self) -> None:
         """Back to a fresh Single Jeopardy board, scores zero (content and settings kept)."""
@@ -1482,19 +1557,22 @@ class GameEngine:
         self._device_lockouts.clear()
         self._commit()
 
-    def set_setting(self, key: str, seconds: Seconds) -> None:
-        """Host tunes a timer (whole seconds) or the early-buzz lockout (0.25 s steps).
-        Applies to the next timer started / early buzz."""
+    def set_setting(self, key: str, value: Seconds) -> None:
+        """Host tunes a timer (whole seconds), the early-buzz lockout or courtesy-hold delay
+        (0.25 s steps) or the hold's dollar threshold. Applies to the next timer started /
+        early buzz / buzzer open."""
         lim = SETTING_LIMITS.get(key)
         if lim is None:
             raise GameError(f"unknown setting {key!r}")
-        value = lim.normalize(seconds)
-        if value is None:
+        normalized = lim.normalize(value)
+        if normalized is None:
             name = key.replace("_", " ")
+            if lim.snap:
+                raise GameError(f"{name} must be ${lim.min:,}-${lim.max:,} in ${lim.step:,} steps")
             if lim.whole:
                 raise GameError(f"{name} must be {lim.min}-{lim.max} whole seconds")
             raise GameError(f"{name} must be {lim.min}-{lim.max} seconds in {lim.step} s steps")
-        self._state.settings[key] = value
+        self._state.settings[key] = normalized
         self._commit()
 
     def reset_settings(self) -> None:
@@ -1582,6 +1660,8 @@ class GameEngine:
         self._cancel_timer()
         assert s.current is not None
         s.current.outcome = outcome
+        s.current.held_team = None
+        s.current.hold_seconds = 0.0
         s.phase = Phase.REVEALED
         s.times_up = False
 
