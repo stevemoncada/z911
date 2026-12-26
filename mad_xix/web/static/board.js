@@ -502,6 +502,21 @@
     return Math.max(0, h.remaining - (s.receivedAt ? (performance.now() - s.receivedAt) / 1000 : 0));
   }
 
+  // The hold can be as short as 0.25 s, so its tag stays up for at least HOLD_TAG_MS (long enough
+  // to outlast the buzz-in wash), dimmed once the team can buzz again.
+  const HOLD_TAG = "Courtesy Hold";
+  const HOLD_TAG_MS = 2500;
+  let holdTag = null; // {team, deadline (server's, names the hold), endsAt, until} in performance.now() ms
+  function trackHold(s) {
+    const now = performance.now();
+    const live = !!s.current && !s.current.daily_double && (s.phase === "open" || s.phase === "answering");
+    if (!live || (holdTag && now >= holdTag.until)) holdTag = null;
+    const left = s.phase === "open" ? holdLeft(s) * 1000 : 0;
+    if (left > 0 && (!holdTag || holdTag.deadline !== s.hold.deadline)) {
+      holdTag = { team: s.hold.team, deadline: s.hold.deadline, endsAt: now + left, until: now + Math.max(left, HOLD_TAG_MS) };
+    }
+  }
+
   function podiumTag(s, id) {
     const cur = s.current;
     const fin = s.final;
@@ -523,9 +538,9 @@
     }
     if (cur && CLUE_PHASES.concat("dd_wager").includes(s.phase)) {
       if (cur.daily_double) return s.control === id ? "Daily Double" : "";
-      if (s.phase === "open" && s.hold && s.hold.team === id && holdLeft(s) > 0) return "Courtesy Hold";
       if (cur.locked_teams.includes(id)) return "Locked out";
       if (cur.buzzed_team === id && s.phase === "answering") return cur.buzzed_player || "Buzzed in";
+      if (holdTag && holdTag.team === id) return HOLD_TAG;
       return "";
     }
     if (s.phase === "board" && s.control === id) return "Picks next";
@@ -551,10 +566,13 @@
 
   let holdTimer = null;
   function renderPodiums(s) {
-    // Re-render when the courtesy hold ends so its tag clears even if no new state arrives.
+    // Re-render when the hold ends (tag dims) and when its tag is due to go, even if no new state
+    // arrives in between.
     clearTimeout(holdTimer);
-    const hl = s.phase === "open" ? holdLeft(s) : 0;
-    if (hl > 0) holdTimer = setTimeout(() => renderPodiums(s), hl * 1000 + 30);
+    trackHold(s);
+    const now = performance.now();
+    const holdOver = !!holdTag && now >= holdTag.endsAt;
+    if (holdTag) holdTimer = setTimeout(() => renderPodiums(s), (holdOver ? holdTag.until : holdTag.endsAt) - now + 30);
     for (const id of TEAMS) {
       const p = podiums[id];
       const t = teamOf(s, id);
@@ -571,6 +589,7 @@
       const tag = podiumTag(s, id);
       p.tag.textContent = tag;
       show(p.tag, !!tag);
+      p.tag.classList.toggle("hold-over", holdOver && tag === HOLD_TAG);
       p.root.classList.toggle("lit", podiumLit(s, id));
       p.root.classList.toggle("control", podiumControl(s, id));
       const tb = isTb(s) ? s.tiebreak : null;
