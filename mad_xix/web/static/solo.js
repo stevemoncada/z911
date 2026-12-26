@@ -183,6 +183,7 @@
       opts.body = JSON.stringify(body);
     }
     return fetch(API + path, opts).then(function (r) {
+      if (window.MadXix && MadXix.checkVersion) MadXix.checkVersion(r.headers.get("X-MadXix-Client"));
       return r
         .json()
         .catch(function () {

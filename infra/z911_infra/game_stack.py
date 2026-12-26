@@ -19,6 +19,8 @@ Destroyable on its own (see CLAUDE.md "Z911GameStack"): the site stack only lear
 from __future__ import annotations
 
 import shutil
+import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import aws_cdk as cdk
@@ -38,6 +40,22 @@ CODE_URL_PARAM = "/z911/deploy/game-code-url"
 SECRETS_PATH = "/z911/game/"
 
 
+def build_label() -> str:
+    """`<git short sha>[-dirty] <UTC now>`: shown (faintly) in the app and in /mad-xix/healthz."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    try:
+        dirty = "-dirty" if git("status", "--porcelain") else ""
+        sha = git("rev-parse", "--short", "HEAD") + dirty
+    except (OSError, subprocess.CalledProcessError):
+        sha = "unknown"
+    return f"{sha} {datetime.now(UTC):%Y-%m-%d %H:%MZ}"
+
+
 def stage_bundle() -> Path:
     """Copy exactly what the instance needs into BUNDLE_DIR (the CDK asset source)."""
     css = ROOT / "mad_xix" / "web" / "static" / "game.css"
@@ -49,6 +67,7 @@ def stage_bundle() -> Path:
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
     shutil.copytree(ROOT / "mad_xix", BUNDLE_DIR / "mad_xix", ignore=ignore)
     shutil.copytree(GAME_DEPLOY_DIR, BUNDLE_DIR / "deploy", ignore=ignore)
+    (BUNDLE_DIR / "mad_xix" / "BUILD").write_text(build_label() + "\n", encoding="utf-8")
     for name in ("pyproject.toml", "uv.lock", ".python-version"):
         shutil.copy2(ROOT / name, BUNDLE_DIR / name)
     return BUNDLE_DIR

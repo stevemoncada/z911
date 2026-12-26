@@ -66,6 +66,22 @@
     if (el.textContent !== css) el.textContent = css;
   }
 
+  // The server's client fingerprint (welcome / solo API header) vs the one this page was served
+  // with (<meta name="madxix-client">): after a deploy they differ, so offer a refresh.
+  function checkVersion(v) {
+    if (typeof v !== "string" || !v) return;
+    const meta = document.querySelector('meta[name="madxix-client"]');
+    if (!meta || !meta.content || meta.content === v) return;
+    if (document.getElementById("update-pill")) return;
+    const b = document.createElement("button");
+    b.id = "update-pill";
+    b.type = "button";
+    b.className = "update-pill";
+    b.textContent = "Update ready \u00b7 Refresh";
+    b.addEventListener("click", () => location.reload());
+    document.body.appendChild(b);
+  }
+
   function connect(hello, handlers) {
     const h = handlers || {};
     let ws = null;
@@ -92,7 +108,10 @@
             applyTheme(msg.state && msg.state.theme);
             h.onState && h.onState(stamp(msg.state));
           },
-          welcome: h.onWelcome && (() => h.onWelcome(msg)),
+          welcome: () => {
+            checkVersion(msg.client);
+            h.onWelcome && h.onWelcome(msg);
+          },
           devices: h.onDevices && (() => h.onDevices(msg)),
           games: h.onGames && (() => h.onGames(msg)),
           buzz_result: h.onBuzz && (() => h.onBuzz(msg)),
@@ -128,5 +147,5 @@
     };
   }
 
-  window.MadXix = { connect, deviceId, timeLeft, applyTheme };
+  window.MadXix = { connect, deviceId, timeLeft, applyTheme, checkVersion };
 })();

@@ -191,12 +191,8 @@ async def _host_auth(tmp_path: Path) -> None:
     async with game_server(tmp_path) as addr:
         # No cookie: a host hello gets the public view, host commands are refused.
         async with client(addr, {"role": "host"}) as anon:
-            assert anon.seen[-1] == {
-                "type": "welcome",
-                "role": "host",
-                "team": None,
-                "authed": False,
-            }
+            welcome = {k: v for k, v in anon.seen[-1].items() if k not in ("client", "build")}
+            assert welcome == {"type": "welcome", "role": "host", "team": None, "authed": False}
             assert (await anon.state())["role"] == "public"
             await anon.send({"type": "set_control", "team": "left"})
             assert await anon.error() == "sign in as the host first"

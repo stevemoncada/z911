@@ -69,10 +69,11 @@ from .store import (
     SoloRunRecord,
     StoreError,
 )
+from .version import CLIENT
 
 API = "/mad-xix/solo/api"
 MAX_BODY = 8 * 1024
-NO_STORE = {"Cache-Control": "no-store"}
+NO_STORE = {"Cache-Control": "no-store", "X-MadXix-Client": CLIENT}
 
 Handler = Callable[[Request, str], Awaitable[Response]]
 

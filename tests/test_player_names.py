@@ -168,6 +168,7 @@ async def _hello_validates_names(tmp_path: Path) -> None:
         assert await anon.error() == PLAYER_NAME_RULE
         await anon.send(_player("left", "x", "  Bob   Smith "))
         welcome = await anon.expect(lambda m: m["type"] in ("welcome", "error"))
+        welcome.pop("client"), welcome.pop("build")
         assert welcome == {"type": "welcome", "role": "player", "team": "left", "authed": False}
 
 

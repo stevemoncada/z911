@@ -64,7 +64,10 @@ team's buzz gets ``buzz_result`` ``team_locked``. Host commands: ``play_tiebreak
 ``cancel_clue`` / ``undo``, and ``show_standings`` to go back from ``tiebreak_done``.
 
 Server -> client
-    {"type": "welcome", "role": ..., "team": ..., "authed": bool}
+    {"type": "welcome", "role": ..., "team": ..., "authed": bool,
+     "client": "<12 hex>", "build": "<label>"}
+    (client = fingerprint of the pages/static the server serves: pages offer a refresh when it
+    differs from the one they loaded; build = the human build label)
     {"type": "state", "state": <projection>}       -- on hello and after every transition (and
                                                        on a ``show_join_qr`` toggle); stamped at
                                                        send time with ``server_time``, the timer's
@@ -118,6 +121,7 @@ from .engine import (
     GameError,
     Phase,
 )
+from .version import BUILD, CLIENT
 
 log = logging.getLogger("mad_xix.hub")
 
@@ -406,7 +410,15 @@ class Hub:
 
     def _welcome(self, conn: Connection) -> None:
         self._send(
-            conn, {"type": "welcome", "role": conn.role, "team": conn.team, "authed": conn.authed}
+            conn,
+            {
+                "type": "welcome",
+                "role": conn.role,
+                "team": conn.team,
+                "authed": conn.authed,
+                "client": CLIENT,
+                "build": BUILD,
+            },
         )
 
     def _buzz_result(self, conn: Connection, result: BuzzResult, ref: str | int | None) -> None:

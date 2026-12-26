@@ -134,6 +134,8 @@ early-buzz lockout 0.25–3 s (0.25 s steps). **Defaults** puts them back.
 **Courtesy hold** (off by default): to level the field, set Settings → **Courtesy hold** above 0 s
 and **Hold when ahead by** to the lead (default $3,000). A sole leader that far ahead waits that long
 after the buzzers open (phone shows "Courtesy Hold", no penalty for tapping).
+To see after a game how often the hold blocked a tap and how fast winning buzzes landed (to tune the
+delay): `make game-run CMD='journalctl -u madxix --since today --no-pager | grep -E "courtesy hold|buzz won"'`.
 A change applies to the next clock started; one already running keeps its time. Settings survive
 restarts, Reset and Undo, and carry over when you switch the active game, so tune them on Rehearsal
 Friday and MAD XIX plays with them Saturday.
@@ -246,6 +248,7 @@ Drop images into `art/` using the names and specs in [`docs/assets.md`](assets.m
 | Wrong judgment | Undo chip in the host header (or Scores ⋯ → Undo). Or adjust a score by hand in Scores ⋯. |
 | Bad / misread clue | Void clue… (under the clue): reverses its judgments, control back to the picker, TV hides the response. |
 | Nothing loads / 502 | `make game-run CMD='systemctl status madxix --no-pager; journalctl -u madxix -n 100 --no-pager'`, then `make game-run CMD='systemctl restart madxix'`. State is saved on every change, and timers restart from full on restart. |
+| Which build is live? A page says "Update ready" | `curl -s https://z911empire.com/mad-xix/healthz` shows `build` (git sha + deploy time) and `client` (fingerprint of the pages/scripts). After a deploy, open pages notice the new `client` on reconnect and show an "Update ready · Refresh" pill (bottom-left): tap it. The build is also faintly at the bottom of the chooser and the host Settings sheet. |
 | Need a code fix | Fix, `make check`, `make deploy-game`. A failed health check rolls back to the previous release automatically. |
 | Roll back by hand | `make game-run CMD='ls -1 /opt/z911/releases; readlink /opt/z911/current'`, then `make game-run CMD='ln -sfn /opt/z911/releases/<previous> /opt/z911/current && systemctl restart madxix'`. |
 | Board silent | Tap to start again (iOS needs a tap to unlock audio). Check the iPad's silent switch and volume. |

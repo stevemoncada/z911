@@ -660,3 +660,10 @@ def test_rating_put_needs_scores_and_note(steve: TestClient, clock: FakeClock) -
     listed = steve.get(f"{API}/runs/{run_id}/ratings").json()
     assert listed["ratings"][0]["scores"] == {"fun": 2}
     assert listed["ratings"][0]["note"] == "great"
+
+
+def test_responses_carry_the_client_fingerprint(steve: TestClient) -> None:
+    from mad_xix.version import CLIENT
+
+    assert steve.get(f"{API}/games").headers["X-MadXix-Client"] == CLIENT
+    assert as_user(steve, None).get(f"{API}/games").headers["X-MadXix-Client"] == CLIENT
