@@ -1894,6 +1894,51 @@
   color: var(--color-jeopardy-deep);
   box-shadow: 0 0 0 2px #fff;
 }
+/* PG popover under the header chip (Join QR / Tutorial); greys + the gold token only */
+.pg-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 30;
+  min-width: 11rem;
+  padding: 0.35rem;
+  border-radius: 0.9rem;
+  background: var(--color-jeopardy-deep);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.22),
+    0 10px 28px rgb(0 0 0 / 0.5);
+}
+.pg-row {
+  display: flex;
+  width: 100%;
+  min-height: 2.9rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-radius: 0.65rem;
+  padding: 0 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: left;
+  touch-action: manipulation;
+}
+.pg-row:active:not(:disabled) {
+  background: rgb(255 255 255 / 0.12);
+}
+.pg-row:disabled {
+  opacity: 0.35;
+}
+.pg-pill {
+  border-radius: 9999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.75rem;
+  background: rgb(0 0 0 / 0.35);
+  color: rgb(255 255 255 / 0.65);
+}
+.pg-row.pg-on .pg-pill {
+  background: var(--color-jeopardy-gold);
+  color: var(--color-jeopardy-deep);
+}
 .host-chip.undo-hot {
   background: var(--color-jeopardy-gold);
   color: var(--color-jeopardy-deep);
