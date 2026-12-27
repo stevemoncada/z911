@@ -414,6 +414,11 @@
 
   const JOIN_QR_PHASES = ["board", "final_standings", "tiebreak_done"]; // hub.JOIN_QR_PHASES
 
+  function setPgMenu(open) {
+    $("pg-menu").classList.toggle("hidden", !open);
+    $("pg-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
   function render() {
     const s = last;
     if (!s) return;
@@ -437,11 +442,26 @@
     show(undo, !!s.can_undo, null);
     undo.classList.toggle("undo-hot", ["revealed", "final_reveal", "tiebreak_done"].includes(s.phase));
     $("tools-undo").disabled = !s.can_undo;
-    // Join QR on the board: lit while shown; only offered between clues (the hub hides it on a pick).
-    const qr = $("qr-toggle");
-    qr.classList.toggle("qr-on", !!s.join_qr);
-    qr.setAttribute("aria-pressed", s.join_qr ? "true" : "false");
-    qr.disabled = !s.join_qr && !JOIN_QR_PHASES.includes(s.phase);
+    // PG popover: Join QR / Tutorial on the board, only between clues; the tutorial also only before the game starts.
+    const between = JOIN_QR_PHASES.includes(s.phase);
+    const qrOn = !!s.join_qr;
+    const tutOn = !!s.tutorial;
+    const qrOff = !qrOn && !between;
+    const tutOff = !tutOn && (!between || !!s.teams_locked);
+    const pg = $("pg-toggle");
+    pg.classList.toggle("qr-on", qrOn || tutOn);
+    pg.disabled = qrOff && tutOff;
+    if (pg.disabled) setPgMenu(false);
+    for (const [id, on, off] of [
+      ["pg-qr", qrOn, qrOff],
+      ["pg-tutorial", tutOn, tutOff],
+    ]) {
+      const row = $(id);
+      row.disabled = off;
+      row.setAttribute("aria-checked", on ? "true" : "false");
+      row.classList.toggle("pg-on", on);
+      row.lastElementChild.textContent = on ? "On" : "Off";
+    }
 
     renderTeams(s);
     renderClock(s);
@@ -847,7 +867,27 @@
     $("tools-undo").addEventListener("click", () => send("undo"));
     $("tools-reset").addEventListener("click", askReset);
     $("undo").addEventListener("click", () => send("undo"));
-    $("qr-toggle").addEventListener("click", () => send("show_join_qr", { show: !(last && last.join_qr) }));
+    $("pg-toggle").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      setPgMenu($("pg-menu").classList.contains("hidden"));
+    });
+    $("pg-qr").addEventListener("click", () => {
+      send("show_join_qr", { show: !(last && last.join_qr) });
+      setPgMenu(false);
+    });
+    $("pg-tutorial").addEventListener("click", () => {
+      send("show_tutorial", { show: !(last && last.tutorial) });
+      setPgMenu(false);
+    });
+    document.addEventListener("click", (ev) => {
+      if (!ev.target.closest("#pg-menu")) setPgMenu(false);
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && !$("pg-menu").classList.contains("hidden")) {
+        setPgMenu(false);
+        $("pg-toggle").focus();
+      }
+    });
     $("confirm-no").addEventListener("click", () => show($("confirm"), false, null));
     $("confirm-yes").addEventListener("click", () => {
       show($("confirm"), false, null);

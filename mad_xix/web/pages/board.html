@@ -118,6 +118,41 @@
         <p class="join-sub">Scan to join · pick your team and name</p>
         <p id="join-url" class="join-url"></p>
       </div>
+
+      <!-- pregame tutorial: host toggles it before the first pick (state.tutorial); board.js
+           autoplays the slides on a loop. Optional art per slide: art/tut-*.png (docs/assets.md). -->
+      <div id="tutorial" class="tut" aria-hidden="true">
+        <section class="tut-slide" data-slide="no-question">
+          <div class="tut-panel">
+            <div class="tut-head-box"><h2 class="tut-head">No “What is…” needed</h2></div>
+            <div class="tut-sub-box"><p class="tut-sub">Just say the answer. We’re not that kind of show.</p></div>
+          </div>
+        </section>
+        <section class="tut-slide" data-slide="daily-double">
+          <div class="tut-panel">
+            <div class="tut-head-box"><h2 class="tut-head">Daily Doubles are hiding</h2></div>
+            <div class="tut-sub-box"><p class="tut-sub">They’re placed at random. Find one and only your team plays it: wager first, then answer.</p></div>
+          </div>
+        </section>
+        <section class="tut-slide" data-slide="wait">
+          <div class="tut-panel">
+            <div class="tut-head-box"><h2 class="tut-head">Your phone is your buzzer</h2></div>
+            <div class="tut-sub-box"><p class="tut-sub">Wait for the lights on the TV, then tap. Buzz early and you’re locked out for <span class="tut-lockout">1 second</span>.</p></div>
+          </div>
+        </section>
+        <section class="tut-slide" data-slide="anyone">
+          <div class="tut-panel">
+            <div class="tut-head-box"><h2 class="tut-head">Anyone can buzz</h2></div>
+            <div class="tut-sub-box"><p class="tut-sub">Everyone on a team has a buzzer. The first phone in wins it for the whole team.</p></div>
+          </div>
+        </section>
+        <div class="tut-dots"><span class="tut-dot"></span><span class="tut-dot"></span><span class="tut-dot"></span><span class="tut-dot"></span></div>
+        <div class="tut-qr">
+          <img class="tut-code" src="/mad-xix/join.svg" alt="QR code for the player page" />
+          <p class="tut-qr-label">Scan to join</p>
+          <p class="tut-url"></p>
+        </div>
+      </div>
     </div>
 
     <p id="conn" class="conn" hidden>reconnecting…</p>

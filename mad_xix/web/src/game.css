@@ -1498,6 +1498,231 @@
   text-shadow: calc(var(--u) * 0.18) calc(var(--u) * 0.18) 0 #000;
 }
 
+/* ---- pregame tutorial (Z91-1068): same layer as the join QR (z 35), autoplayed by board.js ----
+   A 1970s title card: the join QR's sunburst (or art/tut-*.png via art.gen.css) behind a dark
+   marquee-bulb panel on the left ~45%, block headline + clue-font subline, progress dots, and the
+   join QR card bottom-right (the only join prompt while it runs). */
+.tut {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--color-jeopardy-blue);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.5s ease,
+    visibility 0s linear 0.5s;
+}
+.tut.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.5s ease;
+}
+.tut::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 250vmax;
+  height: 250vmax;
+  margin: -125vmax 0 0 -125vmax;
+  background: repeating-conic-gradient(from 0deg, #0a12f0 0deg 10deg, #050aa8 10deg 20deg);
+  animation: join-spin 40s linear infinite;
+  @supports (color: color-mix(in srgb, red, red)) {
+    background: repeating-conic-gradient(from 0deg in srgb, var(--th-board-light) 0deg 10deg, var(--th-board-darker) 10deg 20deg);
+  }
+}
+.tut::after {
+  /* edge vignette above the rays and the slide art */
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: inset 0 0 calc(var(--u) * 10) #000;
+  pointer-events: none;
+}
+.tut-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.tut-slide.active {
+  opacity: 1;
+}
+.tut-panel {
+  position: absolute;
+  left: calc(var(--u) * 4.5);
+  top: calc(var(--u) * 5);
+  bottom: calc(var(--u) * 9);
+  width: calc(var(--u) * 45);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: calc(var(--u) * 2.6) calc(var(--u) * 3);
+  border: calc(var(--u) * 0.6) dotted var(--color-jeopardy-gold); /* the marquee bulbs */
+  border-radius: calc(var(--u) * 2.2);
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.78));
+  box-shadow:
+    inset 0 0 0 calc(var(--u) * 0.35) #000,
+    0 0 0 calc(var(--u) * 0.35) #000,
+    0 0 calc(var(--u) * 3) rgb(255 204 0 / 0.35),
+    0 calc(var(--u) * 0.8) calc(var(--u) * 3) rgb(0 0 0 / 0.6);
+  @supports (color: color-mix(in srgb, red, red)) {
+    box-shadow:
+      inset 0 0 0 calc(var(--u) * 0.35) #000,
+      0 0 0 calc(var(--u) * 0.35) #000,
+      0 0 calc(var(--u) * 3) color-mix(in srgb, var(--color-jeopardy-gold) 35%, transparent),
+      0 calc(var(--u) * 0.8) calc(var(--u) * 3) rgb(0 0 0 / 0.6);
+  }
+}
+.tut-head-box {
+  flex: 0 0 auto;
+  height: calc(var(--u) * 19);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.tut-head {
+  width: 100%;
+  margin: 0;
+  font-family: var(--font-block);
+  font-size: calc(var(--u) * 7.2);
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-jeopardy-gold);
+  transform: rotate(-1.5deg);
+  transform-origin: left bottom;
+  text-shadow:
+    calc(var(--u) * 0.35) calc(var(--u) * 0.35) 0 #000,
+    0 0 calc(var(--u) * 3) rgb(255 204 0 / 0.35);
+  @supports (color: color-mix(in srgb, red, red)) {
+    text-shadow:
+      calc(var(--u) * 0.35) calc(var(--u) * 0.35) 0 #000,
+      0 0 calc(var(--u) * 3) color-mix(in srgb, var(--color-jeopardy-gold) 35%, transparent);
+  }
+}
+.tut-sub-box {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: calc(var(--u) * 2.2);
+  padding-top: calc(var(--u) * 2);
+  border-top: calc(var(--u) * 0.3) solid var(--color-jeopardy-gold);
+}
+.tut-sub {
+  width: 100%;
+  margin: 0;
+  font-family: var(--font-clue);
+  font-size: calc(var(--u) * 3.4);
+  line-height: 1.28;
+  color: var(--th-text);
+  text-shadow: calc(var(--u) * 0.2) calc(var(--u) * 0.2) 0 #000;
+}
+.tut-lockout {
+  color: var(--color-jeopardy-gold);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tut-slide.active .tut-panel {
+  animation: tut-panel-in 0.6s ease-out both;
+}
+.tut-slide.active .tut-head {
+  animation: tut-pop 0.75s cubic-bezier(0.2, 1.5, 0.4, 1) 0.2s both;
+}
+.tut-slide.active .tut-sub {
+  animation: tut-rise 0.6s ease-out 0.55s both;
+}
+@keyframes tut-panel-in {
+  from {
+    transform: translateX(calc(var(--u) * -5));
+  }
+}
+@keyframes tut-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.55) rotate(-7deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-1.5deg);
+  }
+}
+@keyframes tut-rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--u) * 1.5));
+  }
+}
+.tut-dots {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--u) * 4.5);
+  width: calc(var(--u) * 45);
+  bottom: calc(var(--u) * 3.6);
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--u) * 1.4);
+}
+.tut-dot {
+  width: calc(var(--u) * 1.4);
+  height: calc(var(--u) * 1.4);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.35);
+  box-shadow: 0 0 0 calc(var(--u) * 0.2) #000;
+  transition:
+    background 0.4s ease,
+    transform 0.4s ease;
+}
+.tut-dot.on {
+  background: var(--color-jeopardy-gold);
+  transform: scale(1.3);
+}
+/* theme: fixed — the QR needs a white card (quiet zone) and black text to scan and read */
+.tut-qr {
+  position: absolute;
+  z-index: 2;
+  right: calc(var(--u) * 3);
+  bottom: calc(var(--u) * 3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--u) * 0.7) calc(var(--u) * 0.7) calc(var(--u) * 0.6);
+  border-radius: calc(var(--u) * 1);
+  background: #fff;
+  color: #000;
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.35) var(--color-jeopardy-gold),
+    0 0 0 calc(var(--u) * 0.6) #000,
+    0 calc(var(--u) * 0.8) calc(var(--u) * 3) rgb(0 0 0 / 0.6);
+}
+.tut-code {
+  display: block;
+  width: calc(var(--u) * 13);
+  height: calc(var(--u) * 13);
+  image-rendering: pixelated;
+}
+.tut-qr-label {
+  margin: calc(var(--u) * 0.2) 0 0;
+  font-family: var(--font-block);
+  font-size: calc(var(--u) * 1.9);
+  line-height: 1.05;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tut-url {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: calc(var(--u) * 0.95);
+  line-height: 1.2;
+}
+
 /* ---- overlays ---- */
 .start-screen {
   position: fixed;
@@ -1627,6 +1852,19 @@
   .join-qr.on .join-title {
     animation: none;
   }
+  /* Tutorial: plain cuts between slides, no spin or pop-ins. */
+  .tut,
+  .tut.on,
+  .tut-slide,
+  .tut-dot {
+    transition: none;
+  }
+  .tut::before,
+  .tut-slide.active .tut-panel,
+  .tut-slide.active .tut-head,
+  .tut-slide.active .tut-sub {
+    animation: none;
+  }
 }
 
 /* ==== Host (phone, /mad-xix/host) ============================================================
@@ -1655,6 +1893,52 @@
   background: var(--color-jeopardy-gold);
   color: var(--color-jeopardy-deep);
   box-shadow: 0 0 0 2px #fff;
+}
+/* PG popover under the header chip (Join QR / Tutorial); greys + the gold token only */
+.pg-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 30;
+  min-width: 10rem;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.35rem;
+  border-radius: 0.9rem;
+  background: var(--color-jeopardy-deep);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.22),
+    0 10px 28px rgb(0 0 0 / 0.5);
+}
+.pg-row {
+  display: flex;
+  width: 100%;
+  min-height: 2.9rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-radius: 0.65rem;
+  padding: 0 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: left;
+  touch-action: manipulation;
+}
+.pg-row:active:not(:disabled) {
+  background: rgb(255 255 255 / 0.12);
+}
+.pg-row:disabled {
+  opacity: 0.35;
+}
+.pg-pill {
+  border-radius: 9999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.75rem;
+  background: rgb(0 0 0 / 0.35);
+  color: rgb(255 255 255 / 0.65);
+}
+.pg-row.pg-on .pg-pill {
+  background: var(--color-jeopardy-gold);
+  color: var(--color-jeopardy-deep);
 }
 .host-chip.undo-hot {
   background: var(--color-jeopardy-gold);
