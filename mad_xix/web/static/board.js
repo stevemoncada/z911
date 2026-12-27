@@ -183,7 +183,7 @@
 
   // Pregame tutorial (Z91-1068): the host toggles it before the first pick (the hub clears it at
   // the first category reveal or pick). state.tutorial = null | {early_lockout}. Off -> on starts
-  // at slide 1 (also on first render / reconnect); while on, a local timer advances and loops, and
+  // at slide 1 (also on page load; a reconnect with it still on keeps playing); while on, a local timer advances and loops, and
   // a new state only refreshes the live setting in the copy. Silent, so it runs under Tap to start.
   const TUT_SLIDES = [
     { id: "no-question", ms: 9000 },
