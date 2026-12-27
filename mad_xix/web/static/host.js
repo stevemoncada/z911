@@ -883,7 +883,10 @@
       if (!ev.target.closest("#pg-menu")) setPgMenu(false);
     });
     document.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape") setPgMenu(false);
+      if (ev.key === "Escape" && !$("pg-menu").classList.contains("hidden")) {
+        setPgMenu(false);
+        $("pg-toggle").focus();
+      }
     });
     $("confirm-no").addEventListener("click", () => show($("confirm"), false, null));
     $("confirm-yes").addEventListener("click", () => {

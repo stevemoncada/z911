@@ -1900,7 +1900,8 @@
   right: 0;
   top: calc(100% + 0.4rem);
   z-index: 30;
-  min-width: 11rem;
+  min-width: 10rem;
+  max-width: calc(100vw - 1.5rem);
   padding: 0.35rem;
   border-radius: 0.9rem;
   background: var(--color-jeopardy-deep);
